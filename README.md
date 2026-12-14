@@ -35,6 +35,7 @@ It is a Python CLI and framework — MIT-licensed, self-hosted, your keys and yo
 > - **Kalshi and Opinion venues are stubs**, and the multi-venue `BaseVenue` layer is not yet wired into the scanner/executor. Binance spot is partial.
 > - **MCP paper/live order tools are in progress**: the read-only, assessment and strategy-management tools work; `shadow_*`, `submit_order`, `cancel_order` and `close_position` call client methods that do not exist yet.
 > - See the [roadmap board](https://github.com/orgs/cryptuon/projects/1) and [open issues](https://github.com/cryptuon/polybot/issues).
+> - **Token:** none. This project has no token, and none is planned.
 
 ## Why this matters in 2026
 
