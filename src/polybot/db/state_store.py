@@ -6,8 +6,7 @@ used interchangeably.
 """
 
 from abc import ABC, abstractmethod
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.models.market import Market
 from polybot.models.order import Order
@@ -45,7 +44,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_market(self, market_id: str) -> Optional[Market]:
+    async def get_market(self, market_id: str) -> Market | None:
         """Get a market by ID.
 
         Args:
@@ -57,7 +56,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_active_markets(self, limit: int = 100) -> List[Market]:
+    async def get_active_markets(self, limit: int = 100) -> list[Market]:
         """Get active markets.
 
         Args:
@@ -82,7 +81,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_order(self, order_id: str) -> Optional[Order]:
+    async def get_order(self, order_id: str) -> Order | None:
         """Get an order by ID.
 
         Args:
@@ -94,7 +93,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_open_orders(self, strategy: Optional[str] = None) -> List[Order]:
+    async def get_open_orders(self, strategy: str | None = None) -> list[Order]:
         """Get open orders.
 
         Args:
@@ -108,10 +107,10 @@ class StateStore(ABC):
     @abstractmethod
     async def get_orders(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Order]:
+    ) -> list[Order]:
         """Get orders with optional filters.
 
         Args:
@@ -141,7 +140,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_position(self, position_id: int) -> Optional[Position]:
+    async def get_position(self, position_id: int) -> Position | None:
         """Get a position by ID.
 
         Args:
@@ -153,7 +152,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def get_open_positions(self, strategy: Optional[str] = None) -> List[Position]:
+    async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
         """Get open positions.
 
         Args:
@@ -167,10 +166,10 @@ class StateStore(ABC):
     @abstractmethod
     async def get_positions(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Position]:
+    ) -> list[Position]:
         """Get positions with optional filters.
 
         Args:
@@ -184,7 +183,7 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
-    async def close_position(self, position_id: int, exit_price: float) -> Optional[Position]:
+    async def close_position(self, position_id: int, exit_price: float) -> Position | None:
         """Close a position.
 
         Args:
@@ -212,10 +211,10 @@ class StateStore(ABC):
     @abstractmethod
     async def get_trades(
         self,
-        strategy: Optional[str] = None,
-        market_id: Optional[str] = None,
+        strategy: str | None = None,
+        market_id: str | None = None,
         limit: int = 100,
-    ) -> List[Trade]:
+    ) -> list[Trade]:
         """Get trades with optional filters.
 
         Args:
@@ -233,7 +232,7 @@ class StateStore(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_strategy_config(self, name: str) -> Optional[Dict[str, Any]]:
+    async def get_strategy_config(self, name: str) -> dict[str, Any] | None:
         """Get strategy configuration.
 
         Args:
@@ -246,7 +245,7 @@ class StateStore(ABC):
 
     @abstractmethod
     async def save_strategy_config(
-        self, name: str, enabled: bool, config: Dict[str, Any], shadow: bool = False
+        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = False
     ) -> None:
         """Save strategy configuration.
 

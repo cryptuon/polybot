@@ -5,12 +5,10 @@ Allows comparison of shadow vs real trading performance.
 """
 
 import logging
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, List, Optional
 from enum import Enum
-
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +37,8 @@ class ShadowPosition:
     current_price: float = 0.0
     unrealized_pnl: float = 0.0
     status: str = "open"  # "open", "closed"
-    exit_price: Optional[float] = None
-    exit_time: Optional[datetime] = None
+    exit_price: float | None = None
+    exit_time: datetime | None = None
     realized_pnl: float = 0.0
 
     def update_price(self, price: float) -> None:
@@ -65,7 +63,7 @@ class ShadowPosition:
         self.unrealized_pnl = 0.0
         return self.realized_pnl
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         # Calculate unrealized PnL dynamically to ensure accuracy
         if self.status == "open" and self.current_price > 0:
@@ -112,7 +110,7 @@ class ShadowTrade:
     simulated_fill_price: float
     slippage: float = 0.0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "id": self.id,
@@ -147,10 +145,10 @@ class ShadowStrategyStats:
     largest_win: float = 0.0
     largest_loss: float = 0.0
     open_positions: int = 0
-    start_time: Optional[datetime] = None
-    last_trade_time: Optional[datetime] = None
+    start_time: datetime | None = None
+    last_trade_time: datetime | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "strategy": self.strategy,
@@ -197,16 +195,16 @@ class ShadowPositionTracker:
         self._slippage_bps = slippage_bps
 
         # Positions by strategy -> market:token -> position
-        self._positions: Dict[str, Dict[str, ShadowPosition]] = {}
+        self._positions: dict[str, dict[str, ShadowPosition]] = {}
 
         # Trade history by strategy
-        self._trades: Dict[str, List[ShadowTrade]] = {}
+        self._trades: dict[str, list[ShadowTrade]] = {}
 
         # Stats per strategy
-        self._stats: Dict[str, ShadowStrategyStats] = {}
+        self._stats: dict[str, ShadowStrategyStats] = {}
 
         # Current prices for unrealized PnL calculation
-        self._current_prices: Dict[str, float] = {}  # token_id -> price
+        self._current_prices: dict[str, float] = {}  # token_id -> price
 
         # Trade ID counter
         self._trade_counter = 0
@@ -221,9 +219,9 @@ class ShadowPositionTracker:
         size: float,
         reason: str = "",
         confidence: float = 0.0,
-        bid: Optional[float] = None,
-        ask: Optional[float] = None,
-    ) -> Optional[ShadowTrade]:
+        bid: float | None = None,
+        ask: float | None = None,
+    ) -> ShadowTrade | None:
         """Simulate a trading signal and create shadow trade/position.
 
         Args:
@@ -265,9 +263,7 @@ class ShadowPositionTracker:
         self.update_price(token_id, market_price)
 
         # Calculate simulated fill price
-        fill_price = self._calculate_fill_price(
-            signal_price, action, bid, ask
-        )
+        fill_price = self._calculate_fill_price(signal_price, action, bid, ask)
 
         # Create trade record
         self._trade_counter += 1
@@ -387,7 +383,9 @@ class ShadowPositionTracker:
                         f"PnL=${pnl:.4f}, remaining={existing_pos.size:.4f}"
                     )
 
-                stats.open_positions = len([p for p in self._positions[strategy].values() if p.status == "open"])
+                stats.open_positions = len(
+                    [p for p in self._positions[strategy].values() if p.status == "open"]
+                )
 
             elif existing_pos and existing_pos.side == action:
                 # Same direction - add to existing position (average in)
@@ -430,8 +428,8 @@ class ShadowPositionTracker:
         self,
         signal_price: float,
         action: str,
-        bid: Optional[float],
-        ask: Optional[float],
+        bid: float | None,
+        ask: float | None,
     ) -> float:
         """Calculate simulated fill price based on assumption.
 
@@ -472,9 +470,9 @@ class ShadowPositionTracker:
         if self._slippage_bps > 0:
             slippage_pct = self._slippage_bps / 10000
             if action == "BUY":
-                fill_price *= (1 + slippage_pct)
+                fill_price *= 1 + slippage_pct
             else:
-                fill_price *= (1 - slippage_pct)
+                fill_price *= 1 - slippage_pct
 
         return fill_price
 
@@ -491,7 +489,7 @@ class ShadowPositionTracker:
 
         # Update all positions for this token
         for strategy, positions in self._positions.items():
-            for pos_key, position in positions.items():
+            for position in positions.values():
                 if position.token_id == token_id and position.status == "open":
                     position.update_price(price)
 
@@ -514,7 +512,9 @@ class ShadowPositionTracker:
                 else:
                     total_unrealized += (p.entry_price - p.current_price) * p.size
         stats.total_unrealized_pnl = total_unrealized
-        stats.open_positions = len([p for p in self._positions.get(strategy, {}).values() if p.status == "open"])
+        stats.open_positions = len(
+            [p for p in self._positions.get(strategy, {}).values() if p.status == "open"]
+        )
 
         # Calculate win rate
         closed_trades = stats.winning_trades + stats.losing_trades
@@ -522,7 +522,7 @@ class ShadowPositionTracker:
             stats.win_rate = stats.winning_trades / closed_trades
             stats.avg_trade_pnl = stats.total_realized_pnl / closed_trades
 
-    def get_positions(self, strategy: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_positions(self, strategy: str | None = None) -> list[dict[str, Any]]:
         """Get open positions.
 
         Args:
@@ -544,9 +544,9 @@ class ShadowPositionTracker:
 
     def get_trades(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get trade history.
 
         Args:
@@ -568,7 +568,7 @@ class ShadowPositionTracker:
         trades.sort(key=lambda t: t["timestamp"] or "", reverse=True)
         return trades[:limit]
 
-    def get_stats(self, strategy: Optional[str] = None) -> Dict[str, Any]:
+    def get_stats(self, strategy: str | None = None) -> dict[str, Any]:
         """Get aggregated stats.
 
         Args:
@@ -584,10 +584,7 @@ class ShadowPositionTracker:
 
         # Return all strategies
         return {
-            "strategies": {
-                name: stats.to_dict()
-                for name, stats in self._stats.items()
-            },
+            "strategies": {name: stats.to_dict() for name, stats in self._stats.items()},
             "totals": {
                 "total_realized_pnl": sum(s.total_realized_pnl for s in self._stats.values()),
                 "total_unrealized_pnl": sum(s.total_unrealized_pnl for s in self._stats.values()),
@@ -597,7 +594,7 @@ class ShadowPositionTracker:
             },
         }
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """Get a high-level summary of all shadow trading.
 
         Returns:
@@ -614,12 +611,14 @@ class ShadowPositionTracker:
             "realized_pnl": round(total_realized, 4),
             "unrealized_pnl": round(total_unrealized, 4),
             "total_trades": total_trades,
-            "win_rate": round(total_winning / (total_winning + total_losing), 4) if (total_winning + total_losing) > 0 else 0,
+            "win_rate": round(total_winning / (total_winning + total_losing), 4)
+            if (total_winning + total_losing) > 0
+            else 0,
             "strategies_count": len(self._stats),
             "open_positions": sum(s.open_positions for s in self._stats.values()),
         }
 
-    def reset(self, strategy: Optional[str] = None) -> None:
+    def reset(self, strategy: str | None = None) -> None:
         """Reset tracking data.
 
         Args:
@@ -638,7 +637,7 @@ class ShadowPositionTracker:
 
 
 # Global tracker instance
-_shadow_tracker: Optional[ShadowPositionTracker] = None
+_shadow_tracker: ShadowPositionTracker | None = None
 
 
 def get_shadow_tracker() -> ShadowPositionTracker:

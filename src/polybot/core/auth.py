@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
-from typing import Any, Dict
+from typing import Any
 
 from eth_account import Account
 from eth_account.messages import encode_typed_data
@@ -95,7 +95,7 @@ class L1Auth:
         # Polymarket requires 0x prefix on signature
         return "0x" + signed.signature.hex()
 
-    def get_auth_headers(self, nonce: int = 0) -> Dict[str, str]:
+    def get_auth_headers(self, nonce: int = 0) -> dict[str, str]:
         """Get L1 authentication headers for API requests.
 
         Args:
@@ -114,7 +114,7 @@ class L1Auth:
             "POLY_NONCE": str(nonce),
         }
 
-    def sign_order(self, order_data: Dict[str, Any]) -> str:
+    def sign_order(self, order_data: dict[str, Any]) -> str:
         """Sign an order using EIP-712.
 
         Args:
@@ -225,7 +225,7 @@ class L2Auth:
         method: str,
         path: str,
         body: str = "",
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """Get L2 authentication headers for API requests.
 
         Args:

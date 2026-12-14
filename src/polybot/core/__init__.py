@@ -2,7 +2,7 @@
 
 from polybot.core.auth import L1Auth, L2Auth
 from polybot.core.client import PolymarketClient
-from polybot.core.nng import NNGPublisher, NNGSubscriber, NNGRequester, NNGReplier
+from polybot.core.nng import NNGPublisher, NNGReplier, NNGRequester, NNGSubscriber
 from polybot.core.rate_limiter import RateLimiter
 from polybot.core.websocket import WebSocketManager
 

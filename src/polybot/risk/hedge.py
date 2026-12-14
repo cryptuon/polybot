@@ -1,7 +1,6 @@
 """Hedge calculator for delta neutralization."""
 
 import logging
-from typing import Dict, List, Optional
 
 from polybot.risk.models import HedgeRecommendation, VenuePosition
 from polybot.risk.portfolio import PortfolioRisk
@@ -52,7 +51,7 @@ class HedgeCalculator:
         self._default_hedge_venue = default_hedge_venue
 
         # Custom hedge mappings (can be extended)
-        self._hedge_mappings: Dict[str, Dict] = dict(self.DEFAULT_HEDGE_INSTRUMENTS)
+        self._hedge_mappings: dict[str, dict] = dict(self.DEFAULT_HEDGE_INSTRUMENTS)
 
     @property
     def delta_threshold(self) -> float:
@@ -93,7 +92,7 @@ class HedgeCalculator:
     # Delta Hedging
     # =========================================================================
 
-    def calculate_delta_hedge(self) -> Optional[HedgeRecommendation]:
+    def calculate_delta_hedge(self) -> HedgeRecommendation | None:
         """Calculate hedge needed to neutralize portfolio delta.
 
         Returns:
@@ -131,7 +130,7 @@ class HedgeCalculator:
             delta_impact=-net_delta,
         )
 
-    def calculate_venue_hedge(self, venue: str) -> Optional[HedgeRecommendation]:
+    def calculate_venue_hedge(self, venue: str) -> HedgeRecommendation | None:
         """Calculate hedge for a specific venue's delta.
 
         Args:
@@ -167,7 +166,7 @@ class HedgeCalculator:
     def calculate_position_hedge(
         self,
         position: VenuePosition,
-    ) -> Optional[HedgeRecommendation]:
+    ) -> HedgeRecommendation | None:
         """Calculate hedge for a specific position.
 
         Args:
@@ -204,7 +203,7 @@ class HedgeCalculator:
     # Hedge Analysis
     # =========================================================================
 
-    def get_hedge_status(self) -> Dict:
+    def get_hedge_status(self) -> dict:
         """Get current hedging status.
 
         Returns:
@@ -217,12 +216,14 @@ class HedgeCalculator:
             "net_delta": round(net_delta, 2),
             "delta_threshold": self._delta_threshold,
             "hedge_needed": abs(net_delta) > self._delta_threshold,
-            "urgency": self._calculate_urgency(abs(net_delta)) if abs(net_delta) > self._delta_threshold else None,
+            "urgency": self._calculate_urgency(abs(net_delta))
+            if abs(net_delta) > self._delta_threshold
+            else None,
             "recommendation": recommendation.model_dump() if recommendation else None,
             "delta_by_venue": self._portfolio.get_delta_by_venue(),
         }
 
-    def get_hedge_opportunities(self) -> List[HedgeRecommendation]:
+    def get_hedge_opportunities(self) -> list[HedgeRecommendation]:
         """Get all hedge recommendations (portfolio + per-venue).
 
         Returns:
@@ -281,7 +282,7 @@ class HedgeCalculator:
         else:
             return "low"
 
-    def _get_best_hedge_instrument(self) -> Dict:
+    def _get_best_hedge_instrument(self) -> dict:
         """Get best hedge instrument (defaults to BTC spot).
 
         Returns:
@@ -298,7 +299,7 @@ class HedgeCalculator:
             "type": "spot",
         }
 
-    def _get_hedge_for_position(self, position: VenuePosition) -> Optional[Dict]:
+    def _get_hedge_for_position(self, position: VenuePosition) -> dict | None:
         """Get hedge instrument for a position.
 
         Args:

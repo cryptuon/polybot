@@ -8,7 +8,8 @@ and settlement delays need to be considered.
 """
 
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 from polybot.venues.base import (
     Balance,
@@ -20,11 +21,11 @@ from polybot.venues.base import (
     Ticker,
 )
 from polybot.venues.types import (
+    VENUE_CAPABILITIES,
     MarketType,
     OrderStatus,
     VenueCapabilities,
     VenueType,
-    VENUE_CAPABILITIES,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,7 +59,7 @@ class OpinionVenue(BaseVenue):
             settings: Application settings
         """
         super().__init__(settings)
-        self._rpc_url: Optional[str] = None
+        self._rpc_url: str | None = None
         self._chain_id: int = 1
 
         # Load config from settings
@@ -84,8 +85,7 @@ class OpinionVenue(BaseVenue):
         """
         if not self._rpc_url:
             raise RuntimeError(
-                "Opinion requires RPC URL configuration. "
-                "Set OPINION_RPC_URL in your environment."
+                "Opinion requires RPC URL configuration. Set OPINION_RPC_URL in your environment."
             )
 
         # TODO: Implement Opinion protocol connection
@@ -106,7 +106,7 @@ class OpinionVenue(BaseVenue):
     # Market Data (stubs)
     # =========================================================================
 
-    async def get_markets(self, market_type: Optional[MarketType] = None) -> List[Market]:
+    async def get_markets(self, market_type: MarketType | None = None) -> list[Market]:
         """Get available Opinion markets."""
         raise NotImplementedError("Opinion get_markets not implemented")
 
@@ -116,7 +116,7 @@ class OpinionVenue(BaseVenue):
 
     async def subscribe_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         callback: Callable[[Ticker], None],
     ) -> None:
         """Subscribe to Opinion price updates.
@@ -147,18 +147,18 @@ class OpinionVenue(BaseVenue):
 
         raise NotImplementedError("Opinion place_order not implemented")
 
-    async def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> bool:
+    async def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
         """Cancel an Opinion order.
 
         Note: Cancellation on DEX may require on-chain transaction.
         """
         raise NotImplementedError("Opinion cancel_order not implemented")
 
-    async def get_order(self, order_id: str, symbol: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def get_order(self, order_id: str, symbol: str | None = None) -> dict[str, Any] | None:
         """Get Opinion order details."""
         raise NotImplementedError("Opinion get_order not implemented")
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open Opinion orders."""
         raise NotImplementedError("Opinion get_open_orders not implemented")
 
@@ -166,10 +166,10 @@ class OpinionVenue(BaseVenue):
     # Positions & Account (stubs)
     # =========================================================================
 
-    async def get_positions(self) -> List[Position]:
+    async def get_positions(self) -> list[Position]:
         """Get Opinion positions."""
         raise NotImplementedError("Opinion get_positions not implemented")
 
-    async def get_balance(self, currency: Optional[str] = None) -> Balance:
+    async def get_balance(self, currency: str | None = None) -> Balance:
         """Get Opinion wallet balance."""
         raise NotImplementedError("Opinion get_balance not implemented")

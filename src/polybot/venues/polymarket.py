@@ -4,8 +4,9 @@ Wraps the existing PolymarketClient to implement the BaseVenue interface.
 """
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 from polybot.core.client import PolymarketClient
 from polybot.venues.base import (
@@ -18,12 +19,12 @@ from polybot.venues.base import (
     Ticker,
 )
 from polybot.venues.types import (
+    VENUE_CAPABILITIES,
     MarketType,
     OrderSide,
     OrderStatus,
     VenueCapabilities,
     VenueType,
-    VENUE_CAPABILITIES,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,9 +46,9 @@ class PolymarketVenue(BaseVenue):
             settings: Application settings
         """
         super().__init__(settings)
-        self._client: Optional[PolymarketClient] = None
-        self._price_callbacks: Dict[str, List[Callable[[Ticker], None]]] = {}
-        self._markets_cache: Dict[str, Dict[str, Any]] = {}
+        self._client: PolymarketClient | None = None
+        self._price_callbacks: dict[str, list[Callable[[Ticker], None]]] = {}
+        self._markets_cache: dict[str, dict[str, Any]] = {}
 
     def get_capabilities(self) -> VenueCapabilities:
         """Get Polymarket capabilities."""
@@ -79,7 +80,7 @@ class PolymarketVenue(BaseVenue):
     # Market Data
     # =========================================================================
 
-    async def get_markets(self, market_type: Optional[MarketType] = None) -> List[Market]:
+    async def get_markets(self, market_type: MarketType | None = None) -> list[Market]:
         """Get available prediction markets.
 
         Args:
@@ -162,7 +163,7 @@ class PolymarketVenue(BaseVenue):
 
     async def subscribe_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         callback: Callable[[Ticker], None],
     ) -> None:
         """Subscribe to price updates.
@@ -179,7 +180,7 @@ class PolymarketVenue(BaseVenue):
                 self._price_callbacks[symbol] = []
             self._price_callbacks[symbol].append(callback)
 
-    async def unsubscribe_prices(self, symbols: List[str]) -> None:
+    async def unsubscribe_prices(self, symbols: list[str]) -> None:
         """Unsubscribe from price updates."""
         for symbol in symbols:
             self._price_callbacks.pop(symbol, None)
@@ -239,7 +240,7 @@ class PolymarketVenue(BaseVenue):
                 venue=VenueType.POLYMARKET,
             )
 
-    async def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> bool:
+    async def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
         """Cancel an order.
 
         Args:
@@ -262,7 +263,7 @@ class PolymarketVenue(BaseVenue):
             logger.error(f"Failed to cancel order {order_id}: {e}")
             return False
 
-    async def get_order(self, order_id: str, symbol: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def get_order(self, order_id: str, symbol: str | None = None) -> dict[str, Any] | None:
         """Get order details.
 
         Args:
@@ -281,7 +282,7 @@ class PolymarketVenue(BaseVenue):
                 return order
         return None
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open orders.
 
         Args:
@@ -304,7 +305,7 @@ class PolymarketVenue(BaseVenue):
     # Positions & Account
     # =========================================================================
 
-    async def get_positions(self) -> List[Position]:
+    async def get_positions(self) -> list[Position]:
         """Get open positions.
 
         Returns:
@@ -338,7 +339,7 @@ class PolymarketVenue(BaseVenue):
 
         return positions
 
-    async def get_balance(self, currency: Optional[str] = None) -> Balance:
+    async def get_balance(self, currency: str | None = None) -> Balance:
         """Get account balance.
 
         For Polymarket, returns USDC balance estimated from positions.
@@ -357,8 +358,7 @@ class PolymarketVenue(BaseVenue):
         positions = await self._client.get_positions()
 
         total_value = sum(
-            float(p.get("size", 0)) * float(p.get("curPrice", 0) or 0)
-            for p in positions
+            float(p.get("size", 0)) * float(p.get("curPrice", 0) or 0) for p in positions
         )
 
         return Balance(

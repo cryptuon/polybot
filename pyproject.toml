@@ -118,7 +118,20 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM"]
-ignore = ["E501"]
+# Stylistic rules below are ignored for now so CI can gate on real problems.
+# Re-enabling them is tracked in the issue tracker (label: chore).
+ignore = [
+    "E501",
+    "B027",   # empty hook methods on ABCs are intentional
+    "B904",   # raise ... from err inside except (to be re-enabled)
+    "SIM102",
+    "SIM103",
+    "SIM105",
+    "SIM118",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.params.Depends", "fastapi.params.Query"]
 
 [tool.mypy]
 python_version = "3.11"

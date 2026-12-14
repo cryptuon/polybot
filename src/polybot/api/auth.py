@@ -6,15 +6,13 @@ Provides JWT token and API key authentication for securing API endpoints.
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from polybot.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +34,9 @@ class AuthResult(BaseModel):
     """Authentication result."""
 
     authenticated: bool
-    user_id: Optional[str] = None
-    method: Optional[str] = None  # "jwt" or "api_key"
-    error: Optional[str] = None
+    user_id: str | None = None
+    method: str | None = None  # "jwt" or "api_key"
+    error: str | None = None
 
 
 def hash_api_key(api_key: str) -> str:
@@ -79,9 +77,7 @@ def verify_api_key(api_key: str) -> bool:
         return False
 
     # Get list of valid key hashes
-    valid_hashes = [
-        h.strip() for h in settings.auth.api_keys_hash.split(",") if h.strip()
-    ]
+    valid_hashes = [h.strip() for h in settings.auth.api_keys_hash.split(",") if h.strip()]
 
     # Hash the provided key and check against valid hashes
     provided_hash = hash_api_key(api_key)
@@ -89,7 +85,7 @@ def verify_api_key(api_key: str) -> bool:
 
 
 def create_jwt_token(
-    user_id: str, scopes: Optional[list[str]] = None, expires_delta: Optional[timedelta] = None
+    user_id: str, scopes: list[str] | None = None, expires_delta: timedelta | None = None
 ) -> str:
     """Create a JWT token.
 
@@ -121,10 +117,8 @@ def create_jwt_token(
             detail="JWT library not installed. Run: pip install python-jose[cryptography]",
         )
 
-    now = datetime.now(timezone.utc)
-    expire = now + (
-        expires_delta or timedelta(minutes=settings.auth.jwt_expire_minutes)
-    )
+    now = datetime.now(UTC)
+    expire = now + (expires_delta or timedelta(minutes=settings.auth.jwt_expire_minutes))
 
     payload = {
         "sub": user_id,
@@ -172,8 +166,8 @@ def verify_jwt_token(token: str) -> TokenData:
         )
         return TokenData(
             sub=payload["sub"],
-            exp=datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
-            iat=datetime.fromtimestamp(payload["iat"], tz=timezone.utc),
+            exp=datetime.fromtimestamp(payload["exp"], tz=UTC),
+            iat=datetime.fromtimestamp(payload["iat"], tz=UTC),
             scopes=payload.get("scopes", []),
         )
     except JWTError as e:
@@ -187,8 +181,8 @@ def verify_jwt_token(token: str) -> TokenData:
 
 async def authenticate_request(
     request: Request,
-    api_key: Optional[str] = Depends(api_key_header),
-    bearer: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    api_key: str | None = Depends(api_key_header),
+    bearer: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> AuthResult:
     """Authenticate a request using API key or JWT token.
 
@@ -259,7 +253,7 @@ async def require_auth(
 
 async def optional_auth(
     auth_result: AuthResult = Depends(authenticate_request),
-) -> Optional[str]:
+) -> str | None:
     """Dependency for optional authentication.
 
     Use this when authentication is optional but you want to know who's calling.

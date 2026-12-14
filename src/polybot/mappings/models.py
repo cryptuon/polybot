@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -55,15 +54,9 @@ class UnderlyingInstrument(BaseModel):
     instrument_type: InstrumentType = Field(
         default=InstrumentType.SPOT, description="Type of instrument"
     )
-    weight: float = Field(
-        default=1.0, description="Weight for hedge ratio calculation"
-    )
-    expiry: Optional[datetime] = Field(
-        default=None, description="Expiry for futures/options"
-    )
-    strike: Optional[float] = Field(
-        default=None, description="Strike for options"
-    )
+    weight: float = Field(default=1.0, description="Weight for hedge ratio calculation")
+    expiry: datetime | None = Field(default=None, description="Expiry for futures/options")
+    strike: float | None = Field(default=None, description="Strike for options")
 
     def model_dump(self, **kwargs):
         """Serialize to dict."""
@@ -93,44 +86,32 @@ class EventMapping(BaseModel):
     market_id: str = Field(..., description="Market ID on prediction venue")
     venue: str = Field(default="polymarket", description="Source venue")
     question: str = Field(..., description="Event question text")
-    category: EventCategory = Field(
-        default=EventCategory.UNKNOWN, description="Event category"
-    )
+    category: EventCategory = Field(default=EventCategory.UNKNOWN, description="Event category")
     confidence: MappingConfidence = Field(
         default=MappingConfidence.NONE, description="Mapping confidence"
     )
 
     # Asset information
-    base_asset: Optional[str] = Field(
-        default=None, description="Base asset (e.g., BTC, ETH)"
-    )
+    base_asset: str | None = Field(default=None, description="Base asset (e.g., BTC, ETH)")
     quote_asset: str = Field(default="USD", description="Quote asset")
-    threshold: Optional[float] = Field(
-        default=None, description="Price threshold for crypto events"
-    )
-    threshold_direction: Optional[str] = Field(
-        default=None, description="above/below/equal"
-    )
+    threshold: float | None = Field(default=None, description="Price threshold for crypto events")
+    threshold_direction: str | None = Field(default=None, description="above/below/equal")
 
     # Timing
-    expiry_date: Optional[datetime] = Field(
-        default=None, description="Event expiry date"
-    )
+    expiry_date: datetime | None = Field(default=None, description="Event expiry date")
 
     # Underlying instruments for hedging
-    instruments: List[UnderlyingInstrument] = Field(
+    instruments: list[UnderlyingInstrument] = Field(
         default_factory=list, description="Hedging instruments"
     )
 
     # Metadata
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
-    classifier_version: Optional[str] = Field(
+    classifier_version: str | None = Field(
         default=None, description="Version of classifier that created mapping"
     )
-    manual_override: bool = Field(
-        default=False, description="Was this manually set?"
-    )
+    manual_override: bool = Field(default=False, description="Was this manually set?")
 
     def model_dump(self, **kwargs):
         """Serialize to dict."""
@@ -160,24 +141,16 @@ class PriceComparison(BaseModel):
 
     # Underlying data
     underlying_price: float = Field(..., description="Current underlying price")
-    threshold: Optional[float] = Field(
-        default=None, description="Event threshold"
-    )
-    threshold_direction: Optional[str] = Field(default=None)
+    threshold: float | None = Field(default=None, description="Event threshold")
+    threshold_direction: str | None = Field(default=None)
 
     # Derived metrics
-    model_probability: Optional[float] = Field(
-        default=None, description="Model-implied probability"
-    )
-    divergence: Optional[float] = Field(
-        default=None, description="Price vs model divergence"
-    )
-    divergence_pct: Optional[float] = Field(
-        default=None, description="Divergence as percentage"
-    )
+    model_probability: float | None = Field(default=None, description="Model-implied probability")
+    divergence: float | None = Field(default=None, description="Price vs model divergence")
+    divergence_pct: float | None = Field(default=None, description="Divergence as percentage")
 
     # Trading info
-    instruments: List[UnderlyingInstrument] = Field(default_factory=list)
+    instruments: list[UnderlyingInstrument] = Field(default_factory=list)
     hedge_ratio: float = Field(default=1.0, description="Hedge ratio")
 
     timestamp: datetime = Field(default_factory=datetime.utcnow)
@@ -191,21 +164,15 @@ class ClassificationResult(BaseModel):
     confidence: MappingConfidence
 
     # Extracted entities
-    base_asset: Optional[str] = None
-    threshold: Optional[float] = None
-    threshold_direction: Optional[str] = None
-    expiry_date: Optional[datetime] = None
+    base_asset: str | None = None
+    threshold: float | None = None
+    threshold_direction: str | None = None
+    expiry_date: datetime | None = None
 
     # Pattern match info
-    pattern_id: Optional[str] = Field(
-        default=None, description="ID of matched pattern"
-    )
-    pattern_regex: Optional[str] = Field(
-        default=None, description="Matched regex pattern"
-    )
-    match_groups: Dict[str, str] = Field(
-        default_factory=dict, description="Captured groups"
-    )
+    pattern_id: str | None = Field(default=None, description="ID of matched pattern")
+    pattern_regex: str | None = Field(default=None, description="Matched regex pattern")
+    match_groups: dict[str, str] = Field(default_factory=dict, description="Captured groups")
 
     # Score
     score: float = Field(default=0.0, description="Classification confidence score")
@@ -217,25 +184,25 @@ class MappingQuery(BaseModel):
     query_type: str = Field(..., description="get_mapping, classify, get_instruments")
 
     # For get_mapping
-    market_id: Optional[str] = None
-    event_id: Optional[str] = None
+    market_id: str | None = None
+    event_id: str | None = None
 
     # For classify
-    question: Optional[str] = None
+    question: str | None = None
 
     # For get_instruments
-    category: Optional[EventCategory] = None
-    base_asset: Optional[str] = None
+    category: EventCategory | None = None
+    base_asset: str | None = None
 
 
 class MappingResponse(BaseModel):
     """Response from mapping service."""
 
     success: bool
-    error: Optional[str] = None
+    error: str | None = None
 
     # Response data
-    mapping: Optional[EventMapping] = None
-    mappings: List[EventMapping] = Field(default_factory=list)
-    classification: Optional[ClassificationResult] = None
-    instruments: List[UnderlyingInstrument] = Field(default_factory=list)
+    mapping: EventMapping | None = None
+    mappings: list[EventMapping] = Field(default_factory=list)
+    classification: ClassificationResult | None = None
+    instruments: list[UnderlyingInstrument] = Field(default_factory=list)

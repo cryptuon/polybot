@@ -315,9 +315,7 @@ class MCPConfig(BaseSettings):
     audit_log_enabled: bool = Field(default=True, description="Log all AI actions")
 
     # Strategy assessment settings
-    allow_code_read: bool = Field(
-        default=True, description="Allow AI to read strategy source code"
-    )
+    allow_code_read: bool = Field(default=True, description="Allow AI to read strategy source code")
     allow_cli_execution: bool = Field(
         default=True, description="Allow AI to run whitelisted CLI commands"
     )

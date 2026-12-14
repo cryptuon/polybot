@@ -8,7 +8,6 @@ import asyncio
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict
 
 
 class EndpointType(str, Enum):
@@ -50,15 +49,19 @@ class RateLimitConfig:
 
 
 # Rate limits from Polymarket documentation (per 10 seconds unless noted)
-RATE_LIMITS: Dict[EndpointType, RateLimitConfig] = {
+RATE_LIMITS: dict[EndpointType, RateLimitConfig] = {
     # CLOB endpoints
     EndpointType.CLOB_GENERAL: RateLimitConfig(9000, 10),
     EndpointType.CLOB_BOOK: RateLimitConfig(1500, 10),
     EndpointType.CLOB_BOOKS: RateLimitConfig(500, 10),
     EndpointType.CLOB_PRICE: RateLimitConfig(1500, 10),
     EndpointType.CLOB_PRICES: RateLimitConfig(500, 10),
-    EndpointType.CLOB_ORDER_POST: RateLimitConfig(3500, 10, burst_requests=500, sustained_requests=36000),
-    EndpointType.CLOB_ORDER_DELETE: RateLimitConfig(3000, 10, burst_requests=300, sustained_requests=30000),
+    EndpointType.CLOB_ORDER_POST: RateLimitConfig(
+        3500, 10, burst_requests=500, sustained_requests=36000
+    ),
+    EndpointType.CLOB_ORDER_DELETE: RateLimitConfig(
+        3000, 10, burst_requests=300, sustained_requests=30000
+    ),
     EndpointType.CLOB_ORDERS_POST: RateLimitConfig(1000, 10, sustained_requests=15000),
     EndpointType.CLOB_ORDERS_DELETE: RateLimitConfig(1000, 10, sustained_requests=15000),
     EndpointType.CLOB_CANCEL_ALL: RateLimitConfig(250, 10, sustained_requests=6000),
@@ -133,7 +136,7 @@ class RateLimiter:
     """
 
     def __init__(self) -> None:
-        self._buckets: Dict[EndpointType, TokenBucket] = {}
+        self._buckets: dict[EndpointType, TokenBucket] = {}
         self._init_buckets()
 
     def _init_buckets(self) -> None:
@@ -166,7 +169,7 @@ class RateLimiter:
             return float("inf")
         return bucket.available()
 
-    def get_status(self) -> Dict[str, Dict[str, float]]:
+    def get_status(self) -> dict[str, dict[str, float]]:
         """Get status of all rate limit buckets."""
         return {
             endpoint_type.value: {

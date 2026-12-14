@@ -2,7 +2,6 @@
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from polybot.risk.exposure import VenueExposure
 from polybot.risk.models import (
@@ -40,8 +39,8 @@ class PortfolioRisk:
         Args:
             max_snapshots: Maximum snapshots to keep in history
         """
-        self._exposures: Dict[str, VenueExposure] = {}
-        self._snapshots: List[PortfolioSnapshot] = []
+        self._exposures: dict[str, VenueExposure] = {}
+        self._snapshots: list[PortfolioSnapshot] = []
         self._max_snapshots = max_snapshots
 
     # =========================================================================
@@ -62,7 +61,7 @@ class PortfolioRisk:
             logger.info(f"Registered venue for risk tracking: {venue}")
         return self._exposures[venue]
 
-    def get_venue_exposure(self, venue: str) -> Optional[VenueExposure]:
+    def get_venue_exposure(self, venue: str) -> VenueExposure | None:
         """Get exposure tracker for a venue.
 
         Args:
@@ -73,7 +72,7 @@ class PortfolioRisk:
         """
         return self._exposures.get(venue)
 
-    def get_venues(self) -> List[str]:
+    def get_venues(self) -> list[str]:
         """Get list of registered venues.
 
         Returns:
@@ -144,30 +143,28 @@ class PortfolioRisk:
     # Exposure Breakdown
     # =========================================================================
 
-    def get_exposure_by_venue(self) -> Dict[str, float]:
+    def get_exposure_by_venue(self) -> dict[str, float]:
         """Get exposure breakdown by venue.
 
         Returns:
             Dict of venue -> exposure
         """
-        return {
-            venue: exp.total_exposure_usd for venue, exp in self._exposures.items()
-        }
+        return {venue: exp.total_exposure_usd for venue, exp in self._exposures.items()}
 
-    def get_exposure_by_asset_class(self) -> Dict[str, float]:
+    def get_exposure_by_asset_class(self) -> dict[str, float]:
         """Get exposure breakdown by asset class.
 
         Returns:
             Dict of asset_class -> exposure
         """
-        by_asset: Dict[str, float] = {}
+        by_asset: dict[str, float] = {}
         for exp in self._exposures.values():
             for position in exp.get_positions():
                 key = position.asset_class.value
                 by_asset[key] = by_asset.get(key, 0) + abs(position.notional_usd)
         return by_asset
 
-    def get_delta_by_venue(self) -> Dict[str, float]:
+    def get_delta_by_venue(self) -> dict[str, float]:
         """Get delta breakdown by venue.
 
         Returns:
@@ -179,7 +176,7 @@ class PortfolioRisk:
     # Position Access
     # =========================================================================
 
-    def get_all_positions(self) -> List[VenuePosition]:
+    def get_all_positions(self) -> list[VenuePosition]:
         """Get all positions across venues.
 
         Returns:
@@ -190,7 +187,7 @@ class PortfolioRisk:
             positions.extend(exp.get_positions())
         return positions
 
-    def get_positions_by_venue(self, venue: str) -> List[VenuePosition]:
+    def get_positions_by_venue(self, venue: str) -> list[VenuePosition]:
         """Get positions for a specific venue.
 
         Args:
@@ -202,7 +199,7 @@ class PortfolioRisk:
         exp = self._exposures.get(venue)
         return exp.get_positions() if exp else []
 
-    def get_positions_for_symbol(self, symbol: str) -> List[VenuePosition]:
+    def get_positions_for_symbol(self, symbol: str) -> list[VenuePosition]:
         """Get positions for a specific symbol across venues.
 
         Args:
@@ -218,9 +215,7 @@ class PortfolioRisk:
                     positions.append(pos)
         return positions
 
-    def get_positions_by_asset_class(
-        self, asset_class: AssetClass
-    ) -> List[VenuePosition]:
+    def get_positions_by_asset_class(self, asset_class: AssetClass) -> list[VenuePosition]:
         """Get positions filtered by asset class.
 
         Args:
@@ -238,7 +233,7 @@ class PortfolioRisk:
     # Concentration Metrics
     # =========================================================================
 
-    def get_concentration_metrics(self) -> Dict[str, float]:
+    def get_concentration_metrics(self) -> dict[str, float]:
         """Calculate concentration risk metrics.
 
         Returns:
@@ -323,7 +318,7 @@ class PortfolioRisk:
 
         return snapshot
 
-    def get_snapshots(self, limit: int = 100) -> List[PortfolioSnapshot]:
+    def get_snapshots(self, limit: int = 100) -> list[PortfolioSnapshot]:
         """Get recent snapshots.
 
         Args:
@@ -334,7 +329,7 @@ class PortfolioRisk:
         """
         return self._snapshots[-limit:]
 
-    def get_latest_snapshot(self) -> Optional[PortfolioSnapshot]:
+    def get_latest_snapshot(self) -> PortfolioSnapshot | None:
         """Get most recent snapshot.
 
         Returns:
@@ -388,7 +383,7 @@ class PortfolioRisk:
     # Serialization
     # =========================================================================
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Serialize for reporting.
 
         Returns:
@@ -399,9 +394,7 @@ class PortfolioRisk:
             "net_delta": round(self.net_delta, 4),
             "daily_pnl": round(self.total_daily_pnl, 2),
             "position_count": self.total_position_count,
-            "venues": {
-                venue: exp.to_dict() for venue, exp in self._exposures.items()
-            },
+            "venues": {venue: exp.to_dict() for venue, exp in self._exposures.items()},
             "concentration": self.get_concentration_metrics(),
         }
 

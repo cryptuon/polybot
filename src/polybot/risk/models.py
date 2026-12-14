@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -22,10 +22,10 @@ class RiskCheckResult(BaseModel):
     """Result of a pre-trade risk check."""
 
     approved: bool
-    reason: Optional[str] = None
-    warnings: List[str] = Field(default_factory=list)
-    adjusted_size: Optional[float] = None  # If size was reduced
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    reason: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    adjusted_size: float | None = None  # If size was reduced
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     def __bool__(self) -> bool:
         """Allow using result in boolean context."""
@@ -38,11 +38,11 @@ class VenuePosition(BaseModel):
     venue: str  # VenueType value
     asset_class: AssetClass
     symbol: str  # Market ID or instrument symbol
-    token_id: Optional[str] = None  # For Polymarket tokens
+    token_id: str | None = None  # For Polymarket tokens
     side: str  # "long" or "short"
     size: float  # Position size
     entry_price: float
-    current_price: Optional[float] = None
+    current_price: float | None = None
     notional_usd: float  # USD value
     unrealized_pnl: float = 0
     realized_pnl: float = 0
@@ -81,8 +81,8 @@ class PortfolioSnapshot:
     timestamp: datetime = field(default_factory=datetime.utcnow)
     total_exposure_usd: float = 0
     net_delta: float = 0
-    positions_by_venue: Dict[str, float] = field(default_factory=dict)
-    positions_by_asset: Dict[str, float] = field(default_factory=dict)
+    positions_by_venue: dict[str, float] = field(default_factory=dict)
+    positions_by_asset: dict[str, float] = field(default_factory=dict)
     daily_pnl: float = 0
     open_orders_value: float = 0
 
@@ -111,7 +111,7 @@ class RiskAlert(BaseModel):
     message: str
     current_value: float
     threshold: float
-    venue: Optional[str] = None
+    venue: str | None = None
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -125,8 +125,8 @@ class RiskMetrics(BaseModel):
     net_exposure_usd: float = 0
 
     # By venue
-    exposure_by_venue: Dict[str, float] = Field(default_factory=dict)
-    exposure_by_asset_class: Dict[str, float] = Field(default_factory=dict)
+    exposure_by_venue: dict[str, float] = Field(default_factory=dict)
+    exposure_by_asset_class: dict[str, float] = Field(default_factory=dict)
 
     # Greeks
     net_delta: float = 0

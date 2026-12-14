@@ -7,18 +7,16 @@ import logging
 import time
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from contextvars import ContextVar
-from datetime import datetime
-from typing import Callable, Dict, Optional, Tuple
 
 from fastapi import HTTPException, Request, Response, status
 from starlette.middleware.base import BaseHTTPMiddleware
 
-
 logger = logging.getLogger(__name__)
 
 # Context variable for correlation ID
-correlation_id_var: ContextVar[Optional[str]] = ContextVar("correlation_id", default=None)
+correlation_id_var: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 
 
 def get_correlation_id() -> str:
@@ -54,11 +52,11 @@ class RateLimiter:
         """
         self.rate = requests_per_minute / 60.0  # Tokens per second
         self.burst_size = burst_size
-        self._buckets: Dict[str, Tuple[float, float]] = defaultdict(
+        self._buckets: dict[str, tuple[float, float]] = defaultdict(
             lambda: (burst_size, time.time())
         )
 
-    def is_allowed(self, key: str) -> Tuple[bool, float]:
+    def is_allowed(self, key: str) -> tuple[bool, float]:
         """Check if request is allowed.
 
         Args:
@@ -83,7 +81,7 @@ class RateLimiter:
         self._buckets[key] = (tokens, now)
         return False, retry_after
 
-    def get_status(self, key: str) -> Dict[str, float]:
+    def get_status(self, key: str) -> dict[str, float]:
         """Get rate limit status for a client.
 
         Args:
@@ -140,9 +138,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         allowed, retry_after = self.limiter.is_allowed(client_id)
 
         if not allowed:
-            logger.warning(
-                f"Rate limit exceeded for {client_id} on {request.url.path}"
-            )
+            logger.warning(f"Rate limit exceeded for {client_id} on {request.url.path}")
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded. Please slow down.",
@@ -169,9 +165,7 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """Process request with correlation ID."""
         # Get correlation ID from header or generate new one
-        correlation_id = request.headers.get(
-            self.CORRELATION_ID_HEADER, str(uuid.uuid4())[:8]
-        )
+        correlation_id = request.headers.get(self.CORRELATION_ID_HEADER, str(uuid.uuid4())[:8])
 
         # Set in context for logging
         set_correlation_id(correlation_id)

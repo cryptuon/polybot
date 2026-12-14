@@ -1,7 +1,6 @@
 """Trade data models."""
 
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -11,8 +10,8 @@ from polybot.models.order import OrderSide
 class Trade(BaseModel):
     """Executed trade record."""
 
-    id: Optional[str] = None
-    order_id: Optional[str] = None
+    id: str | None = None
+    order_id: str | None = None
     market_id: str = Field(description="Market condition ID")
     token_id: str = Field(description="Outcome token ID")
 
@@ -26,7 +25,7 @@ class Trade(BaseModel):
     notional: float = Field(description="Trade notional value")
 
     # Metadata
-    strategy: Optional[str] = None
+    strategy: str | None = None
     is_maker: bool = False
 
     # Timestamp
@@ -47,9 +46,9 @@ class Trade(BaseModel):
 class TradeStats(BaseModel):
     """Trading statistics for a strategy or time period."""
 
-    strategy: Optional[str] = None
-    period_start: Optional[datetime] = None
-    period_end: Optional[datetime] = None
+    strategy: str | None = None
+    period_start: datetime | None = None
+    period_end: datetime | None = None
 
     # Counts
     total_trades: int = 0
@@ -68,14 +67,14 @@ class TradeStats(BaseModel):
     gross_loss: float = 0
 
     @property
-    def win_rate(self) -> Optional[float]:
+    def win_rate(self) -> float | None:
         """Calculate win rate."""
         if self.total_trades > 0:
             return self.winning_trades / self.total_trades
         return None
 
     @property
-    def profit_factor(self) -> Optional[float]:
+    def profit_factor(self) -> float | None:
         """Calculate profit factor (gross profit / gross loss)."""
         if self.gross_loss > 0:
             return self.gross_profit / abs(self.gross_loss)
@@ -87,7 +86,7 @@ class TradeStats(BaseModel):
         return self.total_pnl - self.total_fees
 
     @property
-    def average_trade_pnl(self) -> Optional[float]:
+    def average_trade_pnl(self) -> float | None:
         """Calculate average P&L per trade."""
         if self.total_trades > 0:
             return self.total_pnl / self.total_trades
@@ -98,7 +97,7 @@ class DailyStats(BaseModel):
     """Daily trading statistics."""
 
     date: datetime
-    strategy: Optional[str] = None
+    strategy: str | None = None
 
     trades: int = 0
     wins: int = 0

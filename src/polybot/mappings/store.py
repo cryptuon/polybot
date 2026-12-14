@@ -4,7 +4,6 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import duckdb
 
@@ -30,7 +29,7 @@ class MappingStore:
         mapping = store.get_mapping(market_id="polymarket_123")
     """
 
-    def __init__(self, db_path: Optional[str] = None) -> None:
+    def __init__(self, db_path: str | None = None) -> None:
         """Initialize mapping store.
 
         Args:
@@ -87,9 +86,7 @@ class MappingStore:
         Args:
             mapping: EventMapping to save
         """
-        instruments_json = json.dumps(
-            [i.model_dump() for i in mapping.instruments]
-        )
+        instruments_json = json.dumps([i.model_dump() for i in mapping.instruments])
 
         self._conn.execute(
             """
@@ -124,9 +121,9 @@ class MappingStore:
 
     def get_mapping(
         self,
-        event_id: Optional[str] = None,
-        market_id: Optional[str] = None,
-    ) -> Optional[EventMapping]:
+        event_id: str | None = None,
+        market_id: str | None = None,
+    ) -> EventMapping | None:
         """Get a mapping by event_id or market_id.
 
         Args:
@@ -155,7 +152,7 @@ class MappingStore:
         self,
         category: EventCategory,
         limit: int = 100,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """Get mappings by category.
 
         Args:
@@ -181,7 +178,7 @@ class MappingStore:
         self,
         base_asset: str,
         limit: int = 100,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """Get mappings by base asset.
 
         Args:
@@ -207,7 +204,7 @@ class MappingStore:
         self,
         venue: str,
         limit: int = 100,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """Get mappings by source venue.
 
         Args:
@@ -233,7 +230,7 @@ class MappingStore:
         self,
         min_confidence: MappingConfidence = MappingConfidence.PROXY,
         limit: int = 100,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """Get active mappings with minimum confidence.
 
         Args:
@@ -252,14 +249,12 @@ class MappingStore:
         }
 
         min_order = confidence_order[min_confidence]
-        valid_confidences = [
-            c.value for c, order in confidence_order.items() if order >= min_order
-        ]
+        valid_confidences = [c.value for c, order in confidence_order.items() if order >= min_order]
 
         results = self._conn.execute(
             f"""
             SELECT * FROM mappings
-            WHERE confidence IN ({','.join('?' * len(valid_confidences))})
+            WHERE confidence IN ({",".join("?" * len(valid_confidences))})
             AND (expiry_date IS NULL OR expiry_date > CURRENT_TIMESTAMP)
             ORDER BY updated_at DESC
             LIMIT ?
@@ -273,7 +268,7 @@ class MappingStore:
         self,
         query: str,
         limit: int = 50,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """Search mappings by question text.
 
         Args:
@@ -316,7 +311,7 @@ class MappingStore:
         result = self._conn.execute("SELECT COUNT(*) FROM mappings").fetchone()
         return result[0] if result else 0
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get mapping statistics."""
         total = self.count_mappings()
 

@@ -3,15 +3,12 @@
 Runs the FastAPI server as part of the service manager.
 """
 
-import asyncio
 import logging
-from typing import Optional
 
 import uvicorn
 
 from polybot.config import Settings
 from polybot.services.base import BaseService
-
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +21,9 @@ class APIService(BaseService):
 
     name = "api"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
-        self._server: Optional[uvicorn.Server] = None
+        self._server: uvicorn.Server | None = None
 
     async def _on_start(self) -> None:
         """Initialize API server."""

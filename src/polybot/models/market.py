@@ -1,7 +1,6 @@
 """Market and Event data models."""
 
 from datetime import datetime
-from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -11,7 +10,7 @@ class Tag(BaseModel):
 
     id: str
     label: str
-    slug: Optional[str] = None
+    slug: str | None = None
 
 
 class Market(BaseModel):
@@ -19,49 +18,49 @@ class Market(BaseModel):
 
     id: str = Field(description="Market condition ID")
     question: str = Field(description="Market question")
-    slug: Optional[str] = None
-    description: Optional[str] = None
+    slug: str | None = None
+    description: str | None = None
 
     # Outcome tokens
     outcome_yes_token: str = Field(description="YES outcome token ID")
     outcome_no_token: str = Field(description="NO outcome token ID")
 
     # Prices (0-1)
-    yes_price: Optional[float] = None
-    no_price: Optional[float] = None
+    yes_price: float | None = None
+    no_price: float | None = None
 
     # Volume and liquidity
-    volume: Optional[float] = None
-    volume_24h: Optional[float] = None
-    liquidity: Optional[float] = None
+    volume: float | None = None
+    volume_24h: float | None = None
+    liquidity: float | None = None
 
     # Status
     active: bool = True
     closed: bool = False
     resolved: bool = False
-    resolution: Optional[str] = None  # "YES", "NO", or None
+    resolution: str | None = None  # "YES", "NO", or None
 
     # Timestamps
-    end_date: Optional[datetime] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    end_date: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     # Relationships
-    event_id: Optional[str] = None
-    tags: List[str] = Field(default_factory=list)
+    event_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
 
     @property
-    def spread(self) -> Optional[float]:
+    def spread(self) -> float | None:
         """Calculate bid-ask spread."""
         if self.yes_price is not None and self.no_price is not None:
             return abs(1 - self.yes_price - self.no_price)
         return None
 
     @property
-    def implied_probability(self) -> Optional[float]:
+    def implied_probability(self) -> float | None:
         """Get implied probability from YES price."""
         return self.yes_price
 
@@ -71,24 +70,24 @@ class Event(BaseModel):
 
     id: str = Field(description="Event ID")
     title: str = Field(description="Event title")
-    slug: Optional[str] = None
-    description: Optional[str] = None
+    slug: str | None = None
+    description: str | None = None
 
     # Status
     active: bool = True
     closed: bool = False
 
     # Timestamps
-    end_date: Optional[datetime] = None
-    created_at: Optional[datetime] = None
+    end_date: datetime | None = None
+    created_at: datetime | None = None
 
     # Related markets
-    markets: List[Market] = Field(default_factory=list)
-    tags: List[str] = Field(default_factory=list)
+    markets: list[Market] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
 
     # Volume
-    volume: Optional[float] = None
-    liquidity: Optional[float] = None
+    volume: float | None = None
+    liquidity: float | None = None
 
     class Config:
         from_attributes = True
@@ -104,7 +103,7 @@ class MarketSnapshot(BaseModel):
     ask: float
     mid: float
     spread: float
-    volume: Optional[float] = None
+    volume: float | None = None
 
     class Config:
         from_attributes = True

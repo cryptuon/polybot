@@ -7,11 +7,10 @@ All queries are routed through the strategy logs service via IPC.
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
-
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +25,7 @@ class StrategyLogsClient:
     def __init__(self) -> None:
         """Initialize the client."""
         self._settings = get_settings()
-        self._requester: Optional[NNGRequester] = None
+        self._requester: NNGRequester | None = None
         self._connected = False
 
     async def connect(self) -> None:
@@ -46,7 +45,7 @@ class StrategyLogsClient:
             self._requester = None
             self._connected = False
 
-    async def _query(self, query_type: str, params: Dict[str, Any]) -> Any:
+    async def _query(self, query_type: str, params: dict[str, Any]) -> Any:
         """Execute a query against the strategy logs service.
 
         Args:
@@ -90,14 +89,14 @@ class StrategyLogsClient:
         log_type: str,
         level: str,
         message: str,
-        market_id: Optional[str] = None,
-        token_id: Optional[str] = None,
-        price: Optional[float] = None,
-        size: Optional[float] = None,
-        action: Optional[str] = None,
-        reason: Optional[str] = None,
-        confidence: Optional[float] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        market_id: str | None = None,
+        token_id: str | None = None,
+        price: float | None = None,
+        size: float | None = None,
+        action: str | None = None,
+        reason: str | None = None,
+        confidence: float | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> int:
         """Insert a log entry.
 
@@ -118,33 +117,36 @@ class StrategyLogsClient:
         Returns:
             Log entry ID
         """
-        return await self._query("insert_log", {
-            "strategy": strategy,
-            "timestamp": datetime.utcnow().isoformat(),
-            "log_type": log_type,
-            "level": level,
-            "message": message,
-            "market_id": market_id,
-            "token_id": token_id,
-            "price": price,
-            "size": size,
-            "action": action,
-            "reason": reason,
-            "confidence": confidence,
-            "metadata": metadata,
-        })
+        return await self._query(
+            "insert_log",
+            {
+                "strategy": strategy,
+                "timestamp": datetime.utcnow().isoformat(),
+                "log_type": log_type,
+                "level": level,
+                "message": message,
+                "market_id": market_id,
+                "token_id": token_id,
+                "price": price,
+                "size": size,
+                "action": action,
+                "reason": reason,
+                "confidence": confidence,
+                "metadata": metadata,
+            },
+        )
 
     async def get_logs(
         self,
-        strategy: Optional[str] = None,
-        log_type: Optional[str] = None,
-        level: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        market_id: Optional[str] = None,
+        strategy: str | None = None,
+        log_type: str | None = None,
+        level: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        market_id: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Query strategy logs.
 
         Args:
@@ -160,31 +162,37 @@ class StrategyLogsClient:
         Returns:
             List of log entries
         """
-        return await self._query("get_logs", {
-            "strategy": strategy,
-            "log_type": log_type,
-            "level": level,
-            "start_time": start_time.isoformat() if start_time else None,
-            "end_time": end_time.isoformat() if end_time else None,
-            "market_id": market_id,
-            "limit": limit,
-            "offset": offset,
-        })
+        return await self._query(
+            "get_logs",
+            {
+                "strategy": strategy,
+                "log_type": log_type,
+                "level": level,
+                "start_time": start_time.isoformat() if start_time else None,
+                "end_time": end_time.isoformat() if end_time else None,
+                "market_id": market_id,
+                "limit": limit,
+                "offset": offset,
+            },
+        )
 
     async def get_log_count(
         self,
-        strategy: Optional[str] = None,
-        log_type: Optional[str] = None,
-        level: Optional[str] = None,
-        start_time: Optional[datetime] = None,
+        strategy: str | None = None,
+        log_type: str | None = None,
+        level: str | None = None,
+        start_time: datetime | None = None,
     ) -> int:
         """Get count of log entries matching criteria."""
-        return await self._query("get_log_count", {
-            "strategy": strategy,
-            "log_type": log_type,
-            "level": level,
-            "start_time": start_time.isoformat() if start_time else None,
-        })
+        return await self._query(
+            "get_log_count",
+            {
+                "strategy": strategy,
+                "log_type": log_type,
+                "level": level,
+                "start_time": start_time.isoformat() if start_time else None,
+            },
+        )
 
     # =========================================================================
     # Run Session Operations
@@ -193,7 +201,7 @@ class StrategyLogsClient:
     async def start_run(
         self,
         strategy: str,
-        config: Optional[Dict[str, Any]] = None,
+        config: dict[str, Any] | None = None,
     ) -> int:
         """Record a strategy run starting.
 
@@ -204,10 +212,13 @@ class StrategyLogsClient:
         Returns:
             Run session ID
         """
-        return await self._query("start_run", {
-            "strategy": strategy,
-            "config": config,
-        })
+        return await self._query(
+            "start_run",
+            {
+                "strategy": strategy,
+                "config": config,
+            },
+        )
 
     async def end_run(
         self,
@@ -230,22 +241,25 @@ class StrategyLogsClient:
             errors: Number of errors
             status: Final status (stopped, error)
         """
-        await self._query("end_run", {
-            "run_id": run_id,
-            "scans": scans,
-            "signals": signals,
-            "entries": entries,
-            "exits": exits,
-            "errors": errors,
-            "status": status,
-        })
+        await self._query(
+            "end_run",
+            {
+                "run_id": run_id,
+                "scans": scans,
+                "signals": signals,
+                "entries": entries,
+                "exits": exits,
+                "errors": errors,
+                "status": status,
+            },
+        )
 
     async def get_runs(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get strategy run history.
 
         Args:
@@ -256,13 +270,16 @@ class StrategyLogsClient:
         Returns:
             List of run summaries
         """
-        return await self._query("get_runs", {
-            "strategy": strategy,
-            "status": status,
-            "limit": limit,
-        })
+        return await self._query(
+            "get_runs",
+            {
+                "strategy": strategy,
+                "status": status,
+                "limit": limit,
+            },
+        )
 
-    async def get_current_run(self, strategy: str) -> Optional[int]:
+    async def get_current_run(self, strategy: str) -> int | None:
         """Get the current running session ID for a strategy.
 
         Args:
@@ -283,7 +300,7 @@ class StrategyLogsClient:
         scan_count: int = 1,
         opportunities: int = 0,
         signals: int = 0,
-        scan_duration_ms: Optional[float] = None,
+        scan_duration_ms: float | None = None,
     ) -> None:
         """Update aggregated scan summary for current minute.
 
@@ -294,19 +311,22 @@ class StrategyLogsClient:
             signals: Signals generated
             scan_duration_ms: Scan duration in milliseconds
         """
-        await self._query("update_scan_summary", {
-            "strategy": strategy,
-            "scan_count": scan_count,
-            "opportunities": opportunities,
-            "signals": signals,
-            "scan_duration_ms": scan_duration_ms,
-        })
+        await self._query(
+            "update_scan_summary",
+            {
+                "strategy": strategy,
+                "scan_count": scan_count,
+                "opportunities": opportunities,
+                "signals": signals,
+                "scan_duration_ms": scan_duration_ms,
+            },
+        )
 
     async def get_scan_summaries(
         self,
         strategy: str,
         hours: int = 24,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get scan summaries for the past N hours.
 
         Args:
@@ -316,14 +336,17 @@ class StrategyLogsClient:
         Returns:
             List of scan summaries per minute
         """
-        return await self._query("get_scan_summaries", {
-            "strategy": strategy,
-            "hours": hours,
-        })
+        return await self._query(
+            "get_scan_summaries",
+            {
+                "strategy": strategy,
+                "hours": hours,
+            },
+        )
 
 
 # Module-level client instance for dependency injection
-_client: Optional[StrategyLogsClient] = None
+_client: StrategyLogsClient | None = None
 
 
 async def get_strategy_logs_client() -> StrategyLogsClient:

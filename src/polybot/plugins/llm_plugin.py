@@ -8,13 +8,12 @@ Optionally uses Perplexity for real-time news grounding before prediction.
 
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 import httpx
 
 from polybot.config import get_settings
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
-
 
 logger = logging.getLogger(__name__)
 
@@ -37,11 +36,13 @@ class LLMPlugin(AIModelPlugin):
 
     name = "llm"
     version = "1.1.0"
-    description = "LLM-powered market prediction using Claude or OpenAI (with optional Perplexity grounding)"
+    description = (
+        "LLM-powered market prediction using Claude or OpenAI (with optional Perplexity grounding)"
+    )
     supports_batch = False
 
     def __init__(self) -> None:
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         self._provider: str = "anthropic"
         self._api_key: str = ""
         self._model: str = "claude-sonnet-4-20250514"
@@ -53,9 +54,9 @@ class LLMPlugin(AIModelPlugin):
         # Perplexity grounding
         self._use_perplexity_grounding: bool = False
         self._perplexity_api_key: str = ""
-        self._perplexity_client: Optional[httpx.AsyncClient] = None
+        self._perplexity_client: httpx.AsyncClient | None = None
 
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """Initialize the LLM client.
 
         Args:
@@ -87,9 +88,11 @@ class LLMPlugin(AIModelPlugin):
                 headers={
                     "Authorization": f"Bearer {self._perplexity_api_key}",
                     "Content-Type": "application/json",
-                }
+                },
             )
-            logger.info(f"LLM plugin initialized with Perplexity grounding: provider={self._provider}, model={self._model}")
+            logger.info(
+                f"LLM plugin initialized with Perplexity grounding: provider={self._provider}, model={self._model}"
+            )
         else:
             logger.info(f"LLM plugin initialized: provider={self._provider}, model={self._model}")
 
@@ -208,9 +211,9 @@ class LLMPlugin(AIModelPlugin):
 
         prompt += f"""
 **Current Prices:**
-- YES: ${context.current_yes_price:.3f} ({context.current_yes_price*100:.1f}%)
-- NO: ${context.current_no_price:.3f} ({context.current_no_price*100:.1f}%)
-- Spread: {context.spread*100:.2f}%
+- YES: ${context.current_yes_price:.3f} ({context.current_yes_price * 100:.1f}%)
+- NO: ${context.current_no_price:.3f} ({context.current_no_price * 100:.1f}%)
+- Spread: {context.spread * 100:.2f}%
 """
 
         if context.volume_24h:
@@ -378,7 +381,7 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             await self._perplexity_client.aclose()
             self._perplexity_client = None
 
-    def get_info(self) -> Dict[str, Any]:
+    def get_info(self) -> dict[str, Any]:
         """Get plugin information including usage stats."""
         return {
             "name": self.name,

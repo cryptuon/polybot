@@ -6,10 +6,9 @@ Responsible for:
 - Answering state queries from other services and API
 """
 
-import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.nng import NNGReplier
@@ -20,7 +19,6 @@ from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
 from polybot.services.base import BaseService
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -29,11 +27,11 @@ class StateService(BaseService):
 
     name = "state"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._replier: Optional[NNGReplier] = None
-        self._sqlite: Optional[SQLiteStore] = None
+        self._replier: NNGReplier | None = None
+        self._sqlite: SQLiteStore | None = None
 
     async def _on_start(self) -> None:
         """Initialize state service resources."""
@@ -81,7 +79,7 @@ class StateService(BaseService):
     async def _execute_query(
         self,
         query_type: str,
-        params: Dict[str, Any],
+        params: dict[str, Any],
     ) -> Any:
         """Execute a state query.
 
@@ -101,9 +99,7 @@ class StateService(BaseService):
             return self._market_to_dict(market) if market else None
 
         elif query_type == "get_active_markets":
-            markets = await self._sqlite.get_active_markets(
-                limit=params.get("limit", 100)
-            )
+            markets = await self._sqlite.get_active_markets(limit=params.get("limit", 100))
             return [self._market_to_dict(m) for m in markets]
 
         elif query_type == "save_market":
@@ -125,9 +121,7 @@ class StateService(BaseService):
             return [self._order_to_dict(o) for o in orders]
 
         elif query_type == "get_open_orders":
-            orders = await self._sqlite.get_open_orders(
-                strategy=params.get("strategy")
-            )
+            orders = await self._sqlite.get_open_orders(strategy=params.get("strategy"))
             return [self._order_to_dict(o) for o in orders]
 
         elif query_type == "save_order":
@@ -149,9 +143,7 @@ class StateService(BaseService):
             return [self._position_to_dict(p) for p in positions]
 
         elif query_type == "get_open_positions":
-            positions = await self._sqlite.get_open_positions(
-                strategy=params.get("strategy")
-            )
+            positions = await self._sqlite.get_open_positions(strategy=params.get("strategy"))
             return [self._position_to_dict(p) for p in positions]
 
         elif query_type == "save_position":
@@ -200,7 +192,7 @@ class StateService(BaseService):
     # Serialization helpers
     # =========================================================================
 
-    def _market_to_dict(self, market: Market) -> Dict[str, Any]:
+    def _market_to_dict(self, market: Market) -> dict[str, Any]:
         """Convert Market to dict for serialization."""
         return {
             "id": market.id,
@@ -223,7 +215,7 @@ class StateService(BaseService):
             "tags": market.tags,
         }
 
-    def _dict_to_market(self, data: Dict[str, Any]) -> Market:
+    def _dict_to_market(self, data: dict[str, Any]) -> Market:
         """Convert dict to Market."""
         return Market(
             id=data.get("id", ""),
@@ -246,7 +238,7 @@ class StateService(BaseService):
             tags=data.get("tags", []),
         )
 
-    def _order_to_dict(self, order: Order) -> Dict[str, Any]:
+    def _order_to_dict(self, order: Order) -> dict[str, Any]:
         """Convert Order to dict for serialization."""
         return {
             "id": order.id,
@@ -267,7 +259,7 @@ class StateService(BaseService):
             "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
         }
 
-    def _dict_to_order(self, data: Dict[str, Any]) -> Order:
+    def _dict_to_order(self, data: dict[str, Any]) -> Order:
         """Convert dict to Order."""
         return Order(
             id=data.get("id", ""),
@@ -283,12 +275,16 @@ class StateService(BaseService):
             strategy=data.get("strategy"),
             order_hash=data.get("order_hash"),
             error_message=data.get("error_message"),
-            created_at=datetime.fromisoformat(data["created_at"]) if data.get("created_at") else datetime.utcnow(),
+            created_at=datetime.fromisoformat(data["created_at"])
+            if data.get("created_at")
+            else datetime.utcnow(),
             filled_at=datetime.fromisoformat(data["filled_at"]) if data.get("filled_at") else None,
-            cancelled_at=datetime.fromisoformat(data["cancelled_at"]) if data.get("cancelled_at") else None,
+            cancelled_at=datetime.fromisoformat(data["cancelled_at"])
+            if data.get("cancelled_at")
+            else None,
         )
 
-    def _position_to_dict(self, position: Position) -> Dict[str, Any]:
+    def _position_to_dict(self, position: Position) -> dict[str, Any]:
         """Convert Position to dict for serialization."""
         return {
             "id": position.id,
@@ -307,7 +303,7 @@ class StateService(BaseService):
             "exit_price": position.exit_price,
         }
 
-    def _dict_to_position(self, data: Dict[str, Any]) -> Position:
+    def _dict_to_position(self, data: dict[str, Any]) -> Position:
         """Convert dict to Position."""
         return Position(
             id=data.get("id"),
@@ -321,12 +317,14 @@ class StateService(BaseService):
             realized_pnl=data.get("realized_pnl", 0),
             unrealized_pnl=data.get("unrealized_pnl"),
             strategy=data.get("strategy"),
-            opened_at=datetime.fromisoformat(data["opened_at"]) if data.get("opened_at") else datetime.utcnow(),
+            opened_at=datetime.fromisoformat(data["opened_at"])
+            if data.get("opened_at")
+            else datetime.utcnow(),
             closed_at=datetime.fromisoformat(data["closed_at"]) if data.get("closed_at") else None,
             exit_price=data.get("exit_price"),
         )
 
-    def _trade_to_dict(self, trade: Trade) -> Dict[str, Any]:
+    def _trade_to_dict(self, trade: Trade) -> dict[str, Any]:
         """Convert Trade to dict for serialization."""
         return {
             "id": trade.id,
@@ -343,7 +341,7 @@ class StateService(BaseService):
             "timestamp": trade.timestamp.isoformat(),
         }
 
-    def _dict_to_trade(self, data: Dict[str, Any]) -> Trade:
+    def _dict_to_trade(self, data: dict[str, Any]) -> Trade:
         """Convert dict to Trade."""
         return Trade(
             id=data.get("id", ""),
@@ -357,5 +355,7 @@ class StateService(BaseService):
             notional=data.get("notional", 0),
             strategy=data.get("strategy"),
             is_maker=data.get("is_maker", False),
-            timestamp=datetime.fromisoformat(data["timestamp"]) if data.get("timestamp") else datetime.utcnow(),
+            timestamp=datetime.fromisoformat(data["timestamp"])
+            if data.get("timestamp")
+            else datetime.utcnow(),
         )

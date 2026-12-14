@@ -13,15 +13,15 @@ from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
 from polybot.config import get_settings
+from polybot.mcp.audit import audit_log
 from polybot.mcp.tools import (
-    get_readonly_tools,
     get_assessment_tools,
-    get_shadow_tools,
-    get_live_tools,
     get_cli_tools,
+    get_live_tools,
+    get_readonly_tools,
+    get_shadow_tools,
     handle_tool_call,
 )
-from polybot.mcp.audit import audit_log
 
 logger = logging.getLogger(__name__)
 

@@ -7,16 +7,16 @@ price updates, order status, and trade confirmations.
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any
 
 import websockets
 from websockets.client import WebSocketClientProtocol
 
 from polybot.config import get_settings
 from polybot.core.auth import L2Auth
-
 
 logger = logging.getLogger(__name__)
 
@@ -47,11 +47,11 @@ class Subscription:
     """Subscription to a WebSocket channel."""
 
     channel: ChannelType
-    asset_ids: Set[str] = field(default_factory=set)
-    callback: Optional[Callable[[Dict[str, Any]], None]] = None
+    asset_ids: set[str] = field(default_factory=set)
+    callback: Callable[[dict[str, Any]], None] | None = None
 
 
-MessageHandler = Callable[[Dict[str, Any]], None]
+MessageHandler = Callable[[dict[str, Any]], None]
 
 
 class WebSocketManager:
@@ -64,7 +64,7 @@ class WebSocketManager:
     - Subscription management
     """
 
-    def __init__(self, l2_auth: Optional[L2Auth] = None) -> None:
+    def __init__(self, l2_auth: L2Auth | None = None) -> None:
         """Initialize the WebSocket manager.
 
         Args:
@@ -74,13 +74,13 @@ class WebSocketManager:
         self._ws_url = settings.ws_base_url
         self._l2_auth = l2_auth
 
-        self._connections: Dict[ChannelType, WebSocketClientProtocol] = {}
-        self._subscriptions: Dict[ChannelType, Subscription] = {}
-        self._handlers: Dict[EventType, List[MessageHandler]] = {
+        self._connections: dict[ChannelType, WebSocketClientProtocol] = {}
+        self._subscriptions: dict[ChannelType, Subscription] = {}
+        self._handlers: dict[EventType, list[MessageHandler]] = {
             event_type: [] for event_type in EventType
         }
         self._running = False
-        self._tasks: List[asyncio.Task[Any]] = []
+        self._tasks: list[asyncio.Task[Any]] = []
 
     def on_event(self, event_type: EventType, handler: MessageHandler) -> None:
         """Register a handler for an event type.
@@ -101,16 +101,14 @@ class WebSocketManager:
         if handler in self._handlers[event_type]:
             self._handlers[event_type].remove(handler)
 
-    async def subscribe_market(self, asset_ids: List[str]) -> None:
+    async def subscribe_market(self, asset_ids: list[str]) -> None:
         """Subscribe to market channel for asset updates.
 
         Args:
             asset_ids: List of token IDs to subscribe to
         """
         if ChannelType.MARKET not in self._subscriptions:
-            self._subscriptions[ChannelType.MARKET] = Subscription(
-                channel=ChannelType.MARKET
-            )
+            self._subscriptions[ChannelType.MARKET] = Subscription(channel=ChannelType.MARKET)
 
         sub = self._subscriptions[ChannelType.MARKET]
         new_ids = set(asset_ids) - sub.asset_ids
@@ -120,13 +118,15 @@ class WebSocketManager:
         conn = self._connections.get(ChannelType.MARKET)
         if conn and new_ids:
             await conn.send(
-                json.dumps({
-                    "assets_ids": list(new_ids),
-                    "operation": "subscribe",
-                })
+                json.dumps(
+                    {
+                        "assets_ids": list(new_ids),
+                        "operation": "subscribe",
+                    }
+                )
             )
 
-    async def unsubscribe_market(self, asset_ids: List[str]) -> None:
+    async def unsubscribe_market(self, asset_ids: list[str]) -> None:
         """Unsubscribe from market channel for assets.
 
         Args:
@@ -141,13 +141,15 @@ class WebSocketManager:
         conn = self._connections.get(ChannelType.MARKET)
         if conn:
             await conn.send(
-                json.dumps({
-                    "assets_ids": asset_ids,
-                    "operation": "unsubscribe",
-                })
+                json.dumps(
+                    {
+                        "assets_ids": asset_ids,
+                        "operation": "unsubscribe",
+                    }
+                )
             )
 
-    async def subscribe_user(self, market_ids: List[str]) -> None:
+    async def subscribe_user(self, market_ids: list[str]) -> None:
         """Subscribe to user channel for order/trade updates.
 
         Args:
@@ -157,9 +159,7 @@ class WebSocketManager:
             raise ValueError("L2 auth required for user channel")
 
         if ChannelType.USER not in self._subscriptions:
-            self._subscriptions[ChannelType.USER] = Subscription(
-                channel=ChannelType.USER
-            )
+            self._subscriptions[ChannelType.USER] = Subscription(channel=ChannelType.USER)
 
         self._subscriptions[ChannelType.USER].asset_ids.update(market_ids)
 
@@ -175,7 +175,7 @@ class WebSocketManager:
         url = f"{self._ws_url}/{channel.value}"
 
         # Build connection message
-        conn_msg: Dict[str, Any] = {
+        conn_msg: dict[str, Any] = {
             "type": channel.value.upper(),
         }
 

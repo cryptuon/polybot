@@ -3,27 +3,24 @@
 All order queries are routed through the state service via IPC.
 """
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from polybot.api.schemas import (
     OrderCreate,
-    OrderResponse,
     OrderListResponse,
+    OrderResponse,
 )
-from polybot.db.state_client import StateClient, get_state_client
 from polybot.core.client import PolymarketClient
-
+from polybot.db.state_client import StateClient, get_state_client
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
 @router.get("", response_model=OrderListResponse)
 async def list_orders(
-    status: Optional[str] = Query(None, pattern="^(PENDING|OPEN|FILLED|CANCELLED|FAILED)$"),
-    strategy: Optional[str] = None,
-    market_id: Optional[str] = None,
+    status: str | None = Query(None, pattern="^(PENDING|OPEN|FILLED|CANCELLED|FAILED)$"),
+    strategy: str | None = None,
+    market_id: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     client: StateClient = Depends(get_state_client),
 ) -> OrderListResponse:
@@ -71,7 +68,6 @@ async def create_order(
     client: StateClient = Depends(get_state_client),
 ) -> OrderResponse:
     """Create a new order (manual trade)."""
-    from datetime import datetime
     from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
 
     # Create order object
@@ -162,6 +158,7 @@ async def cancel_order(
 ) -> dict:
     """Cancel an order."""
     from datetime import datetime
+
     from polybot.models.order import OrderStatus
 
     order = await client.get_order(order_id)

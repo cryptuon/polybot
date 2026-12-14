@@ -1,7 +1,7 @@
 """Binance Spot REST API client."""
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -23,9 +23,9 @@ class BinanceSpotRestClient(BaseRestClient):
 
     def __init__(
         self,
-        config: Optional[BinanceSpotConfig] = None,
-        auth: Optional[BinanceAuth] = None,
-        rate_limiter: Optional[BinanceRateLimiter] = None,
+        config: BinanceSpotConfig | None = None,
+        auth: BinanceAuth | None = None,
+        rate_limiter: BinanceRateLimiter | None = None,
     ) -> None:
         """Initialize Binance Spot REST client.
 
@@ -41,7 +41,7 @@ class BinanceSpotRestClient(BaseRestClient):
             self._config.recv_window,
         )
         self._rate_limiter = rate_limiter or BinanceRateLimiter()
-        self._http_client: Optional[httpx.AsyncClient] = None
+        self._http_client: httpx.AsyncClient | None = None
 
     @property
     def base_url(self) -> str:
@@ -70,10 +70,10 @@ class BinanceSpotRestClient(BaseRestClient):
         self,
         method: str,
         endpoint: str,
-        params: Optional[Dict[str, Any]] = None,
-        data: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
         signed: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Make an API request.
 
         Args:
@@ -133,15 +133,15 @@ class BinanceSpotRestClient(BaseRestClient):
     # Public Endpoints
     # =========================================================================
 
-    async def ping(self) -> Dict[str, Any]:
+    async def ping(self) -> dict[str, Any]:
         """Test connectivity to the API."""
         return await self.request("GET", "/api/v3/ping")
 
-    async def get_server_time(self) -> Dict[str, Any]:
+    async def get_server_time(self) -> dict[str, Any]:
         """Get server time."""
         return await self.request("GET", "/api/v3/time")
 
-    async def get_exchange_info(self, symbol: Optional[str] = None) -> Dict[str, Any]:
+    async def get_exchange_info(self, symbol: str | None = None) -> dict[str, Any]:
         """Get exchange information.
 
         Args:
@@ -155,7 +155,7 @@ class BinanceSpotRestClient(BaseRestClient):
             params["symbol"] = symbol
         return await self.request("GET", "/api/v3/exchangeInfo", params=params or None)
 
-    async def get_ticker(self, symbol: str) -> Dict[str, Any]:
+    async def get_ticker(self, symbol: str) -> dict[str, Any]:
         """Get 24hr ticker for a symbol.
 
         Args:
@@ -164,11 +164,9 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             Ticker data
         """
-        return await self.request(
-            "GET", "/api/v3/ticker/24hr", params={"symbol": symbol}
-        )
+        return await self.request("GET", "/api/v3/ticker/24hr", params={"symbol": symbol})
 
-    async def get_ticker_price(self, symbol: Optional[str] = None) -> Any:
+    async def get_ticker_price(self, symbol: str | None = None) -> Any:
         """Get latest price(s).
 
         Args:
@@ -182,7 +180,7 @@ class BinanceSpotRestClient(BaseRestClient):
             params["symbol"] = symbol
         return await self.request("GET", "/api/v3/ticker/price", params=params or None)
 
-    async def get_orderbook(self, symbol: str, limit: int = 100) -> Dict[str, Any]:
+    async def get_orderbook(self, symbol: str, limit: int = 100) -> dict[str, Any]:
         """Get orderbook for a symbol.
 
         Args:
@@ -192,11 +190,9 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             Orderbook with bids and asks
         """
-        return await self.request(
-            "GET", "/api/v3/depth", params={"symbol": symbol, "limit": limit}
-        )
+        return await self.request("GET", "/api/v3/depth", params={"symbol": symbol, "limit": limit})
 
-    async def get_trades(self, symbol: str, limit: int = 500) -> List[Dict[str, Any]]:
+    async def get_trades(self, symbol: str, limit: int = 500) -> list[dict[str, Any]]:
         """Get recent trades.
 
         Args:
@@ -214,10 +210,10 @@ class BinanceSpotRestClient(BaseRestClient):
         self,
         symbol: str,
         interval: str,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
         limit: int = 500,
-    ) -> List[List[Any]]:
+    ) -> list[list[Any]]:
         """Get kline/candlestick data.
 
         Args:
@@ -230,7 +226,7 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             List of klines
         """
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "symbol": symbol,
             "interval": interval,
             "limit": limit,
@@ -251,15 +247,15 @@ class BinanceSpotRestClient(BaseRestClient):
         symbol: str,
         side: str,
         order_type: str,
-        quantity: Optional[float] = None,
-        quote_order_qty: Optional[float] = None,
-        price: Optional[float] = None,
+        quantity: float | None = None,
+        quote_order_qty: float | None = None,
+        price: float | None = None,
         time_in_force: str = "GTC",
-        new_client_order_id: Optional[str] = None,
-        stop_price: Optional[float] = None,
-        iceberg_qty: Optional[float] = None,
+        new_client_order_id: str | None = None,
+        stop_price: float | None = None,
+        iceberg_qty: float | None = None,
         **kwargs: Any,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Place a new order.
 
         Args:
@@ -281,7 +277,7 @@ class BinanceSpotRestClient(BaseRestClient):
         # Rate limit for orders
         await self._rate_limiter.acquire_order()
 
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "symbol": symbol,
             "side": side,
             "type": order_type,
@@ -309,9 +305,9 @@ class BinanceSpotRestClient(BaseRestClient):
     async def cancel_order(
         self,
         symbol: str,
-        order_id: Optional[int] = None,
-        orig_client_order_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        order_id: int | None = None,
+        orig_client_order_id: str | None = None,
+    ) -> dict[str, Any]:
         """Cancel an order.
 
         Args:
@@ -322,7 +318,7 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             Cancellation response
         """
-        params: Dict[str, Any] = {"symbol": symbol}
+        params: dict[str, Any] = {"symbol": symbol}
         if order_id:
             params["orderId"] = order_id
         if orig_client_order_id:
@@ -330,7 +326,7 @@ class BinanceSpotRestClient(BaseRestClient):
 
         return await self.request("DELETE", "/api/v3/order", params=params, signed=True)
 
-    async def cancel_all_orders(self, symbol: str) -> List[Dict[str, Any]]:
+    async def cancel_all_orders(self, symbol: str) -> list[dict[str, Any]]:
         """Cancel all open orders for a symbol.
 
         Args:
@@ -346,9 +342,9 @@ class BinanceSpotRestClient(BaseRestClient):
     async def get_order(
         self,
         symbol: str,
-        order_id: Optional[int] = None,
-        orig_client_order_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        order_id: int | None = None,
+        orig_client_order_id: str | None = None,
+    ) -> dict[str, Any]:
         """Get order status.
 
         Args:
@@ -359,7 +355,7 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             Order details
         """
-        params: Dict[str, Any] = {"symbol": symbol}
+        params: dict[str, Any] = {"symbol": symbol}
         if order_id:
             params["orderId"] = order_id
         if orig_client_order_id:
@@ -367,7 +363,7 @@ class BinanceSpotRestClient(BaseRestClient):
 
         return await self.request("GET", "/api/v3/order", params=params, signed=True)
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get all open orders.
 
         Args:
@@ -379,18 +375,16 @@ class BinanceSpotRestClient(BaseRestClient):
         params = {}
         if symbol:
             params["symbol"] = symbol
-        return await self.request(
-            "GET", "/api/v3/openOrders", params=params or None, signed=True
-        )
+        return await self.request("GET", "/api/v3/openOrders", params=params or None, signed=True)
 
     async def get_all_orders(
         self,
         symbol: str,
-        order_id: Optional[int] = None,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        order_id: int | None = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
         limit: int = 500,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get all orders (active, canceled, filled).
 
         Args:
@@ -403,7 +397,7 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             List of orders
         """
-        params: Dict[str, Any] = {"symbol": symbol, "limit": limit}
+        params: dict[str, Any] = {"symbol": symbol, "limit": limit}
         if order_id:
             params["orderId"] = order_id
         if start_time:
@@ -417,7 +411,7 @@ class BinanceSpotRestClient(BaseRestClient):
     # Account Endpoints
     # =========================================================================
 
-    async def get_account(self) -> Dict[str, Any]:
+    async def get_account(self) -> dict[str, Any]:
         """Get account information.
 
         Returns:
@@ -428,12 +422,12 @@ class BinanceSpotRestClient(BaseRestClient):
     async def get_my_trades(
         self,
         symbol: str,
-        order_id: Optional[int] = None,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
-        from_id: Optional[int] = None,
+        order_id: int | None = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
+        from_id: int | None = None,
         limit: int = 500,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get account trade history.
 
         Args:
@@ -447,7 +441,7 @@ class BinanceSpotRestClient(BaseRestClient):
         Returns:
             List of trades
         """
-        params: Dict[str, Any] = {"symbol": symbol, "limit": limit}
+        params: dict[str, Any] = {"symbol": symbol, "limit": limit}
         if order_id:
             params["orderId"] = order_id
         if start_time:

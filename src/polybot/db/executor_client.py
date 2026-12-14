@@ -4,11 +4,10 @@ This client allows the API to query the executor service for shadow trading data
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
-
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +21,7 @@ class ExecutorClient:
     def __init__(self) -> None:
         """Initialize the client."""
         self._settings = get_settings()
-        self._requester: Optional[NNGRequester] = None
+        self._requester: NNGRequester | None = None
         self._connected = False
 
     async def connect(self) -> None:
@@ -42,7 +41,7 @@ class ExecutorClient:
             self._requester = None
             self._connected = False
 
-    async def _query(self, request: Dict[str, Any]) -> Any:
+    async def _query(self, request: dict[str, Any]) -> Any:
         """Execute a query against the executor service."""
         if not self._connected or not self._requester:
             await self.connect()
@@ -60,29 +59,31 @@ class ExecutorClient:
             logger.error(f"Executor query error: {e}")
             raise
 
-    async def get_shadow_summary(self) -> Dict[str, Any]:
+    async def get_shadow_summary(self) -> dict[str, Any]:
         """Get shadow trading summary."""
         return await self._query({"type": "shadow_summary"})
 
-    async def get_shadow_stats(self, strategy: Optional[str] = None) -> Dict[str, Any]:
+    async def get_shadow_stats(self, strategy: str | None = None) -> dict[str, Any]:
         """Get shadow trading statistics."""
         return await self._query({"type": "shadow_stats", "strategy": strategy})
 
-    async def get_shadow_positions(self, strategy: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_shadow_positions(self, strategy: str | None = None) -> list[dict[str, Any]]:
         """Get shadow positions."""
         return await self._query({"type": "shadow_positions", "strategy": strategy})
 
-    async def get_shadow_trades(self, strategy: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+    async def get_shadow_trades(
+        self, strategy: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
         """Get shadow trade history."""
         return await self._query({"type": "shadow_trades", "strategy": strategy, "limit": limit})
 
-    async def reset_shadow(self, strategy: Optional[str] = None) -> None:
+    async def reset_shadow(self, strategy: str | None = None) -> None:
         """Reset shadow tracking data."""
         await self._query({"type": "shadow_reset", "strategy": strategy})
 
 
 # Module-level client instance for dependency injection
-_client: Optional[ExecutorClient] = None
+_client: ExecutorClient | None = None
 
 
 async def get_executor_client() -> ExecutorClient:

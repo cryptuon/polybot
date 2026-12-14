@@ -5,14 +5,14 @@ import logging
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import Settings, get_settings
-from polybot.core.nng import NNGSubscriber, NNGPusher, NNGPublisher
+from polybot.core.nng import NNGPublisher, NNGPusher, NNGSubscriber
+from polybot.db.sqlite_store import SQLiteStore
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
-from polybot.db.sqlite_store import SQLiteStore
-from polybot.models.messages import PriceUpdate, Signal, SignalAction, EventType, SystemEvent
+from polybot.models.messages import EventType, PriceUpdate, Signal, SignalAction, SystemEvent
 from polybot.models.position import Position
 
 
@@ -31,7 +31,7 @@ class StrategyConfig:
 class StrategyState:
     """Runtime state for a strategy."""
 
-    positions: Dict[str, Position] = field(default_factory=dict)
+    positions: dict[str, Position] = field(default_factory=dict)
     signals_sent: int = 0
     last_scan_time: float = 0
     scans_performed: int = 0
@@ -58,7 +58,7 @@ class BaseStrategy(ABC):
     name: str = "base"
     description: str = "Base strategy"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize the strategy.
 
         Args:
@@ -69,24 +69,24 @@ class BaseStrategy(ABC):
         self._state = StrategyState()
         self._running = False
 
-        self._price_subscriber: Optional[NNGSubscriber] = None
-        self._signal_pusher: Optional[NNGPusher] = None
-        self._event_publisher: Optional[NNGPublisher] = None
-        self._state_client: Optional[StateClient] = None
-        self._logs_client: Optional[StrategyLogsClient] = None
-        self._sqlite: Optional[SQLiteStore] = None
+        self._price_subscriber: NNGSubscriber | None = None
+        self._signal_pusher: NNGPusher | None = None
+        self._event_publisher: NNGPublisher | None = None
+        self._state_client: StateClient | None = None
+        self._logs_client: StrategyLogsClient | None = None
+        self._sqlite: SQLiteStore | None = None
 
         self._logger = logging.getLogger(f"polybot.strategies.{self.name}")
 
         # Price cache
-        self._prices: Dict[str, PriceUpdate] = {}
+        self._prices: dict[str, PriceUpdate] = {}
 
         # Scan logging interval (log every N scans to avoid spam)
         self._scan_log_interval = 100
         self._last_log_time = 0
 
         # Run tracking
-        self._run_id: Optional[int] = None
+        self._run_id: int | None = None
 
     @abstractmethod
     def _get_config(self) -> StrategyConfig:
@@ -159,10 +159,13 @@ class BaseStrategy(ABC):
         self._logger.info(f"{self.name} strategy started")
 
         # Publish strategy started event
-        await self._publish_event(EventType.STRATEGY_STARTED, {
-            "strategy": self.name,
-            "config": {k: v for k, v in vars(self._config).items() if not k.startswith("_")},
-        })
+        await self._publish_event(
+            EventType.STRATEGY_STARTED,
+            {
+                "strategy": self.name,
+                "config": {k: v for k, v in vars(self._config).items() if not k.startswith("_")},
+            },
+        )
 
     async def stop(self) -> None:
         """Stop the strategy."""
@@ -202,12 +205,15 @@ class BaseStrategy(ABC):
                 self._logger.warning(f"Failed to end run session: {e}")
 
         # Publish strategy stopped event before closing publisher
-        await self._publish_event(EventType.STRATEGY_STOPPED, {
-            "strategy": self.name,
-            "scans_performed": self._state.scans_performed,
-            "opportunities_found": self._state.opportunities_found,
-            "signals_sent": self._state.signals_sent,
-        })
+        await self._publish_event(
+            EventType.STRATEGY_STOPPED,
+            {
+                "strategy": self.name,
+                "scans_performed": self._state.scans_performed,
+                "opportunities_found": self._state.opportunities_found,
+                "signals_sent": self._state.signals_sent,
+            },
+        )
 
         if self._price_subscriber:
             await self._price_subscriber.close()
@@ -269,7 +275,6 @@ class BaseStrategy(ABC):
         signals = await self.scan(update)
 
         # Update scan stats
-        scan_duration = time.time() - scan_start
         self._state.scans_performed += 1
         self._state.last_scan_time = scan_start
 
@@ -298,20 +303,23 @@ class BaseStrategy(ABC):
                 await self._send_signal(signal)
 
                 # Publish signal event with details
-                await self._publish_event(EventType.ALERT, {
-                    "strategy": self.name,
-                    "type": "signal",
-                    "action": signal.action.value,
-                    "market_id": signal.market_id,
-                    "token_id": signal.token_id,
-                    "price": signal.price,
-                    "size": signal.size,
-                    "reason": signal.reason,
-                    "confidence": signal.confidence,
-                })
+                await self._publish_event(
+                    EventType.ALERT,
+                    {
+                        "strategy": self.name,
+                        "type": "signal",
+                        "action": signal.action.value,
+                        "market_id": signal.market_id,
+                        "token_id": signal.token_id,
+                        "price": signal.price,
+                        "size": signal.size,
+                        "reason": signal.reason,
+                        "confidence": signal.confidence,
+                    },
+                )
 
         # Check exits for existing positions
-        for key, position in list(self._state.positions.items()):
+        for position in list(self._state.positions.values()):
             if position.token_id == update.token_id:
                 position.update_unrealized_pnl(update.mid)
 
@@ -383,7 +391,7 @@ class BaseStrategy(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for trading opportunities.
 
         Called on each price update. Analyze the update and return
@@ -428,7 +436,7 @@ class BaseStrategy(ABC):
     # Utility methods
     # =========================================================================
 
-    def get_price(self, token_id: str) -> Optional[PriceUpdate]:
+    def get_price(self, token_id: str) -> PriceUpdate | None:
         """Get cached price for a token.
 
         Args:
@@ -439,7 +447,7 @@ class BaseStrategy(ABC):
         """
         return self._prices.get(token_id)
 
-    def get_position(self, market_id: str, token_id: str) -> Optional[Position]:
+    def get_position(self, market_id: str, token_id: str) -> Position | None:
         """Get position for a market/token.
 
         Args:
@@ -460,11 +468,9 @@ class BaseStrategy(ABC):
         Returns:
             True if position exists
         """
-        return any(
-            pos.market_id == market_id for pos in self._state.positions.values()
-        )
+        return any(pos.market_id == market_id for pos in self._state.positions.values())
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get strategy statistics.
 
         Returns:
@@ -479,7 +485,7 @@ class BaseStrategy(ABC):
             "opportunities_found": self._state.opportunities_found,
         }
 
-    async def _publish_event(self, event_type: EventType, data: Dict[str, Any]) -> None:
+    async def _publish_event(self, event_type: EventType, data: dict[str, Any]) -> None:
         """Publish a strategy event.
 
         Args:

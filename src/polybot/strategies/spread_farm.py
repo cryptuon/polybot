@@ -13,7 +13,6 @@ Improvements over basic version:
 
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
@@ -61,7 +60,7 @@ class QuoteState:
     last_ask_time: float = 0.0
 
     # Spread history for stability calculation
-    spread_history: List[float] = field(default_factory=list)
+    spread_history: list[float] = field(default_factory=list)
     last_spread: float = 0.0
 
     # Stats
@@ -86,14 +85,14 @@ class SpreadFarmStrategy(BaseStrategy):
     name = "spread_farm"
     description = "Market making to capture bid-ask spread"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._quotes: Dict[str, QuoteState] = {}  # market_id -> QuoteState
-        self._active_markets: Set[str] = set()
+        self._quotes: dict[str, QuoteState] = {}  # market_id -> QuoteState
+        self._active_markets: set[str] = set()
 
         # Track market volumes (would be populated from market data)
-        self._market_volumes: Dict[str, float] = {}
+        self._market_volumes: dict[str, float] = {}
 
     def _get_config(self) -> StrategyConfig:
         """Get spread farm config from settings."""
@@ -108,7 +107,7 @@ class SpreadFarmStrategy(BaseStrategy):
         """Get typed config."""
         return self._config  # type: ignore
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for spread farming opportunities.
 
         Args:
@@ -117,17 +116,17 @@ class SpreadFarmStrategy(BaseStrategy):
         Returns:
             List of signals (0-2 per call, with cooldown)
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # === Diagnostic logging (every 100th scan) ===
-        self._scan_count = getattr(self, '_scan_count', 0) + 1
+        self._scan_count = getattr(self, "_scan_count", 0) + 1
         if self._scan_count % 500 == 1:
             spread = update.ask - update.bid
             spread_pct = spread / update.mid if update.mid > 0 else 0
             self._logger.info(
                 f"[DIAG] Sample update: bid={update.bid:.4f}, ask={update.ask:.4f}, "
-                f"spread={spread_pct*100:.2f}%, market={update.market_id[:8]}..."
+                f"spread={spread_pct * 100:.2f}%, market={update.market_id[:8]}..."
             )
 
         # === Price Validation ===
@@ -142,21 +141,23 @@ class SpreadFarmStrategy(BaseStrategy):
         if not self._is_valid_spread(spread, update):
             # Log rejections at INFO level periodically to help diagnose
             reject_key = f"reject_{update.market_id}"
-            last_reject = getattr(self, '_reject_log', {}).get(reject_key, 0)
+            last_reject = getattr(self, "_reject_log", {}).get(reject_key, 0)
             if now - last_reject > 60:  # Log at most once per minute per market
-                if not hasattr(self, '_reject_log'):
+                if not hasattr(self, "_reject_log"):
                     self._reject_log = {}
                 self._reject_log[reject_key] = now
                 reason = "too narrow" if spread_pct < self.spread_config.min_spread else "too wide"
                 self._logger.info(
-                    f"[REJECT] {update.market_id[:8]}... spread={spread_pct*100:.2f}% ({reason}), "
-                    f"bounds=[{self.spread_config.min_spread*100:.1f}%, {self.spread_config.max_spread*100:.1f}%]"
+                    f"[REJECT] {update.market_id[:8]}... spread={spread_pct * 100:.2f}% ({reason}), "
+                    f"bounds=[{self.spread_config.min_spread * 100:.1f}%, {self.spread_config.max_spread * 100:.1f}%]"
                 )
             return signals
 
         # === Volume Check ===
         # Use volume from update if available, otherwise check cache
-        volume_24h = getattr(update, 'volume_24h', None) or self._market_volumes.get(update.market_id, 0)
+        volume_24h = getattr(update, "volume_24h", None) or self._market_volumes.get(
+            update.market_id, 0
+        )
         if volume_24h < self.spread_config.min_volume_24h:
             # For now, skip volume check if we don't have data
             # In production, this would filter out low-volume markets
@@ -222,7 +223,7 @@ class SpreadFarmStrategy(BaseStrategy):
             self._active_markets.add(update.market_id)
             self._logger.info(
                 f"Spread farm: {len(signals)} signal(s) for {update.market_id[:8]}... "
-                f"spread={spread_pct*100:.2f}%, confidence={confidence:.2f}, "
+                f"spread={spread_pct * 100:.2f}%, confidence={confidence:.2f}, "
                 f"inventory={quote.inventory:.2f}"
             )
 
@@ -285,8 +286,10 @@ class SpreadFarmStrategy(BaseStrategy):
         if avg_spread <= 0:
             return 0.5
 
-        variance = sum((s - avg_spread) ** 2 for s in quote.spread_history) / len(quote.spread_history)
-        std_dev = variance ** 0.5
+        variance = sum((s - avg_spread) ** 2 for s in quote.spread_history) / len(
+            quote.spread_history
+        )
+        std_dev = variance**0.5
         cv = std_dev / avg_spread  # Coefficient of variation
 
         # Low CV = stable spread = high confidence
@@ -322,7 +325,7 @@ class SpreadFarmStrategy(BaseStrategy):
             action=SignalAction.BUY,
             price=update.bid,
             size=size,
-            reason=f"Spread farm bid, spread={update.spread*100:.2f}%, inv={quote.inventory:.1f}",
+            reason=f"Spread farm bid, spread={update.spread * 100:.2f}%, inv={quote.inventory:.1f}",
             confidence=confidence,
             bid=update.bid,
             ask=update.ask,
@@ -342,7 +345,7 @@ class SpreadFarmStrategy(BaseStrategy):
             action=SignalAction.SELL,
             price=update.ask,
             size=size,
-            reason=f"Spread farm ask, spread={update.spread*100:.2f}%, inv={quote.inventory:.1f}",
+            reason=f"Spread farm ask, spread={update.spread * 100:.2f}%, inv={quote.inventory:.1f}",
             confidence=confidence,
             bid=update.bid,
             ask=update.ask,
@@ -368,23 +371,17 @@ class SpreadFarmStrategy(BaseStrategy):
         if spread < self.spread_config.min_spread * 0.5:
             quote = self._quotes.get(position.market_id)
             if quote and abs(quote.inventory) > 0:
-                self._logger.info(
-                    f"Spread farm exit: spread collapsed to {spread*100:.2f}%"
-                )
+                self._logger.info(f"Spread farm exit: spread collapsed to {spread * 100:.2f}%")
                 return True
 
         # Exit if spread widened too much (market becoming illiquid)
         if spread > self.spread_config.max_spread * 1.5:
-            self._logger.info(
-                f"Spread farm exit: spread widened to {spread*100:.2f}%"
-            )
+            self._logger.info(f"Spread farm exit: spread widened to {spread * 100:.2f}%")
             return True
 
         return False
 
-    def handle_fill(
-        self, market_id: str, side: str, size: float, price: float
-    ) -> None:
+    def handle_fill(self, market_id: str, side: str, size: float, price: float) -> None:
         """Handle order fill - update inventory and reset pending state.
 
         Args:
@@ -449,11 +446,11 @@ class SpreadFarmStrategy(BaseStrategy):
 
         self._logger.warning(f"Order rejected for {market_id}: {reason}")
 
-    def get_active_markets(self) -> List[str]:
+    def get_active_markets(self) -> list[str]:
         """Get list of actively quoted markets."""
         return list(self._active_markets)
 
-    def get_quotes(self) -> Dict[str, Dict]:
+    def get_quotes(self) -> dict[str, dict]:
         """Get current quote states."""
         return {
             market_id: {
@@ -469,7 +466,7 @@ class SpreadFarmStrategy(BaseStrategy):
             for market_id, q in self._quotes.items()
         }
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics including spread farm specific stats."""
         base_stats = super().get_stats()
 
@@ -478,12 +475,14 @@ class SpreadFarmStrategy(BaseStrategy):
         total_signals = sum(q.signals_sent for q in self._quotes.values())
         total_fills = sum(q.fills_count for q in self._quotes.values())
 
-        base_stats.update({
-            "active_markets": len(self._active_markets),
-            "total_inventory_usd": total_inventory,
-            "total_signals": total_signals,
-            "total_fills": total_fills,
-            "fill_rate": total_fills / total_signals if total_signals > 0 else 0,
-        })
+        base_stats.update(
+            {
+                "active_markets": len(self._active_markets),
+                "total_inventory_usd": total_inventory,
+                "total_signals": total_signals,
+                "total_fills": total_fills,
+                "fill_rate": total_fills / total_signals if total_signals > 0 else 0,
+            }
+        )
 
         return base_stats

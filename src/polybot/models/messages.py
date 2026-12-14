@@ -2,7 +2,7 @@
 
 import time
 from enum import Enum
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -41,11 +41,11 @@ class PriceUpdate(BaseModel):
     spread: float
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return self.model_dump()
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "PriceUpdate":
+    def from_dict(cls, data: dict[str, Any]) -> "PriceUpdate":
         return cls(**data)
 
 
@@ -59,7 +59,7 @@ class BookUpdate(BaseModel):
     asks: list[tuple[float, float]]  # (price, size)
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return self.model_dump()
 
 
@@ -83,18 +83,18 @@ class Signal(BaseModel):
     size: float
     reason: str = ""
     confidence: float = Field(default=1.0, ge=0, le=1)
-    bid: Optional[float] = None  # Current bid price for PnL tracking
-    ask: Optional[float] = None  # Current ask price for PnL tracking
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    bid: float | None = None  # Current bid price for PnL tracking
+    ask: float | None = None  # Current ask price for PnL tracking
+    metadata: dict[str, Any] = Field(default_factory=dict)
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = self.model_dump()
         data["action"] = self.action.value
         return data
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "Signal":
+    def from_dict(cls, data: dict[str, Any]) -> "Signal":
         if isinstance(data.get("action"), str):
             data["action"] = SignalAction(data["action"])
         return cls(**data)
@@ -105,10 +105,10 @@ class OrderRequest(BaseModel):
 
     type: str = MessageType.ORDER_REQUEST.value
     request_id: str
-    signal: Dict[str, Any]
+    signal: dict[str, Any]
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return self.model_dump()
 
 
@@ -118,11 +118,11 @@ class OrderResponse(BaseModel):
     type: str = MessageType.ORDER_RESPONSE.value
     request_id: str
     success: bool
-    order_id: Optional[str] = None
-    error: Optional[str] = None
+    order_id: str | None = None
+    error: str | None = None
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return self.model_dump()
 
 
@@ -156,16 +156,16 @@ class SystemEvent(BaseModel):
     type: str = MessageType.EVENT.value
     source: str  # Service name
     event_type: EventType
-    data: Dict[str, Any] = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict)
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = self.model_dump()
         data["event_type"] = self.event_type.value
         return data
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SystemEvent":
+    def from_dict(cls, data: dict[str, Any]) -> "SystemEvent":
         if isinstance(data.get("event_type"), str):
             data["event_type"] = EventType(data["event_type"])
         return cls(**data)
@@ -179,5 +179,5 @@ class Heartbeat(BaseModel):
     status: str = "healthy"
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return self.model_dump()

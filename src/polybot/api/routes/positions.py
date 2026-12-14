@@ -3,26 +3,23 @@
 All position queries are routed through the state service via IPC.
 """
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from polybot.api.schemas import (
-    PositionResponse,
-    PositionListResponse,
     PositionCloseRequest,
+    PositionListResponse,
+    PositionResponse,
 )
 from polybot.db.state_client import StateClient, get_state_client
-
 
 router = APIRouter(prefix="/positions", tags=["positions"])
 
 
 @router.get("", response_model=PositionListResponse)
 async def list_positions(
-    status: Optional[str] = Query("OPEN", pattern="^(OPEN|CLOSED|ALL)$"),
-    strategy: Optional[str] = None,
-    market_id: Optional[str] = None,
+    status: str | None = Query("OPEN", pattern="^(OPEN|CLOSED|ALL)$"),
+    strategy: str | None = None,
+    market_id: str | None = None,
     client: StateClient = Depends(get_state_client),
 ) -> PositionListResponse:
     """List positions with optional filters."""
@@ -97,7 +94,6 @@ async def close_position(
 ) -> dict:
     """Close a position."""
     from polybot.core.client import PolymarketClient
-    from polybot.models.order import OrderSide
 
     position = await client.get_position(position_id)
 

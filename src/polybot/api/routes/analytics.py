@@ -5,26 +5,24 @@ This avoids direct database access and DuckDB locking issues.
 """
 
 from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
 from polybot.api.schemas import (
-    PerformanceSummary,
-    DailyStatsResponse,
     AnalyticsHistoryResponse,
-    PriceHistoryResponse,
+    DailyStatsResponse,
+    PerformanceSummary,
     PriceCandle,
+    PriceHistoryResponse,
 )
 from polybot.db.analytics_client import AnalyticsClient, get_analytics_client
-
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 @router.get("/summary", response_model=PerformanceSummary)
 async def get_performance_summary(
-    strategy: Optional[str] = None,
+    strategy: str | None = None,
     days: int = Query(30, ge=1, le=365),
     client: AnalyticsClient = Depends(get_analytics_client),
 ) -> PerformanceSummary:
@@ -47,7 +45,7 @@ async def get_performance_summary(
 
 @router.get("/history", response_model=AnalyticsHistoryResponse)
 async def get_analytics_history(
-    strategy: Optional[str] = None,
+    strategy: str | None = None,
     days: int = Query(30, ge=1, le=365),
     client: AnalyticsClient = Depends(get_analytics_client),
 ) -> AnalyticsHistoryResponse:
@@ -162,9 +160,9 @@ async def get_market_correlations(
 
 @router.get("/trades")
 async def get_trade_stats(
-    strategy: Optional[str] = None,
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    strategy: str | None = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     client: AnalyticsClient = Depends(get_analytics_client),
 ) -> dict:
     """Get trade statistics."""

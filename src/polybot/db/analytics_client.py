@@ -5,14 +5,12 @@ analytics data without directly connecting to the database.
 All queries are routed through the analytics service via IPC.
 """
 
-import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
-
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +26,7 @@ class AnalyticsClient:
     def __init__(self) -> None:
         """Initialize the client."""
         self._settings = get_settings()
-        self._requester: Optional[NNGRequester] = None
+        self._requester: NNGRequester | None = None
         self._connected = False
 
     async def connect(self) -> None:
@@ -48,7 +46,7 @@ class AnalyticsClient:
             self._requester = None
             self._connected = False
 
-    async def _query(self, query_type: str, params: Dict[str, Any]) -> Any:
+    async def _query(self, query_type: str, params: dict[str, Any]) -> Any:
         """Execute a query against the analytics service.
 
         Args:
@@ -84,9 +82,9 @@ class AnalyticsClient:
 
     async def get_performance_summary(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get performance summary.
 
         Args:
@@ -96,16 +94,19 @@ class AnalyticsClient:
         Returns:
             Performance summary dict
         """
-        return await self._query("performance_summary", {
-            "strategy": strategy,
-            "days": days,
-        })
+        return await self._query(
+            "performance_summary",
+            {
+                "strategy": strategy,
+                "days": days,
+            },
+        )
 
     async def get_daily_stats(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get daily statistics.
 
         Args:
@@ -115,17 +116,20 @@ class AnalyticsClient:
         Returns:
             List of daily stats
         """
-        return await self._query("daily_stats", {
-            "strategy": strategy,
-            "days": days,
-        })
+        return await self._query(
+            "daily_stats",
+            {
+                "strategy": strategy,
+                "days": days,
+            },
+        )
 
     async def get_trade_stats(
         self,
-        strategy: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
+        strategy: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+    ) -> dict[str, Any]:
         """Get trade statistics.
 
         Args:
@@ -136,17 +140,20 @@ class AnalyticsClient:
         Returns:
             Trade statistics
         """
-        return await self._query("trade_stats", {
-            "strategy": strategy,
-            "start_time": start_time.isoformat() if start_time else None,
-            "end_time": end_time.isoformat() if end_time else None,
-        })
+        return await self._query(
+            "trade_stats",
+            {
+                "strategy": strategy,
+                "start_time": start_time.isoformat() if start_time else None,
+                "end_time": end_time.isoformat() if end_time else None,
+            },
+        )
 
     async def get_correlated_markets(
         self,
         market_id: str,
         min_correlation: float = 0.7,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get markets correlated with a given market.
 
         Args:
@@ -156,17 +163,20 @@ class AnalyticsClient:
         Returns:
             List of correlated markets
         """
-        return await self._query("correlations", {
-            "market_id": market_id,
-            "min_correlation": min_correlation,
-        })
+        return await self._query(
+            "correlations",
+            {
+                "market_id": market_id,
+                "min_correlation": min_correlation,
+            },
+        )
 
     async def get_price_history(
         self,
         market_id: str,
         interval: str = "1h",
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get OHLCV price history.
 
         Args:
@@ -177,17 +187,20 @@ class AnalyticsClient:
         Returns:
             List of OHLCV candles
         """
-        return await self._query("price_history", {
-            "market_id": market_id,
-            "interval": interval,
-            "limit": limit,
-        })
+        return await self._query(
+            "price_history",
+            {
+                "market_id": market_id,
+                "interval": interval,
+                "limit": limit,
+            },
+        )
 
     async def get_all_correlations(
         self,
         min_correlation: float = 0.5,
         limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get all market correlations.
 
         Args:
@@ -197,17 +210,20 @@ class AnalyticsClient:
         Returns:
             List of correlation pairs
         """
-        return await self._query("all_correlations", {
-            "min_correlation": min_correlation,
-            "limit": limit,
-        })
+        return await self._query(
+            "all_correlations",
+            {
+                "min_correlation": min_correlation,
+                "limit": limit,
+            },
+        )
 
     async def get_market_price_history(
         self,
         market_id: str,
         token_id: str,
         hours: int = 24,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get raw price history for a market.
 
         Args:
@@ -218,15 +234,18 @@ class AnalyticsClient:
         Returns:
             List of price snapshots
         """
-        return await self._query("market_price_history", {
-            "market_id": market_id,
-            "token_id": token_id,
-            "hours": hours,
-        })
+        return await self._query(
+            "market_price_history",
+            {
+                "market_id": market_id,
+                "token_id": token_id,
+                "hours": hours,
+            },
+        )
 
 
 # Module-level client instance for dependency injection
-_client: Optional[AnalyticsClient] = None
+_client: AnalyticsClient | None = None
 
 
 async def get_analytics_client() -> AnalyticsClient:

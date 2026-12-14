@@ -5,7 +5,8 @@ Combines REST and WebSocket clients into a single interface.
 
 import asyncio
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 from polybot.exchanges.base import BaseExchangeConnector, ExchangeType, MarketType
 from polybot.exchanges.binance.auth import BinanceAuth
@@ -50,7 +51,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
     exchange_type = ExchangeType.BINANCE
     market_type = MarketType.SPOT
 
-    def __init__(self, config: Optional[BinanceSpotConfig] = None) -> None:
+    def __init__(self, config: BinanceSpotConfig | None = None) -> None:
         """Initialize Binance Spot connector.
 
         Args:
@@ -64,17 +65,17 @@ class BinanceSpotConnector(BaseExchangeConnector):
         )
         self._rate_limiter = BinanceRateLimiter()
 
-        self._rest_client: Optional[BinanceSpotRestClient] = None
-        self._ws_client: Optional[BinanceSpotWebSocket] = None
+        self._rest_client: BinanceSpotRestClient | None = None
+        self._ws_client: BinanceSpotWebSocket | None = None
         self._running = False
 
         # Callbacks for subscriptions
-        self._ticker_callbacks: Dict[str, List[Callable[[Dict[str, Any]], Any]]] = {}
-        self._orderbook_callbacks: Dict[str, List[Callable[[Dict[str, Any]], Any]]] = {}
-        self._trade_callbacks: Dict[str, List[Callable[[Dict[str, Any]], Any]]] = {}
+        self._ticker_callbacks: dict[str, list[Callable[[dict[str, Any]], Any]]] = {}
+        self._orderbook_callbacks: dict[str, list[Callable[[dict[str, Any]], Any]]] = {}
+        self._trade_callbacks: dict[str, list[Callable[[dict[str, Any]], Any]]] = {}
 
         # Message processing task
-        self._process_task: Optional[asyncio.Task[Any]] = None
+        self._process_task: asyncio.Task[Any] | None = None
 
     @property
     def is_authenticated(self) -> bool:
@@ -89,9 +90,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
         self._running = True
 
         # Initialize REST client
-        self._rest_client = BinanceSpotRestClient(
-            self._config, self._auth, self._rate_limiter
-        )
+        self._rest_client = BinanceSpotRestClient(self._config, self._auth, self._rate_limiter)
         await self._rest_client.open()
 
         # Initialize WebSocket client
@@ -101,9 +100,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
         # Start message processor
         self._process_task = asyncio.create_task(self._process_ws_messages())
 
-        logger.info(
-            f"Binance Spot connector started (testnet={self._config.testnet})"
-        )
+        logger.info(f"Binance Spot connector started (testnet={self._config.testnet})")
 
     async def stop(self) -> None:
         """Stop the connector."""
@@ -139,7 +136,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
     # REST Methods - Pricing
     # =========================================================================
 
-    async def get_ticker(self, symbol: str) -> Dict[str, Any]:
+    async def get_ticker(self, symbol: str) -> dict[str, Any]:
         """Get 24hr ticker for symbol.
 
         Args:
@@ -152,7 +149,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
             raise RuntimeError("Connector not started")
         return await self._rest_client.get_ticker(symbol)
 
-    async def get_orderbook(self, symbol: str, limit: int = 100) -> Dict[str, Any]:
+    async def get_orderbook(self, symbol: str, limit: int = 100) -> dict[str, Any]:
         """Get orderbook for symbol.
 
         Args:
@@ -192,9 +189,9 @@ class BinanceSpotConnector(BaseExchangeConnector):
         side: str,
         order_type: str,
         quantity: float,
-        price: Optional[float] = None,
+        price: float | None = None,
         **kwargs: Any,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Place an order.
 
         Args:
@@ -220,7 +217,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
             **kwargs,
         )
 
-    async def cancel_order(self, symbol: str, order_id: str) -> Dict[str, Any]:
+    async def cancel_order(self, symbol: str, order_id: str) -> dict[str, Any]:
         """Cancel an order.
 
         Args:
@@ -234,7 +231,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
             raise RuntimeError("Connector not started")
         return await self._rest_client.cancel_order(symbol, int(order_id))
 
-    async def get_order(self, symbol: str, order_id: str) -> Dict[str, Any]:
+    async def get_order(self, symbol: str, order_id: str) -> dict[str, Any]:
         """Get order status.
 
         Args:
@@ -248,7 +245,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
             raise RuntimeError("Connector not started")
         return await self._rest_client.get_order(symbol, int(order_id))
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open orders.
 
         Args:
@@ -265,7 +262,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
     # REST Methods - Account
     # =========================================================================
 
-    async def get_account(self) -> Dict[str, Any]:
+    async def get_account(self) -> dict[str, Any]:
         """Get account information.
 
         Returns:
@@ -275,7 +272,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
             raise RuntimeError("Connector not started")
         return await self._rest_client.get_account()
 
-    async def get_positions(self) -> List[Dict[str, Any]]:
+    async def get_positions(self) -> list[dict[str, Any]]:
         """Get positions (non-zero balances for spot).
 
         Returns:
@@ -283,12 +280,9 @@ class BinanceSpotConnector(BaseExchangeConnector):
         """
         account = await self.get_account()
         balances = account.get("balances", [])
-        return [
-            b for b in balances
-            if float(b.get("free", 0)) > 0 or float(b.get("locked", 0)) > 0
-        ]
+        return [b for b in balances if float(b.get("free", 0)) > 0 or float(b.get("locked", 0)) > 0]
 
-    async def get_balance(self, asset: str) -> Dict[str, Any]:
+    async def get_balance(self, asset: str) -> dict[str, Any]:
         """Get balance for a specific asset.
 
         Args:
@@ -310,8 +304,8 @@ class BinanceSpotConnector(BaseExchangeConnector):
 
     async def subscribe_ticker(
         self,
-        symbols: List[str],
-        callback: Callable[[Dict[str, Any]], Any],
+        symbols: list[str],
+        callback: Callable[[dict[str, Any]], Any],
     ) -> None:
         """Subscribe to ticker updates.
 
@@ -332,8 +326,8 @@ class BinanceSpotConnector(BaseExchangeConnector):
 
     async def subscribe_orderbook(
         self,
-        symbols: List[str],
-        callback: Callable[[Dict[str, Any]], Any],
+        symbols: list[str],
+        callback: Callable[[dict[str, Any]], Any],
         depth: int = 10,
     ) -> None:
         """Subscribe to orderbook updates.
@@ -356,8 +350,8 @@ class BinanceSpotConnector(BaseExchangeConnector):
 
     async def subscribe_trades(
         self,
-        symbols: List[str],
-        callback: Callable[[Dict[str, Any]], Any],
+        symbols: list[str],
+        callback: Callable[[dict[str, Any]], Any],
     ) -> None:
         """Subscribe to trade updates.
 
@@ -409,8 +403,8 @@ class BinanceSpotConnector(BaseExchangeConnector):
 
     async def _safe_callback(
         self,
-        callback: Callable[[Dict[str, Any]], Any],
-        data: Dict[str, Any],
+        callback: Callable[[dict[str, Any]], Any],
+        data: dict[str, Any],
     ) -> None:
         """Safely execute callback."""
         try:
@@ -439,7 +433,7 @@ class BinanceSpotConnector(BaseExchangeConnector):
         except Exception:
             return False
 
-    def get_rate_limit_status(self) -> Dict[str, Dict[str, float]]:
+    def get_rate_limit_status(self) -> dict[str, dict[str, float]]:
         """Get rate limit status.
 
         Returns:

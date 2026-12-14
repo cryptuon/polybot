@@ -1,36 +1,36 @@
 """FastAPI application for PolyBot."""
 
 import logging
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from polybot import __version__
-from polybot.config import get_settings
-from polybot.ui import DIST_DIR, has_bundled_ui
-from polybot.api.routes import (
-    markets_router,
-    strategies_router,
-    orders_router,
-    positions_router,
-    analytics_router,
-    settings_router,
-    strategy_logs_router,
-    shadow_router,
-    mcp_router,
-)
-from polybot.api.websocket import websocket_endpoint, manager
 from polybot.api.health import router as health_router
-from polybot.api.metrics import router as metrics_router, MetricsMiddleware
+from polybot.api.metrics import MetricsMiddleware
+from polybot.api.metrics import router as metrics_router
 from polybot.api.middleware import (
     CorrelationIdMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
 )
-
+from polybot.api.routes import (
+    analytics_router,
+    markets_router,
+    mcp_router,
+    orders_router,
+    positions_router,
+    settings_router,
+    shadow_router,
+    strategies_router,
+    strategy_logs_router,
+)
+from polybot.api.websocket import manager, websocket_endpoint
+from polybot.config import get_settings
+from polybot.ui import DIST_DIR, has_bundled_ui
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +64,13 @@ def create_app() -> FastAPI:
     # CORS middleware - configured via environment variables
     cors_config = settings.cors
     allowed_origins = [
-        origin.strip()
-        for origin in cors_config.allowed_origins.split(",")
-        if origin.strip()
+        origin.strip() for origin in cors_config.allowed_origins.split(",") if origin.strip()
     ]
     allowed_methods = [
-        method.strip()
-        for method in cors_config.allow_methods.split(",")
-        if method.strip()
+        method.strip() for method in cors_config.allow_methods.split(",") if method.strip()
     ]
     allowed_headers = [
-        header.strip()
-        for header in cors_config.allow_headers.split(",")
-        if header.strip()
+        header.strip() for header in cors_config.allow_headers.split(",") if header.strip()
     ]
 
     # Add middleware (order matters - first added is outermost)

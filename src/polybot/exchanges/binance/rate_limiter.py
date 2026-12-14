@@ -9,7 +9,6 @@ import asyncio
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict
 
 
 class BinanceRateLimitType(str, Enum):
@@ -101,14 +100,14 @@ class BinanceRateLimiter:
     """
 
     # Default limits
-    DEFAULT_LIMITS: Dict[BinanceRateLimitType, BinanceRateLimitConfig] = {
+    DEFAULT_LIMITS: dict[BinanceRateLimitType, BinanceRateLimitConfig] = {
         BinanceRateLimitType.REQUEST_WEIGHT: BinanceRateLimitConfig(1200, 60000),
         BinanceRateLimitType.ORDERS: BinanceRateLimitConfig(10, 1000),
         BinanceRateLimitType.RAW_REQUESTS: BinanceRateLimitConfig(5000, 300000),
     }
 
     # Endpoint weights for common endpoints
-    ENDPOINT_WEIGHTS: Dict[str, int] = {
+    ENDPOINT_WEIGHTS: dict[str, int] = {
         # Spot
         "/api/v3/exchangeInfo": 10,
         "/api/v3/ticker/24hr": 40,  # All symbols
@@ -129,7 +128,7 @@ class BinanceRateLimiter:
 
     def __init__(self) -> None:
         """Initialize rate limiter with default buckets."""
-        self._buckets: Dict[BinanceRateLimitType, WeightedBucket] = {}
+        self._buckets: dict[BinanceRateLimitType, WeightedBucket] = {}
         self._init_buckets()
 
     def _init_buckets(self) -> None:
@@ -210,7 +209,7 @@ class BinanceRateLimiter:
                 last_reset=old_bucket.last_reset,
             )
 
-    def update_from_headers(self, headers: Dict[str, str]) -> None:
+    def update_from_headers(self, headers: dict[str, str]) -> None:
         """Update used weight from response headers.
 
         Binance returns current usage in headers:
@@ -229,7 +228,7 @@ class BinanceRateLimiter:
             except ValueError:
                 pass
 
-    def get_status(self) -> Dict[str, Dict[str, float]]:
+    def get_status(self) -> dict[str, dict[str, float]]:
         """Get current rate limit status.
 
         Returns:

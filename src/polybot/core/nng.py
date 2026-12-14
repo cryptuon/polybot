@@ -11,13 +11,12 @@ import stat
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Dict, Generic, Optional, TypeVar
+from typing import Any, TypeVar
 
 import msgpack
 import pynng
 
 from polybot.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +50,7 @@ class Message:
     """Base message structure for NNG communication."""
 
     type: str
-    data: Dict[str, Any]
+    data: dict[str, Any]
     timestamp: int
 
 
@@ -62,19 +61,19 @@ def _default_encoder(obj: Any) -> Any:
     raise TypeError(f"Cannot serialize {type(obj)}")
 
 
-def _default_decoder(obj: Dict[str, Any]) -> Any:
+def _default_decoder(obj: dict[str, Any]) -> Any:
     """Custom decoder for msgpack to reconstruct datetime objects."""
     if isinstance(obj, dict) and obj.get("__datetime__"):
         return datetime.fromisoformat(obj["value"])
     return obj
 
 
-def serialize(msg: Dict[str, Any]) -> bytes:
+def serialize(msg: dict[str, Any]) -> bytes:
     """Serialize a message to bytes using msgpack."""
     return msgpack.packb(msg, use_bin_type=True, default=_default_encoder)
 
 
-def deserialize(data: bytes) -> Dict[str, Any]:
+def deserialize(data: bytes) -> dict[str, Any]:
     """Deserialize bytes to a message using msgpack."""
     return msgpack.unpackb(data, raw=False, object_hook=_default_decoder)
 
@@ -84,7 +83,7 @@ class NNGSocket(ABC):
 
     def __init__(self, address: str) -> None:
         self._address = address
-        self._socket: Optional[pynng.Socket] = None
+        self._socket: pynng.Socket | None = None
 
     @abstractmethod
     def _create_socket(self) -> pynng.Socket:
@@ -125,7 +124,7 @@ class NNGPublisher(NNGSocket):
         logger.info(f"Publisher listening on {self._address}")
         return sock
 
-    async def publish(self, message: Dict[str, Any]) -> None:
+    async def publish(self, message: dict[str, Any]) -> None:
         """Publish a message to all subscribers.
 
         Args:
@@ -166,7 +165,7 @@ class NNGSubscriber(NNGSocket):
         logger.info(f"Subscriber connected to {self._address}")
         return sock
 
-    async def receive(self) -> Optional[Dict[str, Any]]:
+    async def receive(self) -> dict[str, Any] | None:
         """Receive a single message.
 
         Returns:
@@ -218,7 +217,7 @@ class NNGRequester(NNGSocket):
         logger.info(f"Requester connected to {self._address}")
         return sock
 
-    async def request(self, message: Dict[str, Any]) -> Dict[str, Any]:
+    async def request(self, message: dict[str, Any]) -> dict[str, Any]:
         """Send a request and wait for reply.
 
         Args:
@@ -259,7 +258,7 @@ class NNGReplier(NNGSocket):
         logger.info(f"Replier listening on {self._address}")
         return sock
 
-    async def receive_request(self) -> Optional[Dict[str, Any]]:
+    async def receive_request(self) -> dict[str, Any] | None:
         """Receive a request.
 
         Returns:
@@ -275,7 +274,7 @@ class NNGReplier(NNGSocket):
         except pynng.Timeout:
             return None
 
-    async def reply(self, message: Dict[str, Any]) -> None:
+    async def reply(self, message: dict[str, Any]) -> None:
         """Send a reply to the last request.
 
         Args:
@@ -314,7 +313,7 @@ class NNGPusher(NNGSocket):
         logger.info(f"Pusher connected to {self._address}")
         return sock
 
-    async def push(self, message: Dict[str, Any]) -> None:
+    async def push(self, message: dict[str, Any]) -> None:
         """Push a message to a puller.
 
         Args:
@@ -343,7 +342,7 @@ class NNGPuller(NNGSocket):
         logger.info(f"Puller listening on {self._address}")
         return sock
 
-    async def receive(self) -> Optional[Dict[str, Any]]:
+    async def receive(self) -> dict[str, Any] | None:
         """Receive a single message.
 
         Returns:

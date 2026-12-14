@@ -12,7 +12,6 @@ Key Features:
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Dict, Deque, List, Optional
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
@@ -50,9 +49,9 @@ class MarketBaseline:
     """Baseline statistics for a market."""
 
     market_id: str
-    price_history: Deque[float] = field(default_factory=lambda: deque(maxlen=500))
-    spread_history: Deque[float] = field(default_factory=lambda: deque(maxlen=500))
-    timestamps: Deque[float] = field(default_factory=lambda: deque(maxlen=500))
+    price_history: deque[float] = field(default_factory=lambda: deque(maxlen=500))
+    spread_history: deque[float] = field(default_factory=lambda: deque(maxlen=500))
+    timestamps: deque[float] = field(default_factory=lambda: deque(maxlen=500))
 
     # Computed baselines
     avg_price: float = 0.0
@@ -73,10 +72,10 @@ class VolumeSpikeStrategy(BaseStrategy):
     name = "volume_spike"
     description = "Mean reversion after volume-driven price spikes"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._baselines: Dict[str, MarketBaseline] = {}
+        self._baselines: dict[str, MarketBaseline] = {}
         self._active_positions: int = 0
 
     def _get_config(self) -> StrategyConfig:
@@ -88,7 +87,7 @@ class VolumeSpikeStrategy(BaseStrategy):
         """Get typed config."""
         return self._config  # type: ignore
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for volume spike reversion opportunities.
 
         Args:
@@ -97,7 +96,7 @@ class VolumeSpikeStrategy(BaseStrategy):
         Returns:
             List of signals
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # Get or create baseline
@@ -139,18 +138,20 @@ class VolumeSpikeStrategy(BaseStrategy):
                     size = self.spike_config.order_size / update.bid
                     confidence = min(0.8, 0.5 + magnitude)
 
-                    signals.append(Signal(
-                        strategy=self.name,
-                        market_id=update.market_id,
-                        token_id=update.token_id,
-                        action=SignalAction.SELL,
-                        price=update.bid,
-                        size=size,
-                        reason=f"Volume spike reversion: UP spike {magnitude*100:.1f}%, expect reversion",
-                        confidence=confidence,
-                        bid=update.bid,
-                        ask=update.ask,
-                    ))
+                    signals.append(
+                        Signal(
+                            strategy=self.name,
+                            market_id=update.market_id,
+                            token_id=update.token_id,
+                            action=SignalAction.SELL,
+                            price=update.bid,
+                            size=size,
+                            reason=f"Volume spike reversion: UP spike {magnitude * 100:.1f}%, expect reversion",
+                            confidence=confidence,
+                            bid=update.bid,
+                            ask=update.ask,
+                        )
+                    )
 
             else:  # DOWN spike
                 # Price spiked down - buy for reversion
@@ -158,18 +159,20 @@ class VolumeSpikeStrategy(BaseStrategy):
                     size = self.spike_config.order_size / update.ask
                     confidence = min(0.8, 0.5 + magnitude)
 
-                    signals.append(Signal(
-                        strategy=self.name,
-                        market_id=update.market_id,
-                        token_id=update.token_id,
-                        action=SignalAction.BUY,
-                        price=update.ask,
-                        size=size,
-                        reason=f"Volume spike reversion: DOWN spike {magnitude*100:.1f}%, expect reversion",
-                        confidence=confidence,
-                        bid=update.bid,
-                        ask=update.ask,
-                    ))
+                    signals.append(
+                        Signal(
+                            strategy=self.name,
+                            market_id=update.market_id,
+                            token_id=update.token_id,
+                            action=SignalAction.BUY,
+                            price=update.ask,
+                            size=size,
+                            reason=f"Volume spike reversion: DOWN spike {magnitude * 100:.1f}%, expect reversion",
+                            confidence=confidence,
+                            bid=update.bid,
+                            ask=update.ask,
+                        )
+                    )
 
             baseline.last_signal_time = now
             baseline.last_spike_time = now
@@ -199,8 +202,10 @@ class VolumeSpikeStrategy(BaseStrategy):
             baseline.avg_price = sum(baseline_prices) / len(baseline_prices)
 
             # Calculate standard deviation
-            variance = sum((p - baseline.avg_price) ** 2 for p in baseline_prices) / len(baseline_prices)
-            baseline.price_std = variance ** 0.5
+            variance = sum((p - baseline.avg_price) ** 2 for p in baseline_prices) / len(
+                baseline_prices
+            )
+            baseline.price_std = variance**0.5
 
             baseline.avg_spread = sum(baseline_spreads) / len(baseline_spreads)
 
@@ -209,7 +214,7 @@ class VolumeSpikeStrategy(BaseStrategy):
         baseline: MarketBaseline,
         update: PriceUpdate,
         now: float,
-    ) -> Optional[tuple]:
+    ) -> tuple | None:
         """Detect if there's a price spike.
 
         Args:
@@ -261,7 +266,7 @@ class VolumeSpikeStrategy(BaseStrategy):
         magnitude = abs(price_change)
 
         self._logger.info(
-            f"Spike detected in {update.market_id[:8]}...: {direction} {magnitude*100:.1f}%"
+            f"Spike detected in {update.market_id[:8]}...: {direction} {magnitude * 100:.1f}%"
         )
 
         return (direction, magnitude)
@@ -276,12 +281,11 @@ class VolumeSpikeStrategy(BaseStrategy):
         Returns:
             True if should exit
         """
-        baseline = self._baselines.get(position.market_id)
 
         # Time-based exit
         hold_hours = (update.timestamp / 1000 - position.entry_time.timestamp()) / 3600
         if hold_hours > self.spike_config.max_hold_hours:
-            self._logger.info(f"Volume spike exit: max hold time reached")
+            self._logger.info("Volume spike exit: max hold time reached")
             return True
 
         # P&L based exits
@@ -291,13 +295,16 @@ class VolumeSpikeStrategy(BaseStrategy):
             pnl_pct = (current_price - position.entry_price) / position.entry_price
 
             # Take profit on reversion
-            if pnl_pct >= self.spike_config.reversion_target_pct * self.spike_config.price_spike_threshold:
-                self._logger.info(f"Volume spike exit: reversion target hit {pnl_pct*100:.1f}%")
+            if (
+                pnl_pct
+                >= self.spike_config.reversion_target_pct * self.spike_config.price_spike_threshold
+            ):
+                self._logger.info(f"Volume spike exit: reversion target hit {pnl_pct * 100:.1f}%")
                 return True
 
             # Stop loss
             if pnl_pct <= -self.spike_config.stop_loss_pct:
-                self._logger.info(f"Volume spike exit: stop loss {pnl_pct*100:.1f}%")
+                self._logger.info(f"Volume spike exit: stop loss {pnl_pct * 100:.1f}%")
                 return True
 
         else:  # SELL position
@@ -305,7 +312,10 @@ class VolumeSpikeStrategy(BaseStrategy):
             current_price = update.ask if update.ask else update.mid
             pnl_pct = (position.entry_price - current_price) / position.entry_price
 
-            if pnl_pct >= self.spike_config.reversion_target_pct * self.spike_config.price_spike_threshold:
+            if (
+                pnl_pct
+                >= self.spike_config.reversion_target_pct * self.spike_config.price_spike_threshold
+            ):
                 return True
 
             if pnl_pct <= -self.spike_config.stop_loss_pct:
@@ -313,20 +323,19 @@ class VolumeSpikeStrategy(BaseStrategy):
 
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
 
         # Find markets with recent spikes
         now = time.time()
-        recent_spikes = [
-            b for b in self._baselines.values()
-            if now - b.last_spike_time < 3600
-        ]
+        recent_spikes = [b for b in self._baselines.values() if now - b.last_spike_time < 3600]
 
-        base_stats.update({
-            "tracked_markets": len(self._baselines),
-            "active_positions": self._active_positions,
-            "recent_spikes": len(recent_spikes),
-        })
+        base_stats.update(
+            {
+                "tracked_markets": len(self._baselines),
+                "active_positions": self._active_positions,
+                "recent_spikes": len(recent_spikes),
+            }
+        )
         return base_stats

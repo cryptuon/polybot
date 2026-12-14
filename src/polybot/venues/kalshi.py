@@ -7,7 +7,8 @@ Note: Kalshi requires additional compliance review before live trading.
 """
 
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 from polybot.venues.base import (
     Balance,
@@ -19,11 +20,11 @@ from polybot.venues.base import (
     Ticker,
 )
 from polybot.venues.types import (
+    VENUE_CAPABILITIES,
     MarketType,
     OrderStatus,
     VenueCapabilities,
     VenueType,
-    VENUE_CAPABILITIES,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,9 +62,7 @@ class KalshiVenue(BaseVenue):
         if settings:
             kalshi_config = getattr(settings, "kalshi", None)
             if kalshi_config:
-                self._compliance_approved = getattr(
-                    kalshi_config, "compliance_approved", False
-                )
+                self._compliance_approved = getattr(kalshi_config, "compliance_approved", False)
 
     def get_capabilities(self) -> VenueCapabilities:
         """Get Kalshi capabilities."""
@@ -108,7 +107,7 @@ class KalshiVenue(BaseVenue):
     # Market Data (stubs)
     # =========================================================================
 
-    async def get_markets(self, market_type: Optional[MarketType] = None) -> List[Market]:
+    async def get_markets(self, market_type: MarketType | None = None) -> list[Market]:
         """Get available Kalshi markets."""
         raise NotImplementedError("Kalshi get_markets not implemented")
 
@@ -118,7 +117,7 @@ class KalshiVenue(BaseVenue):
 
     async def subscribe_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         callback: Callable[[Ticker], None],
     ) -> None:
         """Subscribe to Kalshi price updates."""
@@ -144,15 +143,15 @@ class KalshiVenue(BaseVenue):
 
         raise NotImplementedError("Kalshi place_order not implemented")
 
-    async def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> bool:
+    async def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
         """Cancel a Kalshi order."""
         raise NotImplementedError("Kalshi cancel_order not implemented")
 
-    async def get_order(self, order_id: str, symbol: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def get_order(self, order_id: str, symbol: str | None = None) -> dict[str, Any] | None:
         """Get Kalshi order details."""
         raise NotImplementedError("Kalshi get_order not implemented")
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open Kalshi orders."""
         raise NotImplementedError("Kalshi get_open_orders not implemented")
 
@@ -160,10 +159,10 @@ class KalshiVenue(BaseVenue):
     # Positions & Account (stubs)
     # =========================================================================
 
-    async def get_positions(self) -> List[Position]:
+    async def get_positions(self) -> list[Position]:
         """Get Kalshi positions."""
         raise NotImplementedError("Kalshi get_positions not implemented")
 
-    async def get_balance(self, currency: Optional[str] = None) -> Balance:
+    async def get_balance(self, currency: str | None = None) -> Balance:
         """Get Kalshi account balance."""
         raise NotImplementedError("Kalshi get_balance not implemented")

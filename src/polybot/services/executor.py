@@ -12,28 +12,27 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.client import PolymarketClient
-from polybot.core.nng import NNGReplier, NNGPuller, NNGPublisher
+from polybot.core.nng import NNGPuller, NNGReplier
 from polybot.core.shadow_tracker import ShadowPositionTracker, get_shadow_tracker
-from polybot.core.websocket import WebSocketManager, EventType as WSEventType
+from polybot.core.websocket import EventType as WSEventType
+from polybot.core.websocket import WebSocketManager
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
-from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
-from polybot.models.position import Position, PositionStatus
-from polybot.models.trade import Trade
 from polybot.models.messages import (
+    EventType,
+    OrderResponse,
     Signal,
     SignalAction,
-    OrderRequest,
-    OrderResponse,
-    EventType,
 )
-from polybot.risk import get_risk_manager, RiskManager, VenuePosition, AssetClass
+from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
+from polybot.models.position import Position
+from polybot.models.trade import Trade
+from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manager
 from polybot.services.base import BaseService
-
 
 logger = logging.getLogger(__name__)
 
@@ -46,27 +45,27 @@ class ExecutorService(BaseService):
 
     name = "executor"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._client: Optional[PolymarketClient] = None
-        self._ws_manager: Optional[WebSocketManager] = None
+        self._client: PolymarketClient | None = None
+        self._ws_manager: WebSocketManager | None = None
 
-        self._signal_puller: Optional[NNGPuller] = None
-        self._request_replier: Optional[NNGReplier] = None
+        self._signal_puller: NNGPuller | None = None
+        self._request_replier: NNGReplier | None = None
 
-        self._state_client: Optional[StateClient] = None
-        self._logs_client: Optional[StrategyLogsClient] = None
+        self._state_client: StateClient | None = None
+        self._logs_client: StrategyLogsClient | None = None
 
         # Order tracking
-        self._pending_orders: Dict[str, Order] = {}
-        self._open_positions: Dict[str, Position] = {}
+        self._pending_orders: dict[str, Order] = {}
+        self._open_positions: dict[str, Position] = {}
 
         # Risk manager - unified cross-venue risk layer
         self._risk_manager: RiskManager = get_risk_manager()
 
         # Shadow mode cache: strategy_name -> is_shadow
-        self._shadow_mode_cache: Dict[str, bool] = {}
+        self._shadow_mode_cache: dict[str, bool] = {}
 
         # Shadow position tracker for paper trading analysis
         self._shadow_tracker: ShadowPositionTracker = get_shadow_tracker()
@@ -233,7 +232,9 @@ class ExecutorService(BaseService):
                     await self._request_replier.reply({"success": True})
 
                 else:
-                    await self._request_replier.reply({"success": False, "error": f"Unknown request type: {msg_type}"})
+                    await self._request_replier.reply(
+                        {"success": False, "error": f"Unknown request type: {msg_type}"}
+                    )
 
             except Exception as e:
                 self._logger.error(f"Request handling error: {e}")
@@ -269,7 +270,7 @@ class ExecutorService(BaseService):
 
         return False
 
-    def clear_shadow_cache(self, strategy: Optional[str] = None) -> None:
+    def clear_shadow_cache(self, strategy: str | None = None) -> None:
         """Clear shadow mode cache.
 
         Args:
@@ -280,7 +281,7 @@ class ExecutorService(BaseService):
         else:
             self._shadow_mode_cache.clear()
 
-    async def _execute_signal(self, signal: Signal) -> Dict[str, Any]:
+    async def _execute_signal(self, signal: Signal) -> dict[str, Any]:
         """Execute a trading signal.
 
         Args:
@@ -334,8 +335,13 @@ class ExecutorService(BaseService):
                         metadata={
                             "shadow": True,
                             "shadow_trade_id": shadow_trade.id if shadow_trade else None,
-                            "shadow_fill_price": shadow_trade.simulated_fill_price if shadow_trade else None,
-                            "shadow_total_pnl": shadow_stats.get("total_realized_pnl", 0) + shadow_stats.get("total_unrealized_pnl", 0) if shadow_stats else 0,
+                            "shadow_fill_price": shadow_trade.simulated_fill_price
+                            if shadow_trade
+                            else None,
+                            "shadow_total_pnl": shadow_stats.get("total_realized_pnl", 0)
+                            + shadow_stats.get("total_unrealized_pnl", 0)
+                            if shadow_stats
+                            else 0,
                         },
                     )
                 except Exception as log_err:
@@ -353,7 +359,10 @@ class ExecutorService(BaseService):
                     "price": signal.price,
                     "size": signal.size,
                     "reason": signal.reason,
-                    "shadow_pnl": shadow_stats.get("total_realized_pnl", 0) + shadow_stats.get("total_unrealized_pnl", 0) if shadow_stats else 0,
+                    "shadow_pnl": shadow_stats.get("total_realized_pnl", 0)
+                    + shadow_stats.get("total_unrealized_pnl", 0)
+                    if shadow_stats
+                    else 0,
                     "shadow_trades": shadow_stats.get("total_trades", 0) if shadow_stats else 0,
                 },
             )
@@ -416,7 +425,7 @@ class ExecutorService(BaseService):
 
         return True
 
-    async def _place_order(self, signal: Signal) -> Dict[str, Any]:
+    async def _place_order(self, signal: Signal) -> dict[str, Any]:
         """Place an order via CLOB API.
 
         Args:
@@ -498,6 +507,7 @@ class ExecutorService(BaseService):
 
         except Exception as e:
             import traceback
+
             error_msg = str(e)
             self._logger.error(f"Order failed: {e}\n{traceback.format_exc()}")
 
@@ -534,7 +544,7 @@ class ExecutorService(BaseService):
 
             return {"success": False, "error": error_msg}
 
-    async def _close_position(self, signal: Signal) -> Dict[str, Any]:
+    async def _close_position(self, signal: Signal) -> dict[str, Any]:
         """Close an existing position.
 
         Args:
@@ -563,11 +573,11 @@ class ExecutorService(BaseService):
 
         return await self._place_order(close_signal)
 
-    def _handle_order_update(self, data: Dict[str, Any]) -> None:
+    def _handle_order_update(self, data: dict[str, Any]) -> None:
         """Handle WebSocket order update."""
         asyncio.create_task(self._process_order_update(data))
 
-    async def _process_order_update(self, data: Dict[str, Any]) -> None:
+    async def _process_order_update(self, data: dict[str, Any]) -> None:
         """Process order status update."""
         order_id = data.get("order_id", "")
         update_type = data.get("type", "")  # PLACEMENT, UPDATE, CANCELLATION
@@ -601,11 +611,11 @@ class ExecutorService(BaseService):
         order.updated_at = datetime.utcnow()
         await self._state_client.save_order(order)
 
-    def _handle_trade_update(self, data: Dict[str, Any]) -> None:
+    def _handle_trade_update(self, data: dict[str, Any]) -> None:
         """Handle WebSocket trade update."""
         asyncio.create_task(self._process_trade_update(data))
 
-    async def _process_trade_update(self, data: Dict[str, Any]) -> None:
+    async def _process_trade_update(self, data: dict[str, Any]) -> None:
         """Process trade execution update."""
         if not self._state_client:
             return
@@ -787,7 +797,7 @@ class ExecutorService(BaseService):
         """Get list of open positions."""
         return list(self._open_positions.values())
 
-    def get_risk_status(self) -> Dict[str, Any]:
+    def get_risk_status(self) -> dict[str, Any]:
         """Get current risk status from RiskManager."""
         # Get comprehensive status from RiskManager
         risk_status = self._risk_manager.get_risk_status()
@@ -802,11 +812,11 @@ class ExecutorService(BaseService):
     # Shadow Trading API
     # =========================================================================
 
-    def get_shadow_summary(self) -> Dict[str, Any]:
+    def get_shadow_summary(self) -> dict[str, Any]:
         """Get high-level summary of shadow trading performance."""
         return self._shadow_tracker.get_summary()
 
-    def get_shadow_stats(self, strategy: Optional[str] = None) -> Dict[str, Any]:
+    def get_shadow_stats(self, strategy: str | None = None) -> dict[str, Any]:
         """Get shadow trading stats.
 
         Args:
@@ -817,7 +827,7 @@ class ExecutorService(BaseService):
         """
         return self._shadow_tracker.get_stats(strategy)
 
-    def get_shadow_positions(self, strategy: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_shadow_positions(self, strategy: str | None = None) -> list[dict[str, Any]]:
         """Get open shadow positions.
 
         Args:
@@ -830,9 +840,9 @@ class ExecutorService(BaseService):
 
     def get_shadow_trades(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get shadow trade history.
 
         Args:
@@ -844,7 +854,7 @@ class ExecutorService(BaseService):
         """
         return self._shadow_tracker.get_trades(strategy, limit)
 
-    def reset_shadow_tracking(self, strategy: Optional[str] = None) -> None:
+    def reset_shadow_tracking(self, strategy: str | None = None) -> None:
         """Reset shadow tracking data.
 
         Args:

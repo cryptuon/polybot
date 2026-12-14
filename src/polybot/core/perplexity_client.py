@@ -5,12 +5,11 @@ perfect for checking current events that affect prediction markets.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
 from polybot.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 
@@ -22,16 +21,16 @@ class PerplexityClient:
     information about current events - ideal for prediction markets.
     """
 
-    def __init__(self, api_key: Optional[str] = None) -> None:
+    def __init__(self, api_key: str | None = None) -> None:
         """Initialize the client.
 
         Args:
             api_key: Perplexity API key. If not provided, reads from env.
         """
         settings = get_settings()
-        self._api_key = api_key or getattr(settings, 'perplexity_api_key', '')
+        self._api_key = api_key or getattr(settings, "perplexity_api_key", "")
         self._base_url = "https://api.perplexity.ai"
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         self._model = "sonar"  # Real-time web search model (or "sonar-pro" for complex queries)
 
     async def connect(self) -> None:
@@ -45,7 +44,7 @@ class PerplexityClient:
             headers={
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
-            }
+            },
         )
         logger.info("Perplexity client initialized")
 
@@ -58,8 +57,8 @@ class PerplexityClient:
     async def search_news(
         self,
         query: str,
-        context: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        context: str | None = None,
+    ) -> dict[str, Any]:
         """Search for recent news about a topic.
 
         Args:
@@ -112,8 +111,8 @@ Be concise and factual. Include specific dates and sources when possible."""
     async def check_event_status(
         self,
         market_question: str,
-        market_description: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        market_description: str | None = None,
+    ) -> dict[str, Any]:
         """Check if an event has already occurred or its current status.
 
         This is used for resolution arbitrage - finding markets where
@@ -170,6 +169,7 @@ Respond in JSON format:
 
             # Parse JSON from response
             import json
+
             try:
                 # Extract JSON from response
                 if "```json" in content:
@@ -204,7 +204,7 @@ Respond in JSON format:
         self,
         market_a_question: str,
         market_b_question: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Analyze if two markets are logically related.
 
         Used for calendar spreads and conditional probability arbitrage.
@@ -263,6 +263,7 @@ Respond in JSON:
             content = data["choices"][0]["message"]["content"]
 
             import json
+
             try:
                 if "```json" in content:
                     json_start = content.find("```json") + 7
@@ -292,8 +293,8 @@ Respond in JSON:
     async def get_poll_data(
         self,
         topic: str,
-        candidates: Optional[List[str]] = None,
-    ) -> Dict[str, Any]:
+        candidates: list[str] | None = None,
+    ) -> dict[str, Any]:
         """Get current polling data for political markets.
 
         Args:
@@ -345,7 +346,7 @@ Respond in JSON:
 
 
 # Module-level client instance
-_client: Optional[PerplexityClient] = None
+_client: PerplexityClient | None = None
 
 
 async def get_perplexity_client() -> PerplexityClient:

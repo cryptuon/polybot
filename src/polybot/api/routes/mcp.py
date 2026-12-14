@@ -1,26 +1,25 @@
 """API routes for MCP server management and approvals."""
 
 from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from polybot.config import get_settings
 from polybot.mcp.approval import (
-    get_pending_approvals,
-    get_approval,
     approve_trade,
+    get_approval,
+    get_pending_approvals,
     reject_trade,
 )
 from polybot.mcp.audit import get_audit_logs, get_audit_stats
-
 
 router = APIRouter(prefix="/mcp", tags=["mcp"])
 
 
 class MCPStatusResponse(BaseModel):
     """MCP server status response."""
+
     enabled: bool
     ai_trading_mode: str
     require_approval: bool
@@ -32,6 +31,7 @@ class MCPStatusResponse(BaseModel):
 
 class ApprovalResponse(BaseModel):
     """Approval record response."""
+
     id: str
     order_type: str
     arguments: dict
@@ -39,28 +39,31 @@ class ApprovalResponse(BaseModel):
     created_at: str
     expires_at: str
     agent_id: str
-    approved_by: Optional[str] = None
-    approved_at: Optional[str] = None
-    rejection_reason: Optional[str] = None
+    approved_by: str | None = None
+    approved_at: str | None = None
+    rejection_reason: str | None = None
 
 
 class ApproveRequest(BaseModel):
     """Request to approve a trade."""
+
     approved_by: str = "api_operator"
 
 
 class RejectRequest(BaseModel):
     """Request to reject a trade."""
+
     reason: str = "Rejected by operator"
     rejected_by: str = "api_operator"
 
 
 class UpdateMCPSettingsRequest(BaseModel):
     """Request to update MCP settings."""
-    ai_trading_mode: Optional[str] = None
-    require_approval: Optional[bool] = None
-    max_position_usd: Optional[float] = None
-    daily_loss_limit_usd: Optional[float] = None
+
+    ai_trading_mode: str | None = None
+    require_approval: bool | None = None
+    max_position_usd: float | None = None
+    daily_loss_limit_usd: float | None = None
 
 
 @router.get("/status", response_model=MCPStatusResponse)
@@ -89,11 +92,17 @@ async def list_pending_approvals() -> dict:
     # Convert datetime to string for JSON serialization
     result = []
     for p in pending:
-        result.append({
-            **p,
-            "created_at": p["created_at"].isoformat() if isinstance(p["created_at"], datetime) else p["created_at"],
-            "expires_at": p["expires_at"].isoformat() if isinstance(p["expires_at"], datetime) else p["expires_at"],
-        })
+        result.append(
+            {
+                **p,
+                "created_at": p["created_at"].isoformat()
+                if isinstance(p["created_at"], datetime)
+                else p["created_at"],
+                "expires_at": p["expires_at"].isoformat()
+                if isinstance(p["expires_at"], datetime)
+                else p["expires_at"],
+            }
+        )
 
     return {"pending": result, "count": len(result)}
 
@@ -108,8 +117,12 @@ async def get_pending_approval(approval_id: str) -> dict:
 
     return {
         **approval,
-        "created_at": approval["created_at"].isoformat() if isinstance(approval["created_at"], datetime) else approval["created_at"],
-        "expires_at": approval["expires_at"].isoformat() if isinstance(approval["expires_at"], datetime) else approval["expires_at"],
+        "created_at": approval["created_at"].isoformat()
+        if isinstance(approval["created_at"], datetime)
+        else approval["created_at"],
+        "expires_at": approval["expires_at"].isoformat()
+        if isinstance(approval["expires_at"], datetime)
+        else approval["expires_at"],
     }
 
 
@@ -177,7 +190,7 @@ async def update_mcp_settings(request: UpdateMCPSettingsRequest) -> dict:
 
 
 @router.get("/audit")
-async def get_audit(tail: int = 50, agent_id: Optional[str] = None) -> dict:
+async def get_audit(tail: int = 50, agent_id: str | None = None) -> dict:
     """Get AI agent audit log entries."""
     logs = get_audit_logs(tail=tail, agent_id=agent_id)
     return {"logs": logs, "count": len(logs)}

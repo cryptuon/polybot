@@ -3,7 +3,8 @@
 import asyncio
 import json
 import logging
-from typing import Any, AsyncIterator, Dict, List, Optional, Set
+from collections.abc import AsyncIterator
+from typing import Any
 
 import websockets
 from websockets.client import WebSocketClientProtocol
@@ -36,21 +37,21 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
     MAX_STREAMS_PER_CONNECTION = 1024
     PING_INTERVAL = 180  # 3 minutes
 
-    def __init__(self, config: Optional[BinanceSpotConfig] = None) -> None:
+    def __init__(self, config: BinanceSpotConfig | None = None) -> None:
         """Initialize WebSocket client.
 
         Args:
             config: Spot configuration
         """
         self._config = config or BinanceSpotConfig()
-        self._ws: Optional[WebSocketClientProtocol] = None
+        self._ws: WebSocketClientProtocol | None = None
         self._state = ConnectionState.DISCONNECTED
-        self._subscriptions: Set[str] = set()
-        self._message_queue: asyncio.Queue[Dict[str, Any]] = asyncio.Queue()
+        self._subscriptions: set[str] = set()
+        self._message_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._running = False
         self._reconnect_attempts = 0
         self._max_reconnect_attempts = 10
-        self._tasks: List[asyncio.Task[Any]] = []
+        self._tasks: list[asyncio.Task[Any]] = []
         self._request_id = 0
 
     @property
@@ -64,7 +65,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         return self._state == ConnectionState.CONNECTED
 
     @property
-    def subscriptions(self) -> Set[str]:
+    def subscriptions(self) -> set[str]:
         """Get current subscriptions."""
         return self._subscriptions.copy()
 
@@ -132,7 +133,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
 
         logger.info("Disconnected from Binance WebSocket")
 
-    async def subscribe(self, streams: List[str]) -> None:
+    async def subscribe(self, streams: list[str]) -> None:
         """Subscribe to streams.
 
         Args:
@@ -156,7 +157,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
             await self._ws.send(json.dumps(msg))
             logger.info(f"Subscribed to streams: {new_streams}")
 
-    async def unsubscribe(self, streams: List[str]) -> None:
+    async def unsubscribe(self, streams: list[str]) -> None:
         """Unsubscribe from streams.
 
         Args:
@@ -227,9 +228,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
             self._reconnect_attempts += 1
             wait_time = min(2**self._reconnect_attempts, 60)
 
-            logger.info(
-                f"Reconnecting in {wait_time}s (attempt {self._reconnect_attempts})"
-            )
+            logger.info(f"Reconnecting in {wait_time}s (attempt {self._reconnect_attempts})")
             await asyncio.sleep(wait_time)
 
             try:
@@ -252,7 +251,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
                 if self._subscriptions and "/stream?" not in url:
                     await self.subscribe(list(self._subscriptions))
 
-                logger.info(f"Reconnected to Binance WebSocket")
+                logger.info("Reconnected to Binance WebSocket")
                 return
 
             except Exception as e:
@@ -261,7 +260,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         self._state = ConnectionState.ERROR
         logger.error("Max reconnection attempts reached")
 
-    async def messages(self) -> AsyncIterator[Dict[str, Any]]:
+    async def messages(self) -> AsyncIterator[dict[str, Any]]:
         """Async iterator for received messages.
 
         Yields:
@@ -271,7 +270,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
             try:
                 msg = await asyncio.wait_for(self._message_queue.get(), timeout=1.0)
                 yield msg
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
             except asyncio.CancelledError:
                 break
@@ -280,7 +279,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
     # Convenience Methods for Common Streams
     # =========================================================================
 
-    async def subscribe_ticker(self, symbols: List[str]) -> None:
+    async def subscribe_ticker(self, symbols: list[str]) -> None:
         """Subscribe to 24hr ticker streams.
 
         Args:
@@ -289,7 +288,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         streams = [f"{s.lower()}@ticker" for s in symbols]
         await self.subscribe(streams)
 
-    async def subscribe_book_ticker(self, symbols: List[str]) -> None:
+    async def subscribe_book_ticker(self, symbols: list[str]) -> None:
         """Subscribe to book ticker streams (best bid/ask).
 
         Args:
@@ -299,7 +298,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         await self.subscribe(streams)
 
     async def subscribe_depth(
-        self, symbols: List[str], levels: int = 10, speed: str = "100ms"
+        self, symbols: list[str], levels: int = 10, speed: str = "100ms"
     ) -> None:
         """Subscribe to depth streams.
 
@@ -312,7 +311,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         streams = [f"{s.lower()}@depth{levels}{speed_suffix}" for s in symbols]
         await self.subscribe(streams)
 
-    async def subscribe_trades(self, symbols: List[str]) -> None:
+    async def subscribe_trades(self, symbols: list[str]) -> None:
         """Subscribe to trade streams.
 
         Args:
@@ -321,7 +320,7 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         streams = [f"{s.lower()}@trade" for s in symbols]
         await self.subscribe(streams)
 
-    async def subscribe_klines(self, symbols: List[str], interval: str = "1m") -> None:
+    async def subscribe_klines(self, symbols: list[str], interval: str = "1m") -> None:
         """Subscribe to kline/candlestick streams.
 
         Args:

@@ -5,17 +5,16 @@ Provides comprehensive health endpoints for production monitoring.
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
 from polybot import __version__
 from polybot.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])
@@ -33,8 +32,8 @@ class ComponentHealth(BaseModel):
     """Health status for a single component."""
 
     status: HealthStatus
-    latency_ms: Optional[float] = None
-    message: Optional[str] = None
+    latency_ms: float | None = None
+    message: str | None = None
     last_check: datetime
 
 
@@ -45,16 +44,16 @@ class HealthResponse(BaseModel):
     version: str
     timestamp: datetime
     uptime_seconds: float
-    components: Dict[str, ComponentHealth]
+    components: dict[str, ComponentHealth]
 
 
 # Track service start time
-_start_time = datetime.now(timezone.utc)
+_start_time = datetime.now(UTC)
 
 
 async def check_sqlite_health() -> ComponentHealth:
     """Check SQLite database connectivity."""
-    start = datetime.now(timezone.utc)
+    start = datetime.now(UTC)
     settings = get_settings()
 
     try:
@@ -67,7 +66,7 @@ async def check_sqlite_health() -> ComponentHealth:
             return ComponentHealth(
                 status=HealthStatus.DEGRADED,
                 message=f"Database file not found: {db_path}",
-                last_check=datetime.now(timezone.utc),
+                last_check=datetime.now(UTC),
             )
 
         # Test connection and query
@@ -75,11 +74,11 @@ async def check_sqlite_health() -> ComponentHealth:
             cursor = await conn.execute("SELECT 1")
             await cursor.fetchone()
 
-        latency = (datetime.now(timezone.utc) - start).total_seconds() * 1000
+        latency = (datetime.now(UTC) - start).total_seconds() * 1000
         return ComponentHealth(
             status=HealthStatus.HEALTHY,
             latency_ms=latency,
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
     except Exception as e:
@@ -87,13 +86,13 @@ async def check_sqlite_health() -> ComponentHealth:
         return ComponentHealth(
             status=HealthStatus.UNHEALTHY,
             message=str(e)[:100],  # Truncate error message
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
 
 async def check_duckdb_health() -> ComponentHealth:
     """Check DuckDB database connectivity."""
-    start = datetime.now(timezone.utc)
+    start = datetime.now(UTC)
     settings = get_settings()
 
     try:
@@ -106,7 +105,7 @@ async def check_duckdb_health() -> ComponentHealth:
             return ComponentHealth(
                 status=HealthStatus.DEGRADED,
                 message=f"Analytics database not initialized: {db_path}",
-                last_check=datetime.now(timezone.utc),
+                last_check=datetime.now(UTC),
             )
 
         # Test connection (read-only mode for health check)
@@ -114,11 +113,11 @@ async def check_duckdb_health() -> ComponentHealth:
         conn.execute("SELECT 1").fetchone()
         conn.close()
 
-        latency = (datetime.now(timezone.utc) - start).total_seconds() * 1000
+        latency = (datetime.now(UTC) - start).total_seconds() * 1000
         return ComponentHealth(
             status=HealthStatus.HEALTHY,
             latency_ms=latency,
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
     except Exception as e:
@@ -126,7 +125,7 @@ async def check_duckdb_health() -> ComponentHealth:
         return ComponentHealth(
             status=HealthStatus.UNHEALTHY,
             message=str(e)[:100],
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
 
@@ -145,20 +144,20 @@ async def check_nng_health() -> ComponentHealth:
             return ComponentHealth(
                 status=HealthStatus.HEALTHY,
                 message=f"IPC path exists, {socket_count} socket(s) found",
-                last_check=datetime.now(timezone.utc),
+                last_check=datetime.now(UTC),
             )
         else:
             return ComponentHealth(
                 status=HealthStatus.DEGRADED,
                 message=f"IPC path not created: {ipc_path}",
-                last_check=datetime.now(timezone.utc),
+                last_check=datetime.now(UTC),
             )
 
     except Exception as e:
         return ComponentHealth(
             status=HealthStatus.UNHEALTHY,
             message=str(e)[:100],
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
 
@@ -182,20 +181,20 @@ async def check_config_health() -> ComponentHealth:
             return ComponentHealth(
                 status=HealthStatus.DEGRADED,
                 message="; ".join(issues),
-                last_check=datetime.now(timezone.utc),
+                last_check=datetime.now(UTC),
             )
 
         return ComponentHealth(
             status=HealthStatus.HEALTHY,
             message="Configuration valid",
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
     except Exception as e:
         return ComponentHealth(
             status=HealthStatus.UNHEALTHY,
             message=str(e)[:100],
-            last_check=datetime.now(timezone.utc),
+            last_check=datetime.now(UTC),
         )
 
 
@@ -242,19 +241,19 @@ async def health_check(response: Response) -> HealthResponse:
         overall_status = HealthStatus.HEALTHY
         response.status_code = 200
 
-    uptime = (datetime.now(timezone.utc) - _start_time).total_seconds()
+    uptime = (datetime.now(UTC) - _start_time).total_seconds()
 
     return HealthResponse(
         status=overall_status,
         version=__version__,
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
         uptime_seconds=uptime,
         components=components,
     )
 
 
 @router.get("/health/live")
-async def liveness_probe() -> Dict[str, str]:
+async def liveness_probe() -> dict[str, str]:
     """Kubernetes liveness probe.
 
     Always returns 200 if the process is running.
@@ -264,7 +263,7 @@ async def liveness_probe() -> Dict[str, str]:
 
 
 @router.get("/health/ready")
-async def readiness_probe(response: Response) -> Dict[str, Any]:
+async def readiness_probe(response: Response) -> dict[str, Any]:
     """Kubernetes readiness probe.
 
     Checks if the service can handle requests.

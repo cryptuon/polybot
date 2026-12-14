@@ -5,7 +5,8 @@ Supports spot, perpetual futures, and options markets.
 """
 
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 from polybot.venues.base import (
     Balance,
@@ -17,11 +18,11 @@ from polybot.venues.base import (
     Ticker,
 )
 from polybot.venues.types import (
+    VENUE_CAPABILITIES,
     MarketType,
     OrderStatus,
     VenueCapabilities,
     VenueType,
-    VENUE_CAPABILITIES,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ class BinanceVenue(BaseVenue):
             supports_shadow_mode=True,
             settlement_currency="USDT",
             supported_market_types=[
-                mt for mt in caps.supported_market_types
+                mt
+                for mt in caps.supported_market_types
                 if (mt == MarketType.SPOT and self._spot_enabled)
                 or (mt == MarketType.PERPETUAL and self._futures_enabled)
                 or (mt == MarketType.FUTURES and self._futures_enabled)
@@ -114,13 +116,13 @@ class BinanceVenue(BaseVenue):
                     from polybot.exchanges.binance.connectors.spot_connector import (
                         BinanceSpotConnector,
                     )
+
                     self._spot_connector = BinanceSpotConnector()
                     await self._spot_connector.start()
                     logger.info("Binance spot connector started")
                 except ImportError:
                     logger.warning(
-                        "Binance spot connector not yet implemented. "
-                        "Run in shadow mode only."
+                        "Binance spot connector not yet implemented. Run in shadow mode only."
                     )
 
             if self._futures_enabled:
@@ -128,6 +130,7 @@ class BinanceVenue(BaseVenue):
                     from polybot.exchanges.binance.connectors.futures_connector import (
                         BinanceFuturesConnector,
                     )
+
                     self._futures_connector = BinanceFuturesConnector()
                     await self._futures_connector.start()
                     logger.info("Binance futures connector started")
@@ -139,6 +142,7 @@ class BinanceVenue(BaseVenue):
                     from polybot.exchanges.binance.connectors.options_connector import (
                         BinanceOptionsConnector,
                     )
+
                     self._options_connector = BinanceOptionsConnector()
                     await self._options_connector.start()
                     logger.info("Binance options connector started")
@@ -176,7 +180,7 @@ class BinanceVenue(BaseVenue):
     # Market Data
     # =========================================================================
 
-    async def get_markets(self, market_type: Optional[MarketType] = None) -> List[Market]:
+    async def get_markets(self, market_type: MarketType | None = None) -> list[Market]:
         """Get available Binance markets.
 
         Args:
@@ -225,7 +229,7 @@ class BinanceVenue(BaseVenue):
 
     async def subscribe_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         callback: Callable[[Ticker], None],
     ) -> None:
         """Subscribe to real-time price updates.
@@ -236,7 +240,7 @@ class BinanceVenue(BaseVenue):
         """
         if self._spot_connector:
             # Convert callback to connector format
-            async def ticker_callback(data: Dict[str, Any]) -> None:
+            async def ticker_callback(data: dict[str, Any]) -> None:
                 ticker = Ticker(
                     symbol=data.get("s", ""),
                     venue=VenueType.BINANCE,
@@ -292,7 +296,7 @@ class BinanceVenue(BaseVenue):
 
         raise RuntimeError("No connector available for order placement")
 
-    async def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> bool:
+    async def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
         """Cancel a Binance order.
 
         Args:
@@ -315,7 +319,7 @@ class BinanceVenue(BaseVenue):
 
         raise RuntimeError("No connector available for order cancellation")
 
-    async def get_order(self, order_id: str, symbol: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def get_order(self, order_id: str, symbol: str | None = None) -> dict[str, Any] | None:
         """Get order details.
 
         Args:
@@ -333,7 +337,7 @@ class BinanceVenue(BaseVenue):
 
         return None
 
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open orders.
 
         Args:
@@ -351,7 +355,7 @@ class BinanceVenue(BaseVenue):
     # Positions & Account
     # =========================================================================
 
-    async def get_positions(self) -> List[Position]:
+    async def get_positions(self) -> list[Position]:
         """Get open positions.
 
         For spot, returns non-zero balances as "positions".
@@ -365,7 +369,7 @@ class BinanceVenue(BaseVenue):
 
         return positions
 
-    async def get_balance(self, currency: Optional[str] = None) -> Balance:
+    async def get_balance(self, currency: str | None = None) -> Balance:
         """Get account balance.
 
         Args:

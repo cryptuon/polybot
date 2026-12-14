@@ -18,17 +18,16 @@ Production improvements:
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
-
 # =============================================================================
 # Configuration
 # =============================================================================
+
 
 @dataclass
 class ArbitrageConfig(StrategyConfig):
@@ -44,6 +43,7 @@ class ArbitrageConfig(StrategyConfig):
         max_price: Maximum token price to consider
         fee_bps: Estimated trading fees in basis points (for profit calculation)
     """
+
     min_profit_pct: float = 0.005  # 0.5% minimum profit after fees (covers 2-leg costs)
     max_position_size: float = 100.0  # Max USD per market
     poll_interval_sec: float = 2.0
@@ -57,6 +57,7 @@ class ArbitrageConfig(StrategyConfig):
 # =============================================================================
 # State Tracking
 # =============================================================================
+
 
 @dataclass
 class ArbOpportunity:
@@ -75,6 +76,7 @@ class ArbOpportunity:
         created_at: When opportunity was detected
         last_signal_time: Last time we sent a signal for this market
     """
+
     market_id: str
     yes_token: str
     no_token: str
@@ -106,6 +108,7 @@ class ArbOpportunity:
 # Strategy Implementation
 # =============================================================================
 
+
 class ArbitrageStrategy(BaseStrategy):
     """Arbitrage strategy - buy YES + NO when sum < $1.
 
@@ -130,7 +133,7 @@ class ArbitrageStrategy(BaseStrategy):
     name = "arbitrage"
     description = "YES/NO arbitrage when combined price < $1"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize arbitrage strategy.
 
         Args:
@@ -140,16 +143,16 @@ class ArbitrageStrategy(BaseStrategy):
 
         # Token pair mappings for quick lookup
         # Maps YES token -> NO token for each market
-        self._token_pairs: Dict[str, str] = {}
+        self._token_pairs: dict[str, str] = {}
 
         # Reverse mapping: token -> market_id
-        self._market_for_token: Dict[str, str] = {}
+        self._market_for_token: dict[str, str] = {}
 
         # Active arb opportunities: market_id -> ArbOpportunity
-        self._arb_positions: Dict[str, ArbOpportunity] = {}
+        self._arb_positions: dict[str, ArbOpportunity] = {}
 
         # Cooldown tracking: market_id -> last_signal_timestamp
-        self._last_signal_time: Dict[str, float] = {}
+        self._last_signal_time: dict[str, float] = {}
 
     def _get_config(self) -> StrategyConfig:
         """Load arbitrage configuration from settings."""
@@ -188,7 +191,7 @@ class ArbitrageStrategy(BaseStrategy):
 
         self._logger.info(f"Tracking {len(self._token_pairs)} market pairs for arbitrage")
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for arbitrage opportunities.
 
         Checks if the current price update creates an arbitrage opportunity
@@ -200,7 +203,7 @@ class ArbitrageStrategy(BaseStrategy):
         Returns:
             List of signals (typically 0 or 2 - both YES and NO legs)
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # =================================================================
@@ -252,13 +255,13 @@ class ArbitrageStrategy(BaseStrategy):
         # =================================================================
         # Diagnostic logging (every 200th scan with both prices)
         # =================================================================
-        self._scan_count = getattr(self, '_scan_count', 0) + 1
+        self._scan_count = getattr(self, "_scan_count", 0) + 1
         if self._scan_count % 500 == 1:
             total = yes_price.ask + no_price.ask
             gap = 1.0 - total
             self._logger.info(
                 f"[DIAG] Arb check: YES ask={yes_price.ask:.4f}, NO ask={no_price.ask:.4f}, "
-                f"sum={total:.4f}, gap={gap*100:.3f}%, market={market_id[:8]}..."
+                f"sum={total:.4f}, gap={gap * 100:.3f}%, market={market_id[:8]}..."
             )
 
         # =================================================================
@@ -312,8 +315,8 @@ class ArbitrageStrategy(BaseStrategy):
             f"Arb opportunity detected:\n"
             f"  Market: {market_id[:16]}...\n"
             f"  YES @ {yes_price.ask:.4f} + NO @ {no_price.ask:.4f} = {total_cost:.4f}\n"
-            f"  Gross profit: {gross_profit_pct*100:.2f}%\n"
-            f"  Net profit (after fees): {net_profit_pct*100:.2f}%\n"
+            f"  Gross profit: {gross_profit_pct * 100:.2f}%\n"
+            f"  Net profit (after fees): {net_profit_pct * 100:.2f}%\n"
             f"  Position: ${position_size_usd:.2f} per side"
         )
 
@@ -326,7 +329,7 @@ class ArbitrageStrategy(BaseStrategy):
                 action=SignalAction.BUY,
                 price=yes_price.ask,
                 size=yes_shares,
-                reason=f"Arb YES: sum={total_cost:.3f}, profit={net_profit_pct*100:.2f}%",
+                reason=f"Arb YES: sum={total_cost:.3f}, profit={net_profit_pct * 100:.2f}%",
                 confidence=1.0,  # Arb is mathematically risk-free
                 metadata={
                     "arb_type": "yes_no",
@@ -346,7 +349,7 @@ class ArbitrageStrategy(BaseStrategy):
                 action=SignalAction.BUY,
                 price=no_price.ask,
                 size=no_shares,
-                reason=f"Arb NO: sum={total_cost:.3f}, profit={net_profit_pct*100:.2f}%",
+                reason=f"Arb NO: sum={total_cost:.3f}, profit={net_profit_pct * 100:.2f}%",
                 confidence=1.0,
                 metadata={
                     "arb_type": "yes_no",
@@ -376,7 +379,7 @@ class ArbitrageStrategy(BaseStrategy):
 
         return signals
 
-    def _resolve_token_pair(self, token_id: str) -> tuple[Optional[str], Optional[str]]:
+    def _resolve_token_pair(self, token_id: str) -> tuple[str | None, str | None]:
         """Resolve YES and NO tokens from any token ID.
 
         Args:
@@ -532,7 +535,7 @@ class ArbitrageStrategy(BaseStrategy):
     # Status Methods
     # =========================================================================
 
-    def get_active_arbs(self) -> Dict[str, Dict]:
+    def get_active_arbs(self) -> dict[str, dict]:
         """Get active arbitrage positions with current status.
 
         Returns:
@@ -558,7 +561,7 @@ class ArbitrageStrategy(BaseStrategy):
 
         return result
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
 
@@ -567,12 +570,14 @@ class ArbitrageStrategy(BaseStrategy):
         pending_arbs = len(self._arb_positions) - complete_arbs
         total_expected_profit = sum(a.expected_profit_usd for a in self._arb_positions.values())
 
-        base_stats.update({
-            "active_arbs": len(self._arb_positions),
-            "complete_arbs": complete_arbs,
-            "pending_arbs": pending_arbs,
-            "total_expected_profit": round(total_expected_profit, 4),
-            "tracked_markets": len(self._token_pairs),
-        })
+        base_stats.update(
+            {
+                "active_arbs": len(self._arb_positions),
+                "complete_arbs": complete_arbs,
+                "pending_arbs": pending_arbs,
+                "total_expected_profit": round(total_expected_profit, 4),
+                "tracked_markets": len(self._token_pairs),
+            }
+        )
 
         return base_stats

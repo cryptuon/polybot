@@ -25,7 +25,7 @@ Production improvements:
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.nng import NNGRequester
@@ -34,10 +34,10 @@ from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
-
 # =============================================================================
 # Configuration
 # =============================================================================
+
 
 @dataclass
 class StatArbConfig(StrategyConfig):
@@ -57,6 +57,7 @@ class StatArbConfig(StrategyConfig):
         max_price_age_sec: Maximum age of cached price before considered stale
         partial_exit_threshold: Take partial profit at this spread reduction
     """
+
     spread_threshold: float = 0.02  # 2% spread to enter (more sensitive)
     min_correlation: float = 0.7  # Minimum historical correlation
     lookback_hours: int = 48  # Hours for correlation calculation
@@ -75,6 +76,7 @@ class StatArbConfig(StrategyConfig):
 # State Tracking
 # =============================================================================
 
+
 @dataclass
 class MarketPrice:
     """Current price state for a market with timestamp for staleness check.
@@ -88,6 +90,7 @@ class MarketPrice:
         spread: Bid-ask spread
         updated_at: When this price was received
     """
+
     market_id: str
     token_id: str
     bid: float
@@ -119,6 +122,7 @@ class ArbPair:
         short_market_id: Market we're long NO on (short proxy)
         last_signal_time: Last time we sent signals for this pair
     """
+
     market_a_id: str
     market_b_id: str
     market_a_yes_token: str
@@ -128,10 +132,10 @@ class ArbPair:
     correlation: float
 
     # Trade state
-    entry_spread: Optional[float] = None
-    entry_time: Optional[datetime] = None
-    long_market_id: Optional[str] = None
-    short_market_id: Optional[str] = None
+    entry_spread: float | None = None
+    entry_time: datetime | None = None
+    long_market_id: str | None = None
+    short_market_id: str | None = None
     last_signal_time: float = 0.0
 
     @property
@@ -148,6 +152,7 @@ class ArbPair:
 # =============================================================================
 # Strategy Implementation
 # =============================================================================
+
 
 class StatArbStrategy(BaseStrategy):
     """Statistical arbitrage strategy on correlated markets.
@@ -174,7 +179,7 @@ class StatArbStrategy(BaseStrategy):
     name = "stat_arb"
     description = "Statistical arbitrage on correlated markets"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize stat arb strategy.
 
         Args:
@@ -183,25 +188,25 @@ class StatArbStrategy(BaseStrategy):
         super().__init__(settings)
 
         # Price cache with timestamps: market_id -> MarketPrice
-        self._market_prices: Dict[str, MarketPrice] = {}
+        self._market_prices: dict[str, MarketPrice] = {}
 
         # Market info cache: market_id -> Market
-        self._markets: Dict[str, Market] = {}
+        self._markets: dict[str, Market] = {}
 
         # All monitored pairs: pair_key -> ArbPair
-        self._pairs: Dict[str, ArbPair] = {}
+        self._pairs: dict[str, ArbPair] = {}
 
         # Active trades: pair_key -> ArbPair (with trade state)
-        self._active_trades: Dict[str, ArbPair] = {}
+        self._active_trades: dict[str, ArbPair] = {}
 
         # Markets we're subscribed to for price updates
-        self._monitored_markets: Set[str] = set()
+        self._monitored_markets: set[str] = set()
 
         # Analytics service connection
-        self._analytics: Optional[NNGRequester] = None
+        self._analytics: NNGRequester | None = None
 
         # Last time we refreshed correlation data
-        self._last_pair_refresh: Optional[datetime] = None
+        self._last_pair_refresh: datetime | None = None
 
     def _get_config(self) -> StrategyConfig:
         """Load stat arb configuration from settings."""
@@ -257,18 +262,20 @@ class StatArbStrategy(BaseStrategy):
             return
 
         self._logger.info("Refreshing correlated pairs from analytics...")
-        new_pairs: Dict[str, ArbPair] = {}
+        new_pairs: dict[str, ArbPair] = {}
 
         for market_id, market in self._markets.items():
             try:
                 # Query analytics for correlated markets
-                response = await self._analytics.request({
-                    "query_type": "correlations",
-                    "params": {
-                        "market_id": market_id,
-                        "min_correlation": self.stat_config.min_correlation,
-                    },
-                })
+                response = await self._analytics.request(
+                    {
+                        "query_type": "correlations",
+                        "params": {
+                            "market_id": market_id,
+                            "min_correlation": self.stat_config.min_correlation,
+                        },
+                    }
+                )
 
                 if not response.get("success"):
                     continue
@@ -320,7 +327,7 @@ class StatArbStrategy(BaseStrategy):
         self._last_pair_refresh = datetime.utcnow()
         self._logger.info(f"Now tracking {len(self._pairs)} correlated pairs")
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for statistical arbitrage opportunities.
 
         Checks if any monitored pair has a spread exceeding our threshold
@@ -332,7 +339,7 @@ class StatArbStrategy(BaseStrategy):
         Returns:
             List of signals (typically 0 or 2 for pair entry)
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # =================================================================
@@ -425,7 +432,7 @@ class StatArbStrategy(BaseStrategy):
             self._logger.info(
                 f"Stat arb opportunity found:\n"
                 f"  Pair: {cheap_market[:8]}... vs {expensive_market[:8]}...\n"
-                f"  Spread: {spread*100:.2f}% (threshold: {self.stat_config.spread_threshold*100:.1f}%)\n"
+                f"  Spread: {spread * 100:.2f}% (threshold: {self.stat_config.spread_threshold * 100:.1f}%)\n"
                 f"  Correlation: {pair.correlation:.3f}\n"
                 f"  Long: {cheap_market[:8]}... @ {cheap_price.mid:.4f}\n"
                 f"  Short: {expensive_market[:8]}... @ {expensive_price.mid:.4f}"
@@ -441,7 +448,7 @@ class StatArbStrategy(BaseStrategy):
                     action=SignalAction.BUY,
                     price=cheap_price.ask,
                     size=long_size,
-                    reason=f"StatArb LONG: spread={spread*100:.2f}%, corr={pair.correlation:.2f}",
+                    reason=f"StatArb LONG: spread={spread * 100:.2f}%, corr={pair.correlation:.2f}",
                     confidence=min(pair.correlation, 0.9),  # Cap at 0.9
                     metadata={
                         "pair_key": pair_key,
@@ -464,7 +471,7 @@ class StatArbStrategy(BaseStrategy):
                     action=SignalAction.BUY,
                     price=no_ask_price,
                     size=short_size,
-                    reason=f"StatArb SHORT: spread={spread*100:.2f}%, corr={pair.correlation:.2f}",
+                    reason=f"StatArb SHORT: spread={spread * 100:.2f}%, corr={pair.correlation:.2f}",
                     confidence=min(pair.correlation, 0.9),
                     metadata={
                         "pair_key": pair_key,
@@ -511,9 +518,7 @@ class StatArbStrategy(BaseStrategy):
 
         return True
 
-    def _are_prices_valid(
-        self, price_a: Optional[MarketPrice], price_b: Optional[MarketPrice]
-    ) -> bool:
+    def _are_prices_valid(self, price_a: MarketPrice | None, price_b: MarketPrice | None) -> bool:
         """Validate that both prices exist and are not stale.
 
         Args:
@@ -611,8 +616,8 @@ class StatArbStrategy(BaseStrategy):
             # -----------------------------------------------------------------
             if current_spread < self.stat_config.exit_threshold:
                 self._logger.info(
-                    f"StatArb exit: spread converged to {current_spread*100:.2f}% "
-                    f"(entry: {pair.entry_spread*100:.2f}%)"
+                    f"StatArb exit: spread converged to {current_spread * 100:.2f}% "
+                    f"(entry: {pair.entry_spread * 100:.2f}%)"
                 )
                 self._cleanup_trade(pair_key)
                 return True
@@ -624,8 +629,8 @@ class StatArbStrategy(BaseStrategy):
                 max_spread = pair.entry_spread * self.stat_config.stop_loss_multiplier
                 if current_spread > max_spread:
                     self._logger.warning(
-                        f"StatArb STOP LOSS: spread widened to {current_spread*100:.2f}% "
-                        f"(entry: {pair.entry_spread*100:.2f}%, max: {max_spread*100:.2f}%)"
+                        f"StatArb STOP LOSS: spread widened to {current_spread * 100:.2f}% "
+                        f"(entry: {pair.entry_spread * 100:.2f}%, max: {max_spread * 100:.2f}%)"
                     )
                     self._cleanup_trade(pair_key)
                     return True
@@ -638,7 +643,7 @@ class StatArbStrategy(BaseStrategy):
                 if hours_open > 24:
                     self._logger.info(
                         f"StatArb timeout: position open for {hours_open:.1f} hours, "
-                        f"current spread: {current_spread*100:.2f}%"
+                        f"current spread: {current_spread * 100:.2f}%"
                     )
                     self._cleanup_trade(pair_key)
                     return True
@@ -666,7 +671,7 @@ class StatArbStrategy(BaseStrategy):
     # Status Methods
     # =========================================================================
 
-    def get_active_pairs(self) -> List[Dict[str, Any]]:
+    def get_active_pairs(self) -> list[dict[str, Any]]:
         """Get information about active stat arb trades.
 
         Returns:
@@ -685,27 +690,32 @@ class StatArbStrategy(BaseStrategy):
                 spread_change = pair.entry_spread - current_spread
                 pnl_estimate = spread_change * self.stat_config.max_position_size
 
-            result.append({
-                "pair_key": pair_key,
-                "market_a": pair.market_a_id,
-                "market_b": pair.market_b_id,
-                "correlation": pair.correlation,
-                "entry_spread": pair.entry_spread,
-                "current_spread": current_spread,
-                "spread_change": (pair.entry_spread - current_spread) if pair.entry_spread and current_spread else None,
-                "long_market": pair.long_market_id,
-                "short_market": pair.short_market_id,
-                "entry_time": pair.entry_time.isoformat() if pair.entry_time else None,
-                "hours_open": (
-                    (datetime.utcnow() - pair.entry_time).total_seconds() / 3600
-                    if pair.entry_time else None
-                ),
-                "pnl_estimate": pnl_estimate,
-            })
+            result.append(
+                {
+                    "pair_key": pair_key,
+                    "market_a": pair.market_a_id,
+                    "market_b": pair.market_b_id,
+                    "correlation": pair.correlation,
+                    "entry_spread": pair.entry_spread,
+                    "current_spread": current_spread,
+                    "spread_change": (pair.entry_spread - current_spread)
+                    if pair.entry_spread and current_spread
+                    else None,
+                    "long_market": pair.long_market_id,
+                    "short_market": pair.short_market_id,
+                    "entry_time": pair.entry_time.isoformat() if pair.entry_time else None,
+                    "hours_open": (
+                        (datetime.utcnow() - pair.entry_time).total_seconds() / 3600
+                        if pair.entry_time
+                        else None
+                    ),
+                    "pnl_estimate": pnl_estimate,
+                }
+            )
 
         return result
 
-    def get_monitored_pairs(self) -> List[Dict[str, Any]]:
+    def get_monitored_pairs(self) -> list[dict[str, Any]]:
         """Get all monitored pairs (including inactive).
 
         Returns:
@@ -721,29 +731,33 @@ class StatArbStrategy(BaseStrategy):
             market_a = self._markets.get(pair.market_a_id)
             market_b = self._markets.get(pair.market_b_id)
 
-            result.append({
-                "pair_key": pair_key,
-                "market_a": {
-                    "id": pair.market_a_id,
-                    "question": market_a.question[:60] if market_a else "Unknown",
-                    "price": price_a.mid if price_a else None,
-                    "age_sec": price_a.age_seconds() if price_a else None,
-                },
-                "market_b": {
-                    "id": pair.market_b_id,
-                    "question": market_b.question[:60] if market_b else "Unknown",
-                    "price": price_b.mid if price_b else None,
-                    "age_sec": price_b.age_seconds() if price_b else None,
-                },
-                "correlation": pair.correlation,
-                "current_spread": current_spread,
-                "is_active": pair_key in self._active_trades,
-                "meets_threshold": current_spread >= self.stat_config.spread_threshold if current_spread else False,
-            })
+            result.append(
+                {
+                    "pair_key": pair_key,
+                    "market_a": {
+                        "id": pair.market_a_id,
+                        "question": market_a.question[:60] if market_a else "Unknown",
+                        "price": price_a.mid if price_a else None,
+                        "age_sec": price_a.age_seconds() if price_a else None,
+                    },
+                    "market_b": {
+                        "id": pair.market_b_id,
+                        "question": market_b.question[:60] if market_b else "Unknown",
+                        "price": price_b.mid if price_b else None,
+                        "age_sec": price_b.age_seconds() if price_b else None,
+                    },
+                    "correlation": pair.correlation,
+                    "current_spread": current_spread,
+                    "is_active": pair_key in self._active_trades,
+                    "meets_threshold": current_spread >= self.stat_config.spread_threshold
+                    if current_spread
+                    else False,
+                }
+            )
 
         return result
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get strategy statistics."""
         base_stats = super().get_stats()
 
@@ -757,12 +771,16 @@ class StatArbStrategy(BaseStrategy):
                 spread_change = pair.entry_spread - current_spread
                 total_pnl_estimate += spread_change * self.stat_config.max_position_size
 
-        base_stats.update({
-            "monitored_pairs": len(self._pairs),
-            "active_trades": len(self._active_trades),
-            "monitored_markets": len(self._monitored_markets),
-            "total_pnl_estimate": round(total_pnl_estimate, 4),
-            "last_pair_refresh": self._last_pair_refresh.isoformat() if self._last_pair_refresh else None,
-        })
+        base_stats.update(
+            {
+                "monitored_pairs": len(self._pairs),
+                "active_trades": len(self._active_trades),
+                "monitored_markets": len(self._monitored_markets),
+                "total_pnl_estimate": round(total_pnl_estimate, 4),
+                "last_pair_refresh": self._last_pair_refresh.isoformat()
+                if self._last_pair_refresh
+                else None,
+            }
+        )
 
         return base_stats

@@ -9,13 +9,12 @@ real-time information is crucial (politics, sports, crypto events).
 
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 import httpx
 
 from polybot.config import get_settings
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
-
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +38,7 @@ class PerplexityPlugin(AIModelPlugin):
     supports_batch = False
 
     def __init__(self) -> None:
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         self._api_key: str = ""
         self._model: str = "sonar"
         self._temperature: float = 0.2
@@ -47,7 +46,7 @@ class PerplexityPlugin(AIModelPlugin):
         self._predictions_made: int = 0
         self._base_url = "https://api.perplexity.ai"
 
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """Initialize the Perplexity client.
 
         Args:
@@ -71,7 +70,7 @@ class PerplexityPlugin(AIModelPlugin):
             headers={
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
-            }
+            },
         )
         logger.info(f"Perplexity plugin initialized: model={self._model}")
 
@@ -168,7 +167,7 @@ Key principles:
             if context.hours_remaining < 24:
                 prompt += f"- Time remaining: {context.hours_remaining:.1f} hours\n"
             else:
-                prompt += f"- Time remaining: {context.hours_remaining/24:.1f} days\n"
+                prompt += f"- Time remaining: {context.hours_remaining / 24:.1f} days\n"
 
         if context.volume_24h:
             prompt += f"- 24h volume: ${context.volume_24h:,.0f}\n"
@@ -251,7 +250,7 @@ Respond with JSON:
             await self._client.aclose()
             self._client = None
 
-    def get_info(self) -> Dict[str, Any]:
+    def get_info(self) -> dict[str, Any]:
         """Get plugin information."""
         return {
             "name": self.name,

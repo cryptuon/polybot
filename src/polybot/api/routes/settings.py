@@ -6,18 +6,17 @@ Strategy config queries are routed through the state service via IPC.
 from fastapi import APIRouter, Depends
 
 from polybot.api.schemas import (
+    RiskSettings,
+    RiskStatusResponse,
+    ServiceStatus,
     SettingsResponse,
     SettingsUpdateRequest,
-    RiskSettings,
     StrategyConfig,
-    RiskStatusResponse,
     SystemStatusResponse,
-    ServiceStatus,
 )
 from polybot.config import get_settings, reload_settings
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.strategies import STRATEGY_REGISTRY
-
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -102,7 +101,6 @@ async def get_risk_status() -> RiskStatusResponse:
 @router.get("/system", response_model=SystemStatusResponse)
 async def get_system_status() -> SystemStatusResponse:
     """Get system status."""
-    import time
 
     # In a real implementation, this would query the service manager
     # For now, return static data

@@ -15,7 +15,7 @@ Usage:
     await venue.place_order(order)
 """
 
-from typing import Any, Dict, Optional, Type
+from typing import Any
 
 from polybot.venues.base import (
     Balance,
@@ -27,21 +27,21 @@ from polybot.venues.base import (
     Ticker,
 )
 from polybot.venues.types import (
+    VENUE_CAPABILITIES,
     MarketType,
     OrderSide,
     OrderStatus,
     OrderType,
     VenueCapabilities,
     VenueType,
-    VENUE_CAPABILITIES,
 )
 
 # Venue registry - maps VenueType to implementation class
 # Implementations are registered lazily to avoid circular imports
-_VENUE_REGISTRY: Dict[VenueType, Type[BaseVenue]] = {}
+_VENUE_REGISTRY: dict[VenueType, type[BaseVenue]] = {}
 
 
-def register_venue(venue_type: VenueType, venue_class: Type[BaseVenue]) -> None:
+def register_venue(venue_type: VenueType, venue_class: type[BaseVenue]) -> None:
     """Register a venue implementation.
 
     Args:
@@ -51,7 +51,7 @@ def register_venue(venue_type: VenueType, venue_class: Type[BaseVenue]) -> None:
     _VENUE_REGISTRY[venue_type] = venue_class
 
 
-def get_venue(venue_type: VenueType, settings: Optional[Any] = None) -> BaseVenue:
+def get_venue(venue_type: VenueType, settings: Any | None = None) -> BaseVenue:
     """Factory function to get a venue instance.
 
     Args:
@@ -74,7 +74,7 @@ def get_venue(venue_type: VenueType, settings: Optional[Any] = None) -> BaseVenu
     return venue_class(settings)
 
 
-def get_registered_venues() -> Dict[VenueType, Type[BaseVenue]]:
+def get_registered_venues() -> dict[VenueType, type[BaseVenue]]:
     """Get all registered venue types and their implementations."""
     _ensure_venues_registered()
     return _VENUE_REGISTRY.copy()
@@ -92,9 +92,9 @@ def _ensure_venues_registered() -> None:
         return
 
     # Import and register implementations
-    from polybot.venues.polymarket import PolymarketVenue
     from polybot.venues.kalshi import KalshiVenue
     from polybot.venues.opinion import OpinionVenue
+    from polybot.venues.polymarket import PolymarketVenue
 
     register_venue(VenueType.POLYMARKET, PolymarketVenue)
     register_venue(VenueType.KALSHI, KalshiVenue)
@@ -103,6 +103,7 @@ def _ensure_venues_registered() -> None:
     # Binance is optional - only register if exchanges module exists
     try:
         from polybot.venues.binance import BinanceVenue
+
         register_venue(VenueType.BINANCE, BinanceVenue)
     except ImportError:
         pass  # Binance not yet implemented

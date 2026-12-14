@@ -19,24 +19,24 @@ Production improvements:
     - Better exit logic with trailing edge
 """
 
+import importlib
+import json
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-import importlib
-import json
+from typing import Any
 
 from polybot.config import Settings
-from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
-from polybot.plugins.example_plugin import get_all_plugins
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
+from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
+from polybot.plugins.example_plugin import get_all_plugins
 from polybot.strategies.base import BaseStrategy, StrategyConfig
-
 
 # =============================================================================
 # Configuration
 # =============================================================================
+
 
 @dataclass
 class AIModelConfig(StrategyConfig):
@@ -56,8 +56,9 @@ class AIModelConfig(StrategyConfig):
         min_price: Minimum token price (prevents extreme sizes)
         max_price: Maximum token price
     """
+
     plugin_name: str = "simple_heuristic"
-    plugin_config: Dict[str, Any] = field(default_factory=dict)
+    plugin_config: dict[str, Any] = field(default_factory=dict)
     min_confidence: float = 0.7
     min_edge: float = 0.05  # 5% edge required
     max_position_size: float = 200.0
@@ -74,6 +75,7 @@ class AIModelConfig(StrategyConfig):
 # State Tracking
 # =============================================================================
 
+
 @dataclass
 class CachedPrediction:
     """Cached prediction with timestamp for staleness tracking.
@@ -83,6 +85,7 @@ class CachedPrediction:
         timestamp: When prediction was made
         market_price_at_prediction: Market price when prediction was made
     """
+
     prediction: Prediction
     timestamp: datetime
     market_price_at_prediction: float
@@ -119,6 +122,7 @@ class AIPosition:
         entry_confidence: Model confidence at entry
         entry_time: When position was opened
     """
+
     market_id: str
     token_id: str
     side: str
@@ -130,6 +134,7 @@ class AIPosition:
 # =============================================================================
 # Strategy Implementation
 # =============================================================================
+
 
 class AIModelStrategy(BaseStrategy):
     """AI-powered prediction strategy.
@@ -154,7 +159,7 @@ class AIModelStrategy(BaseStrategy):
     name = "ai_model"
     description = "AI-powered probability prediction"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize AI model strategy.
 
         Args:
@@ -163,19 +168,19 @@ class AIModelStrategy(BaseStrategy):
         super().__init__(settings)
 
         # AI plugin instance
-        self._plugin: Optional[AIModelPlugin] = None
+        self._plugin: AIModelPlugin | None = None
 
         # Prediction cache: market_id -> CachedPrediction
-        self._predictions: Dict[str, CachedPrediction] = {}
+        self._predictions: dict[str, CachedPrediction] = {}
 
         # Last model update time
-        self._last_model_update: Optional[datetime] = None
+        self._last_model_update: datetime | None = None
 
         # Cooldown tracking: market_id -> last_signal_timestamp
-        self._last_signal_time: Dict[str, float] = {}
+        self._last_signal_time: dict[str, float] = {}
 
         # Active AI positions: market_id -> AIPosition
-        self._ai_positions: Dict[str, AIPosition] = {}
+        self._ai_positions: dict[str, AIPosition] = {}
 
     def _get_config(self) -> StrategyConfig:
         """Load AI model configuration from settings."""
@@ -210,9 +215,7 @@ class AIModelStrategy(BaseStrategy):
 
         if self._plugin:
             await self._plugin.initialize(self.ai_config.plugin_config)
-            self._logger.info(
-                f"Loaded AI plugin: {self._plugin.name} v{self._plugin.version}"
-            )
+            self._logger.info(f"Loaded AI plugin: {self._plugin.name} v{self._plugin.version}")
             self._last_model_update = datetime.utcnow()
         else:
             self._logger.error(f"Failed to load AI plugin: {plugin_name}")
@@ -222,7 +225,7 @@ class AIModelStrategy(BaseStrategy):
         if self._plugin:
             await self._plugin.shutdown()
 
-    async def _load_plugin(self, name: str) -> Optional[AIModelPlugin]:
+    async def _load_plugin(self, name: str) -> AIModelPlugin | None:
         """Load an AI model plugin by name.
 
         Searches in order:
@@ -253,7 +256,7 @@ class AIModelStrategy(BaseStrategy):
 
         return None
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for AI-predicted opportunities.
 
         Gets model prediction for the market and generates signal
@@ -265,7 +268,7 @@ class AIModelStrategy(BaseStrategy):
         Returns:
             List of signals (0 or 1)
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # =================================================================
@@ -360,7 +363,7 @@ class AIModelStrategy(BaseStrategy):
                     size=size,
                     reason=(
                         f"AI: pred={prediction.yes_probability:.2f} vs market={update.mid:.2f}, "
-                        f"edge={edge*100:.1f}%, conf={prediction.confidence:.2f}"
+                        f"edge={edge * 100:.1f}%, conf={prediction.confidence:.2f}"
                     ),
                     confidence=prediction.confidence,
                     metadata={
@@ -389,7 +392,7 @@ class AIModelStrategy(BaseStrategy):
                     size=size,
                     reason=(
                         f"AI: pred={prediction.yes_probability:.2f} vs market={update.mid:.2f}, "
-                        f"edge={abs(edge)*100:.1f}% (SHORT), conf={prediction.confidence:.2f}"
+                        f"edge={abs(edge) * 100:.1f}% (SHORT), conf={prediction.confidence:.2f}"
                     ),
                     confidence=prediction.confidence,
                     metadata={
@@ -418,7 +421,7 @@ class AIModelStrategy(BaseStrategy):
             self._logger.info(
                 f"AI signal: {market.question[:50]}...\n"
                 f"  Prediction: {prediction.yes_probability:.2f} vs Market: {update.mid:.2f}\n"
-                f"  Edge: {edge*100:.1f}%, Confidence: {prediction.confidence:.2f}"
+                f"  Edge: {edge * 100:.1f}%, Confidence: {prediction.confidence:.2f}"
             )
 
         # =================================================================
@@ -458,9 +461,7 @@ class AIModelStrategy(BaseStrategy):
 
         return True
 
-    async def _get_prediction(
-        self, market: Any, update: PriceUpdate
-    ) -> Optional[Prediction]:
+    async def _get_prediction(self, market: Any, update: PriceUpdate) -> Prediction | None:
         """Get prediction for a market, using cache if fresh.
 
         Args:
@@ -559,13 +560,15 @@ class AIModelStrategy(BaseStrategy):
 
         decayed_min_edge = max(
             self.ai_config.min_edge / 2,
-            ai_pos.entry_edge - (self.ai_config.edge_decay_rate * hours_open) if ai_pos else self.ai_config.min_edge / 2
+            ai_pos.entry_edge - (self.ai_config.edge_decay_rate * hours_open)
+            if ai_pos
+            else self.ai_config.min_edge / 2,
         )
 
         if current_edge < decayed_min_edge:
             self._logger.info(
-                f"AI exit: edge reduced to {current_edge*100:.1f}% "
-                f"(min: {decayed_min_edge*100:.1f}%)"
+                f"AI exit: edge reduced to {current_edge * 100:.1f}% "
+                f"(min: {decayed_min_edge * 100:.1f}%)"
             )
             self._cleanup_position(position.market_id)
             return True
@@ -590,9 +593,7 @@ class AIModelStrategy(BaseStrategy):
         if position.unrealized_pnl and position.cost_basis:
             loss_pct = -position.unrealized_pnl / position.cost_basis
             if loss_pct > 0.2:  # 20% loss
-                self._logger.info(
-                    f"AI exit: stop loss triggered at {loss_pct*100:.1f}% loss"
-                )
+                self._logger.info(f"AI exit: stop loss triggered at {loss_pct * 100:.1f}% loss")
                 self._cleanup_position(position.market_id)
                 return True
 
@@ -636,7 +637,7 @@ class AIModelStrategy(BaseStrategy):
     # Status Methods
     # =========================================================================
 
-    def get_predictions(self) -> Dict[str, Dict[str, Any]]:
+    def get_predictions(self) -> dict[str, dict[str, Any]]:
         """Get recent predictions with freshness info.
 
         Returns:
@@ -654,7 +655,7 @@ class AIModelStrategy(BaseStrategy):
             for market_id, cached in self._predictions.items()
         }
 
-    def get_active_positions(self) -> Dict[str, Dict[str, Any]]:
+    def get_active_positions(self) -> dict[str, dict[str, Any]]:
         """Get active AI positions.
 
         Returns:
@@ -672,7 +673,7 @@ class AIModelStrategy(BaseStrategy):
             for market_id, pos in self._ai_positions.items()
         }
 
-    def get_plugin_info(self) -> Optional[Dict[str, Any]]:
+    def get_plugin_info(self) -> dict[str, Any] | None:
         """Get plugin information.
 
         Returns:
@@ -682,25 +683,30 @@ class AIModelStrategy(BaseStrategy):
             return self._plugin.get_info()
         return None
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get strategy statistics."""
         base_stats = super().get_stats()
 
         # Count fresh vs stale predictions
         fresh_predictions = sum(
-            1 for c in self._predictions.values()
+            1
+            for c in self._predictions.values()
             if not c.is_stale(self.ai_config.prediction_max_age_sec)
         )
         stale_predictions = len(self._predictions) - fresh_predictions
 
-        base_stats.update({
-            "plugin_loaded": self._plugin is not None,
-            "plugin_name": self._plugin.name if self._plugin else None,
-            "active_positions": len(self._ai_positions),
-            "cached_predictions": len(self._predictions),
-            "fresh_predictions": fresh_predictions,
-            "stale_predictions": stale_predictions,
-            "last_model_update": self._last_model_update.isoformat() if self._last_model_update else None,
-        })
+        base_stats.update(
+            {
+                "plugin_loaded": self._plugin is not None,
+                "plugin_name": self._plugin.name if self._plugin else None,
+                "active_positions": len(self._ai_positions),
+                "cached_predictions": len(self._predictions),
+                "fresh_predictions": fresh_predictions,
+                "stale_predictions": stale_predictions,
+                "last_model_update": self._last_model_update.isoformat()
+                if self._last_model_update
+                else None,
+            }
+        )
 
         return base_stats

@@ -12,7 +12,6 @@ Key Features:
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Dict, Deque, List, Optional, Tuple
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
@@ -61,7 +60,7 @@ class MarketMomentum:
     """Momentum state for a market."""
 
     market_id: str
-    price_history: Deque[PricePoint] = field(default_factory=lambda: deque(maxlen=1000))
+    price_history: deque[PricePoint] = field(default_factory=lambda: deque(maxlen=1000))
     last_signal_time: float = 0.0
 
     # Computed momentum values
@@ -79,10 +78,10 @@ class MomentumStrategy(BaseStrategy):
     name = "momentum"
     description = "Trend following based on price momentum"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._momentum: Dict[str, MarketMomentum] = {}
+        self._momentum: dict[str, MarketMomentum] = {}
         self._long_positions: int = 0
         self._short_positions: int = 0
 
@@ -95,7 +94,7 @@ class MomentumStrategy(BaseStrategy):
         """Get typed config."""
         return self._config  # type: ignore
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for momentum opportunities.
 
         Args:
@@ -104,7 +103,7 @@ class MomentumStrategy(BaseStrategy):
         Returns:
             List of signals
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # Get or create momentum tracker
@@ -114,13 +113,15 @@ class MomentumStrategy(BaseStrategy):
         mom = self._momentum[update.market_id]
 
         # Add price point
-        mom.price_history.append(PricePoint(
-            timestamp=now,
-            mid=update.mid,
-            bid=update.bid,
-            ask=update.ask,
-            spread=update.spread,
-        ))
+        mom.price_history.append(
+            PricePoint(
+                timestamp=now,
+                mid=update.mid,
+                bid=update.bid,
+                ask=update.ask,
+                spread=update.spread,
+            )
+        )
 
         # Calculate momentum
         self._calculate_momentum(mom, now)
@@ -176,7 +177,7 @@ class MomentumStrategy(BaseStrategy):
             else:
                 mom.volume_ratio = 1.0
 
-    def _check_entry(self, update: PriceUpdate, mom: MarketMomentum) -> Optional[Signal]:
+    def _check_entry(self, update: PriceUpdate, mom: MarketMomentum) -> Signal | None:
         """Check for momentum entry signals.
 
         Args:
@@ -216,7 +217,7 @@ class MomentumStrategy(BaseStrategy):
                 action=SignalAction.BUY,
                 price=update.ask,
                 size=size,
-                reason=f"Momentum BUY: short={mom.short_momentum*100:.1f}%, long={mom.long_momentum*100:.1f}%, vol_ratio={mom.volume_ratio:.1f}x",
+                reason=f"Momentum BUY: short={mom.short_momentum * 100:.1f}%, long={mom.long_momentum * 100:.1f}%, vol_ratio={mom.volume_ratio:.1f}x",
                 confidence=confidence,
                 bid=update.bid,
                 ask=update.ask,
@@ -240,7 +241,7 @@ class MomentumStrategy(BaseStrategy):
                 action=SignalAction.SELL,
                 price=update.bid,
                 size=size,
-                reason=f"Momentum SELL: short={mom.short_momentum*100:.1f}%, long={mom.long_momentum*100:.1f}%, vol_ratio={mom.volume_ratio:.1f}x",
+                reason=f"Momentum SELL: short={mom.short_momentum * 100:.1f}%, long={mom.long_momentum * 100:.1f}%, vol_ratio={mom.volume_ratio:.1f}x",
                 confidence=confidence,
                 bid=update.bid,
                 ask=update.ask,
@@ -269,17 +270,19 @@ class MomentumStrategy(BaseStrategy):
 
             # Take profit
             if pnl_pct >= self.mom_config.take_profit_pct:
-                self._logger.info(f"Momentum exit: take profit at {pnl_pct*100:.1f}%")
+                self._logger.info(f"Momentum exit: take profit at {pnl_pct * 100:.1f}%")
                 return True
 
             # Stop loss
             if pnl_pct <= -self.mom_config.stop_loss_pct:
-                self._logger.info(f"Momentum exit: stop loss at {pnl_pct*100:.1f}%")
+                self._logger.info(f"Momentum exit: stop loss at {pnl_pct * 100:.1f}%")
                 return True
 
             # Momentum fade - exit if momentum reversed
             if mom.short_momentum < -self.mom_config.momentum_fade_threshold:
-                self._logger.info(f"Momentum exit: momentum faded to {mom.short_momentum*100:.1f}%")
+                self._logger.info(
+                    f"Momentum exit: momentum faded to {mom.short_momentum * 100:.1f}%"
+                )
                 return True
 
         else:  # SELL position
@@ -295,24 +298,24 @@ class MomentumStrategy(BaseStrategy):
 
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
 
         # Find strongest momentum markets
         sorted_markets = sorted(
-            self._momentum.values(),
-            key=lambda m: abs(m.short_momentum),
-            reverse=True
+            self._momentum.values(), key=lambda m: abs(m.short_momentum), reverse=True
         )[:5]
 
-        base_stats.update({
-            "tracked_markets": len(self._momentum),
-            "long_positions": self._long_positions,
-            "short_positions": self._short_positions,
-            "top_momentum": [
-                {"market": m.market_id[:8], "short": f"{m.short_momentum*100:.1f}%"}
-                for m in sorted_markets
-            ],
-        })
+        base_stats.update(
+            {
+                "tracked_markets": len(self._momentum),
+                "long_positions": self._long_positions,
+                "short_positions": self._short_positions,
+                "top_momentum": [
+                    {"market": m.market_id[:8], "short": f"{m.short_momentum * 100:.1f}%"}
+                    for m in sorted_markets
+                ],
+            }
+        )
         return base_stats

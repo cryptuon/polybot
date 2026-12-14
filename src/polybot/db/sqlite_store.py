@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import aiosqlite
 
@@ -19,7 +19,6 @@ from polybot.models.market import Market
 from polybot.models.order import Order, OrderStatus
 from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
-
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +142,7 @@ CREATE INDEX IF NOT EXISTS idx_markets_active ON markets(active);
 class SQLiteStore(StateStore):
     """SQLite implementation of the state store."""
 
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
         """Initialize the store.
 
         Args:
@@ -151,7 +150,7 @@ class SQLiteStore(StateStore):
         """
         settings = get_settings()
         self._db_path = db_path or settings.database.sqlite_path
-        self._conn: Optional[aiosqlite.Connection] = None
+        self._conn: aiosqlite.Connection | None = None
 
     async def connect(self) -> None:
         """Connect to database and initialize schema."""
@@ -249,20 +248,18 @@ class SQLiteStore(StateStore):
         )
         await self._conn.commit()
 
-    async def get_market(self, market_id: str) -> Optional[Market]:
+    async def get_market(self, market_id: str) -> Market | None:
         """Get a market by ID."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
-        async with self._conn.execute(
-            "SELECT * FROM markets WHERE id = ?", (market_id,)
-        ) as cursor:
+        async with self._conn.execute("SELECT * FROM markets WHERE id = ?", (market_id,)) as cursor:
             row = await cursor.fetchone()
             if row:
                 return self._row_to_market(row)
             return None
 
-    async def get_active_markets(self, limit: int = 100) -> List[Market]:
+    async def get_active_markets(self, limit: int = 100) -> list[Market]:
         """Get active markets."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -337,22 +334,18 @@ class SQLiteStore(StateStore):
         )
         await self._conn.commit()
 
-    async def get_order(self, order_id: str) -> Optional[Order]:
+    async def get_order(self, order_id: str) -> Order | None:
         """Get an order by ID."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
-        async with self._conn.execute(
-            "SELECT * FROM orders WHERE id = ?", (order_id,)
-        ) as cursor:
+        async with self._conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)) as cursor:
             row = await cursor.fetchone()
             if row:
                 return self._row_to_order(row)
             return None
 
-    async def get_open_orders(
-        self, strategy: Optional[str] = None
-    ) -> List[Order]:
+    async def get_open_orders(self, strategy: str | None = None) -> list[Order]:
         """Get open orders, optionally filtered by strategy."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -370,7 +363,7 @@ class SQLiteStore(StateStore):
 
     def _row_to_order(self, row: aiosqlite.Row) -> Order:
         """Convert database row to Order model."""
-        from polybot.models.order import OrderSide, OrderStatus, OrderType
+        from polybot.models.order import OrderSide, OrderType
 
         return Order(
             id=row["id"],
@@ -388,7 +381,9 @@ class SQLiteStore(StateStore):
             error_message=row["error_message"],
             created_at=datetime.fromisoformat(row["created_at"]),
             filled_at=datetime.fromisoformat(row["filled_at"]) if row["filled_at"] else None,
-            cancelled_at=datetime.fromisoformat(row["cancelled_at"]) if row["cancelled_at"] else None,
+            cancelled_at=datetime.fromisoformat(row["cancelled_at"])
+            if row["cancelled_at"]
+            else None,
         )
 
     # =========================================================================
@@ -448,9 +443,7 @@ class SQLiteStore(StateStore):
         await self._conn.commit()
         return position.id or 0
 
-    async def get_open_positions(
-        self, strategy: Optional[str] = None
-    ) -> List[Position]:
+    async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
         """Get open positions."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -520,16 +513,16 @@ class SQLiteStore(StateStore):
 
     async def get_trades(
         self,
-        strategy: Optional[str] = None,
-        market_id: Optional[str] = None,
+        strategy: str | None = None,
+        market_id: str | None = None,
         limit: int = 100,
-    ) -> List[Trade]:
+    ) -> list[Trade]:
         """Get trades with optional filters."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
         query = "SELECT * FROM trades WHERE 1=1"
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -568,7 +561,7 @@ class SQLiteStore(StateStore):
     # Strategy Config
     # =========================================================================
 
-    async def get_strategy_config(self, name: str) -> Optional[Dict[str, Any]]:
+    async def get_strategy_config(self, name: str) -> dict[str, Any] | None:
         """Get strategy configuration."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -587,7 +580,7 @@ class SQLiteStore(StateStore):
             return None
 
     async def save_strategy_config(
-        self, name: str, enabled: bool, config: Dict[str, Any], shadow: bool = False
+        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = False
     ) -> None:
         """Save strategy configuration."""
         if not self._conn:
@@ -608,16 +601,16 @@ class SQLiteStore(StateStore):
 
     async def get_orders(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Order]:
+    ) -> list[Order]:
         """Get orders with optional filters."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
         query = "SELECT * FROM orders WHERE 1=1"
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -633,7 +626,7 @@ class SQLiteStore(StateStore):
             rows = await cursor.fetchall()
             return [self._row_to_order(row) for row in rows]
 
-    async def get_position(self, position_id: int) -> Optional[Position]:
+    async def get_position(self, position_id: int) -> Position | None:
         """Get a position by ID."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -648,16 +641,16 @@ class SQLiteStore(StateStore):
 
     async def get_positions(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Position]:
+    ) -> list[Position]:
         """Get positions with optional filters."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
         query = "SELECT * FROM positions WHERE 1=1"
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -673,7 +666,7 @@ class SQLiteStore(StateStore):
             rows = await cursor.fetchall()
             return [self._row_to_position(row) for row in rows]
 
-    async def close_position(self, position_id: int, exit_price: float) -> Optional[Position]:
+    async def close_position(self, position_id: int, exit_price: float) -> Position | None:
         """Close a position."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -713,7 +706,7 @@ class SQLiteStore(StateStore):
 
 
 # Global store instance
-_store: Optional[SQLiteStore] = None
+_store: SQLiteStore | None = None
 
 
 async def get_sqlite_store() -> SQLiteStore:

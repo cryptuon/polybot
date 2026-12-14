@@ -7,7 +7,7 @@ All queries are routed through the state service via IPC.
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
@@ -15,7 +15,6 @@ from polybot.models.market import Market
 from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
 from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
-
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ class StateClient:
     def __init__(self) -> None:
         """Initialize the client."""
         self._settings = get_settings()
-        self._requester: Optional[NNGRequester] = None
+        self._requester: NNGRequester | None = None
         self._connected = False
 
     async def connect(self) -> None:
@@ -50,7 +49,7 @@ class StateClient:
             self._requester = None
             self._connected = False
 
-    async def _query(self, query_type: str, params: Dict[str, Any]) -> Any:
+    async def _query(self, query_type: str, params: dict[str, Any]) -> Any:
         """Execute a query against the state service.
 
         Args:
@@ -88,12 +87,12 @@ class StateClient:
     # Markets
     # =========================================================================
 
-    async def get_market(self, market_id: str) -> Optional[Market]:
+    async def get_market(self, market_id: str) -> Market | None:
         """Get a market by ID."""
         data = await self._query("get_market", {"market_id": market_id})
         return self._dict_to_market(data) if data else None
 
-    async def get_active_markets(self, limit: int = 100) -> List[Market]:
+    async def get_active_markets(self, limit: int = 100) -> list[Market]:
         """Get active markets."""
         data = await self._query("get_active_markets", {"limit": limit})
         return [self._dict_to_market(m) for m in data] if data else []
@@ -106,26 +105,29 @@ class StateClient:
     # Orders
     # =========================================================================
 
-    async def get_order(self, order_id: str) -> Optional[Order]:
+    async def get_order(self, order_id: str) -> Order | None:
         """Get an order by ID."""
         data = await self._query("get_order", {"order_id": order_id})
         return self._dict_to_order(data) if data else None
 
     async def get_orders(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Order]:
+    ) -> list[Order]:
         """Get orders with optional filters."""
-        data = await self._query("get_orders", {
-            "strategy": strategy,
-            "status": status,
-            "limit": limit,
-        })
+        data = await self._query(
+            "get_orders",
+            {
+                "strategy": strategy,
+                "status": status,
+                "limit": limit,
+            },
+        )
         return [self._dict_to_order(o) for o in data] if data else []
 
-    async def get_open_orders(self, strategy: Optional[str] = None) -> List[Order]:
+    async def get_open_orders(self, strategy: str | None = None) -> list[Order]:
         """Get open orders."""
         data = await self._query("get_open_orders", {"strategy": strategy})
         return [self._dict_to_order(o) for o in data] if data else []
@@ -140,26 +142,29 @@ class StateClient:
     # Positions
     # =========================================================================
 
-    async def get_position(self, position_id: int) -> Optional[Position]:
+    async def get_position(self, position_id: int) -> Position | None:
         """Get a position by ID."""
         data = await self._query("get_position", {"position_id": position_id})
         return self._dict_to_position(data) if data else None
 
     async def get_positions(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 100,
-    ) -> List[Position]:
+    ) -> list[Position]:
         """Get positions with optional filters."""
-        data = await self._query("get_positions", {
-            "strategy": strategy,
-            "status": status,
-            "limit": limit,
-        })
+        data = await self._query(
+            "get_positions",
+            {
+                "strategy": strategy,
+                "status": status,
+                "limit": limit,
+            },
+        )
         return [self._dict_to_position(p) for p in data] if data else []
 
-    async def get_open_positions(self, strategy: Optional[str] = None) -> List[Position]:
+    async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
         """Get open positions."""
         data = await self._query("get_open_positions", {"strategy": strategy})
         return [self._dict_to_position(p) for p in data] if data else []
@@ -168,12 +173,15 @@ class StateClient:
         """Save or update a position. Returns position ID."""
         return await self._query("save_position", {"position": self._position_to_dict(position)})
 
-    async def close_position(self, position_id: int, exit_price: float) -> Optional[Position]:
+    async def close_position(self, position_id: int, exit_price: float) -> Position | None:
         """Close a position."""
-        data = await self._query("close_position", {
-            "position_id": position_id,
-            "exit_price": exit_price,
-        })
+        data = await self._query(
+            "close_position",
+            {
+                "position_id": position_id,
+                "exit_price": exit_price,
+            },
+        )
         return self._dict_to_position(data) if data else None
 
     # =========================================================================
@@ -182,16 +190,19 @@ class StateClient:
 
     async def get_trades(
         self,
-        strategy: Optional[str] = None,
-        market_id: Optional[str] = None,
+        strategy: str | None = None,
+        market_id: str | None = None,
         limit: int = 100,
-    ) -> List[Trade]:
+    ) -> list[Trade]:
         """Get trades with optional filters."""
-        data = await self._query("get_trades", {
-            "strategy": strategy,
-            "market_id": market_id,
-            "limit": limit,
-        })
+        data = await self._query(
+            "get_trades",
+            {
+                "strategy": strategy,
+                "market_id": market_id,
+                "limit": limit,
+            },
+        )
         return [self._dict_to_trade(t) for t in data] if data else []
 
     async def save_trade(self, trade: Trade) -> None:
@@ -202,12 +213,12 @@ class StateClient:
     # Strategy Config
     # =========================================================================
 
-    async def get_strategy_config(self, name: str) -> Optional[Dict[str, Any]]:
+    async def get_strategy_config(self, name: str) -> dict[str, Any] | None:
         """Get strategy configuration."""
         return await self._query("get_strategy_config", {"name": name})
 
     async def save_strategy_config(
-        self, name: str, enabled: bool, config: Dict[str, Any], shadow: bool = False
+        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = False
     ) -> None:
         """Save strategy configuration.
 
@@ -217,18 +228,21 @@ class StateClient:
             config: Strategy-specific configuration
             shadow: Whether to run in shadow mode (generate signals but don't execute)
         """
-        await self._query("save_strategy_config", {
-            "name": name,
-            "enabled": enabled,
-            "shadow": shadow,
-            "config": config,
-        })
+        await self._query(
+            "save_strategy_config",
+            {
+                "name": name,
+                "enabled": enabled,
+                "shadow": shadow,
+                "config": config,
+            },
+        )
 
     # =========================================================================
     # Serialization helpers
     # =========================================================================
 
-    def _market_to_dict(self, market: Market) -> Dict[str, Any]:
+    def _market_to_dict(self, market: Market) -> dict[str, Any]:
         """Convert Market to dict."""
         return {
             "id": market.id,
@@ -251,7 +265,7 @@ class StateClient:
             "tags": market.tags,
         }
 
-    def _dict_to_market(self, data: Dict[str, Any]) -> Market:
+    def _dict_to_market(self, data: dict[str, Any]) -> Market:
         """Convert dict to Market."""
         return Market(
             id=data.get("id", ""),
@@ -274,7 +288,7 @@ class StateClient:
             tags=data.get("tags", []),
         )
 
-    def _order_to_dict(self, order: Order) -> Dict[str, Any]:
+    def _order_to_dict(self, order: Order) -> dict[str, Any]:
         """Convert Order to dict."""
         return {
             "id": order.id,
@@ -295,7 +309,7 @@ class StateClient:
             "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
         }
 
-    def _dict_to_order(self, data: Dict[str, Any]) -> Order:
+    def _dict_to_order(self, data: dict[str, Any]) -> Order:
         """Convert dict to Order."""
         return Order(
             id=data.get("id", ""),
@@ -311,12 +325,16 @@ class StateClient:
             strategy=data.get("strategy"),
             order_hash=data.get("order_hash"),
             error_message=data.get("error_message"),
-            created_at=datetime.fromisoformat(data["created_at"]) if data.get("created_at") else datetime.utcnow(),
+            created_at=datetime.fromisoformat(data["created_at"])
+            if data.get("created_at")
+            else datetime.utcnow(),
             filled_at=datetime.fromisoformat(data["filled_at"]) if data.get("filled_at") else None,
-            cancelled_at=datetime.fromisoformat(data["cancelled_at"]) if data.get("cancelled_at") else None,
+            cancelled_at=datetime.fromisoformat(data["cancelled_at"])
+            if data.get("cancelled_at")
+            else None,
         )
 
-    def _position_to_dict(self, position: Position) -> Dict[str, Any]:
+    def _position_to_dict(self, position: Position) -> dict[str, Any]:
         """Convert Position to dict."""
         return {
             "id": position.id,
@@ -335,7 +353,7 @@ class StateClient:
             "exit_price": position.exit_price,
         }
 
-    def _dict_to_position(self, data: Dict[str, Any]) -> Position:
+    def _dict_to_position(self, data: dict[str, Any]) -> Position:
         """Convert dict to Position."""
         return Position(
             id=data.get("id"),
@@ -349,12 +367,14 @@ class StateClient:
             realized_pnl=data.get("realized_pnl", 0),
             unrealized_pnl=data.get("unrealized_pnl"),
             strategy=data.get("strategy"),
-            opened_at=datetime.fromisoformat(data["opened_at"]) if data.get("opened_at") else datetime.utcnow(),
+            opened_at=datetime.fromisoformat(data["opened_at"])
+            if data.get("opened_at")
+            else datetime.utcnow(),
             closed_at=datetime.fromisoformat(data["closed_at"]) if data.get("closed_at") else None,
             exit_price=data.get("exit_price"),
         )
 
-    def _trade_to_dict(self, trade: Trade) -> Dict[str, Any]:
+    def _trade_to_dict(self, trade: Trade) -> dict[str, Any]:
         """Convert Trade to dict."""
         return {
             "id": trade.id,
@@ -371,7 +391,7 @@ class StateClient:
             "timestamp": trade.timestamp.isoformat(),
         }
 
-    def _dict_to_trade(self, data: Dict[str, Any]) -> Trade:
+    def _dict_to_trade(self, data: dict[str, Any]) -> Trade:
         """Convert dict to Trade."""
         return Trade(
             id=data.get("id", ""),
@@ -385,12 +405,14 @@ class StateClient:
             notional=data.get("notional", 0),
             strategy=data.get("strategy"),
             is_maker=data.get("is_maker", False),
-            timestamp=datetime.fromisoformat(data["timestamp"]) if data.get("timestamp") else datetime.utcnow(),
+            timestamp=datetime.fromisoformat(data["timestamp"])
+            if data.get("timestamp")
+            else datetime.utcnow(),
         )
 
 
 # Module-level client instance for dependency injection
-_client: Optional[StateClient] = None
+_client: StateClient | None = None
 
 
 async def get_state_client() -> StateClient:

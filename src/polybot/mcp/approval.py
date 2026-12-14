@@ -12,13 +12,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from polybot.config import get_settings
-
 logger = logging.getLogger(__name__)
 
 
 class ApprovalStatus(str, Enum):
     """Status of a pending approval."""
+
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
@@ -155,8 +154,7 @@ def get_pending_approvals() -> list[dict[str, Any]]:
     _expire_old_approvals()
 
     pending = [
-        a for a in _pending_approvals.values()
-        if a["status"] == ApprovalStatus.PENDING.value
+        a for a in _pending_approvals.values() if a["status"] == ApprovalStatus.PENDING.value
     ]
 
     # Sort by creation time (oldest first)
@@ -182,10 +180,7 @@ def _expire_old_approvals() -> None:
     """Mark expired approvals."""
     now = datetime.utcnow()
     for approval in _pending_approvals.values():
-        if (
-            approval["status"] == ApprovalStatus.PENDING.value
-            and now > approval["expires_at"]
-        ):
+        if approval["status"] == ApprovalStatus.PENDING.value and now > approval["expires_at"]:
             approval["status"] = ApprovalStatus.EXPIRED.value
     _save_approvals()
 
@@ -242,9 +237,15 @@ def _save_approvals() -> None:
     for aid, approval in _pending_approvals.items():
         data[aid] = {
             **approval,
-            "created_at": approval["created_at"].isoformat() if isinstance(approval["created_at"], datetime) else approval["created_at"],
-            "expires_at": approval["expires_at"].isoformat() if isinstance(approval["expires_at"], datetime) else approval["expires_at"],
-            "approved_at": approval["approved_at"].isoformat() if isinstance(approval.get("approved_at"), datetime) else approval.get("approved_at"),
+            "created_at": approval["created_at"].isoformat()
+            if isinstance(approval["created_at"], datetime)
+            else approval["created_at"],
+            "expires_at": approval["expires_at"].isoformat()
+            if isinstance(approval["expires_at"], datetime)
+            else approval["expires_at"],
+            "approved_at": approval["approved_at"].isoformat()
+            if isinstance(approval.get("approved_at"), datetime)
+            else approval.get("approved_at"),
         }
 
     try:
@@ -265,7 +266,7 @@ def _load_approvals() -> None:
         return
 
     try:
-        with open(approvals_file, "r") as f:
+        with open(approvals_file) as f:
             data = json.load(f)
 
         # Convert ISO strings back to datetime

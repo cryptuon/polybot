@@ -6,20 +6,18 @@ All queries are routed through the strategy logs service via IPC.
 
 import json
 from datetime import datetime
-from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
 
 from polybot.api.schemas import (
+    ScanSummariesResponse,
+    ScanSummary,
     StrategyLogEntry,
     StrategyLogsResponse,
-    StrategyRunSummary,
     StrategyRunsResponse,
-    ScanSummary,
-    ScanSummariesResponse,
+    StrategyRunSummary,
 )
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
-
 
 router = APIRouter(prefix="/strategy-logs", tags=["strategy-logs"])
 
@@ -43,12 +41,13 @@ def _parse_metadata(metadata):
 # Otherwise FastAPI will match "all" as a strategy name parameter
 # =============================================================================
 
+
 @router.get("/all/logs", response_model=StrategyLogsResponse)
 async def get_all_logs(
-    log_type: Optional[str] = Query(None, description="Filter by log type"),
-    level: Optional[str] = Query(None, description="Filter by log level"),
-    start_time: Optional[datetime] = Query(None, description="Start of time range"),
-    end_time: Optional[datetime] = Query(None, description="End of time range"),
+    log_type: str | None = Query(None, description="Filter by log type"),
+    level: str | None = Query(None, description="Filter by log level"),
+    start_time: datetime | None = Query(None, description="Start of time range"),
+    end_time: datetime | None = Query(None, description="End of time range"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     client: StrategyLogsClient = Depends(get_strategy_logs_client),
@@ -86,7 +85,9 @@ async def get_all_logs(
                 StrategyLogEntry(
                     id=log.get("id", 0),
                     strategy=log.get("strategy", ""),
-                    timestamp=datetime.fromisoformat(log["timestamp"]) if isinstance(log.get("timestamp"), str) else log.get("timestamp", datetime.utcnow()),
+                    timestamp=datetime.fromisoformat(log["timestamp"])
+                    if isinstance(log.get("timestamp"), str)
+                    else log.get("timestamp", datetime.utcnow()),
                     log_type=log.get("log_type", ""),
                     level=log.get("level", ""),
                     message=log.get("message", ""),
@@ -109,13 +110,14 @@ async def get_all_logs(
     except Exception as e:
         # Return empty result if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return StrategyLogsResponse(logs=[], total=0, limit=limit, offset=offset)
 
 
 @router.get("/all/runs", response_model=StrategyRunsResponse)
 async def get_all_runs(
-    status: Optional[str] = Query(None, description="Filter by status"),
+    status: str | None = Query(None, description="Filter by status"),
     limit: int = Query(50, ge=1, le=200),
     client: StrategyLogsClient = Depends(get_strategy_logs_client),
 ) -> StrategyRunsResponse:
@@ -137,8 +139,12 @@ async def get_all_runs(
                 StrategyRunSummary(
                     id=run.get("id"),
                     strategy=run.get("strategy", ""),
-                    start_time=datetime.fromisoformat(run["start_time"]) if isinstance(run.get("start_time"), str) else run.get("start_time", datetime.utcnow()),
-                    end_time=datetime.fromisoformat(run["end_time"]) if isinstance(run.get("end_time"), str) and run.get("end_time") else run.get("end_time"),
+                    start_time=datetime.fromisoformat(run["start_time"])
+                    if isinstance(run.get("start_time"), str)
+                    else run.get("start_time", datetime.utcnow()),
+                    end_time=datetime.fromisoformat(run["end_time"])
+                    if isinstance(run.get("end_time"), str) and run.get("end_time")
+                    else run.get("end_time"),
                     duration_seconds=run.get("duration_seconds"),
                     scans_performed=run.get("scans_performed", 0),
                     signals_generated=run.get("signals_generated", 0),
@@ -156,6 +162,7 @@ async def get_all_runs(
     except Exception as e:
         # Return empty result if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return StrategyRunsResponse(runs=[], total=0)
 
@@ -196,6 +203,7 @@ async def cleanup_stale_runs(
     except Exception as e:
         # Return success with 0 cleaned if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return {"success": False, "cleaned": 0, "error": "Strategy logs service unavailable"}
 
@@ -204,14 +212,15 @@ async def cleanup_stale_runs(
 # Strategy-specific routes (parameterized)
 # =============================================================================
 
+
 @router.get("/{strategy}/logs", response_model=StrategyLogsResponse)
 async def get_strategy_logs(
     strategy: str,
-    log_type: Optional[str] = Query(None, description="Filter by log type"),
-    level: Optional[str] = Query(None, description="Filter by log level"),
-    start_time: Optional[datetime] = Query(None, description="Start of time range"),
-    end_time: Optional[datetime] = Query(None, description="End of time range"),
-    market_id: Optional[str] = Query(None, description="Filter by market ID"),
+    log_type: str | None = Query(None, description="Filter by log type"),
+    level: str | None = Query(None, description="Filter by log level"),
+    start_time: datetime | None = Query(None, description="Start of time range"),
+    end_time: datetime | None = Query(None, description="End of time range"),
+    market_id: str | None = Query(None, description="Filter by market ID"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     client: StrategyLogsClient = Depends(get_strategy_logs_client),
@@ -252,7 +261,9 @@ async def get_strategy_logs(
                 StrategyLogEntry(
                     id=log.get("id", 0),
                     strategy=log.get("strategy", ""),
-                    timestamp=datetime.fromisoformat(log["timestamp"]) if isinstance(log.get("timestamp"), str) else log.get("timestamp", datetime.utcnow()),
+                    timestamp=datetime.fromisoformat(log["timestamp"])
+                    if isinstance(log.get("timestamp"), str)
+                    else log.get("timestamp", datetime.utcnow()),
                     log_type=log.get("log_type", ""),
                     level=log.get("level", ""),
                     message=log.get("message", ""),
@@ -275,6 +286,7 @@ async def get_strategy_logs(
     except Exception as e:
         # Return empty result if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return StrategyLogsResponse(logs=[], total=0, limit=limit, offset=offset)
 
@@ -282,7 +294,7 @@ async def get_strategy_logs(
 @router.get("/{strategy}/runs", response_model=StrategyRunsResponse)
 async def get_strategy_runs(
     strategy: str,
-    status: Optional[str] = Query(None, description="Filter by status (running, stopped, error)"),
+    status: str | None = Query(None, description="Filter by status (running, stopped, error)"),
     limit: int = Query(50, ge=1, le=200),
     client: StrategyLogsClient = Depends(get_strategy_logs_client),
 ) -> StrategyRunsResponse:
@@ -305,8 +317,12 @@ async def get_strategy_runs(
                 StrategyRunSummary(
                     id=run.get("id"),
                     strategy=run.get("strategy", ""),
-                    start_time=datetime.fromisoformat(run["start_time"]) if isinstance(run.get("start_time"), str) else run.get("start_time", datetime.utcnow()),
-                    end_time=datetime.fromisoformat(run["end_time"]) if isinstance(run.get("end_time"), str) and run.get("end_time") else run.get("end_time"),
+                    start_time=datetime.fromisoformat(run["start_time"])
+                    if isinstance(run.get("start_time"), str)
+                    else run.get("start_time", datetime.utcnow()),
+                    end_time=datetime.fromisoformat(run["end_time"])
+                    if isinstance(run.get("end_time"), str) and run.get("end_time")
+                    else run.get("end_time"),
                     duration_seconds=run.get("duration_seconds"),
                     scans_performed=run.get("scans_performed", 0),
                     signals_generated=run.get("signals_generated", 0),
@@ -324,6 +340,7 @@ async def get_strategy_runs(
     except Exception as e:
         # Return empty result if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return StrategyRunsResponse(runs=[], total=0)
 
@@ -348,6 +365,7 @@ async def get_current_run(
     except Exception as e:
         # Return not running if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return {"strategy": strategy, "run_id": None, "running": False}
 
@@ -377,7 +395,9 @@ async def get_scan_summaries(
             hours=hours,
             summaries=[
                 ScanSummary(
-                    minute=datetime.fromisoformat(s["minute"]) if isinstance(s.get("minute"), str) else s.get("minute", datetime.utcnow()),
+                    minute=datetime.fromisoformat(s["minute"])
+                    if isinstance(s.get("minute"), str)
+                    else s.get("minute", datetime.utcnow()),
                     scan_count=s.get("scan_count", 0),
                     opportunities=s.get("opportunities", 0),
                     signals=s.get("signals", 0),
@@ -390,5 +410,6 @@ async def get_scan_summaries(
     except Exception as e:
         # Return empty result if strategy logs service is unavailable
         import logging
+
         logging.getLogger(__name__).warning(f"Strategy logs service unavailable: {e}")
         return ScanSummariesResponse(strategy=strategy, hours=hours, summaries=[])

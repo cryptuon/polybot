@@ -20,14 +20,13 @@ Key Features:
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.client import PolymarketClient
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
-
 
 # -----------------------------------------------------------------------------
 # Data Classes
@@ -59,14 +58,14 @@ class WalletInfo:
     """
 
     address: str
-    label: Optional[str] = None
+    label: str | None = None
     balance: float = 0.0
     pnl_30d: float = 0.0
     win_rate: float = 0.0
 
     # Market ID -> WhalePosition (captures direction)
-    positions: Dict[str, WhalePosition] = field(default_factory=dict)
-    last_updated: Optional[datetime] = None
+    positions: dict[str, WhalePosition] = field(default_factory=dict)
+    last_updated: datetime | None = None
 
     # Track copy performance for this specific whale
     copies_attempted: int = 0
@@ -156,7 +155,7 @@ class CopyTradeStrategy(BaseStrategy):
     name = "copy_trade"
     description = "Mirror trades of successful traders"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize copy trade strategy.
 
         Args:
@@ -165,15 +164,15 @@ class CopyTradeStrategy(BaseStrategy):
         super().__init__(settings)
 
         # Whale tracking
-        self._whales: Dict[str, WalletInfo] = {}  # address -> WalletInfo
-        self._client: Optional[PolymarketClient] = None
-        self._last_scan: Optional[datetime] = None
+        self._whales: dict[str, WalletInfo] = {}  # address -> WalletInfo
+        self._client: PolymarketClient | None = None
+        self._last_scan: datetime | None = None
 
         # Copied position tracking with full details
-        self._copied_positions: Dict[str, CopiedPosition] = {}  # market_id -> CopiedPosition
+        self._copied_positions: dict[str, CopiedPosition] = {}  # market_id -> CopiedPosition
 
         # Cooldown tracking: market_id -> last signal timestamp
-        self._signal_cooldowns: Dict[str, datetime] = {}
+        self._signal_cooldowns: dict[str, datetime] = {}
 
     def _get_config(self) -> StrategyConfig:
         """Get copy trade config from settings.
@@ -339,12 +338,10 @@ class CopyTradeStrategy(BaseStrategy):
             await self._detect_changes(whale, old_positions)
 
         except Exception as e:
-            self._logger.warning(
-                f"Failed to fetch positions for whale {address[:8]}...: {e}"
-            )
+            self._logger.warning(f"Failed to fetch positions for whale {address[:8]}...: {e}")
 
     async def _detect_changes(
-        self, whale: WalletInfo, old_positions: Dict[str, WhalePosition]
+        self, whale: WalletInfo, old_positions: dict[str, WhalePosition]
     ) -> None:
         """Detect position changes for a whale and log them.
 
@@ -378,8 +375,7 @@ class CopyTradeStrategy(BaseStrategy):
                     copied = self._copied_positions[market_id]
                     if copied.whale_address == whale.address:
                         self._logger.info(
-                            f"Will exit our copy in {market_id[:8]}... "
-                            f"(whale exited)"
+                            f"Will exit our copy in {market_id[:8]}... (whale exited)"
                         )
 
     # -------------------------------------------------------------------------
@@ -457,7 +453,7 @@ class CopyTradeStrategy(BaseStrategy):
         """
         return self.copy_config.min_price <= price <= self.copy_config.max_price
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for copy trade opportunities.
 
         Checks if any tracked whales have positions in this market
@@ -469,7 +465,7 @@ class CopyTradeStrategy(BaseStrategy):
         Returns:
             List of signals (usually 0 or 1).
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
 
         # Trigger periodic whale position scan
         now = datetime.utcnow()
@@ -606,8 +602,7 @@ class CopyTradeStrategy(BaseStrategy):
         if not copied:
             # Not tracking this copy anymore - exit
             self._logger.info(
-                f"Exit copy trade {position.market_id[:8]}...: "
-                f"no longer tracking (stale copy)"
+                f"Exit copy trade {position.market_id[:8]}...: no longer tracking (stale copy)"
             )
             return True
 
@@ -677,7 +672,7 @@ class CopyTradeStrategy(BaseStrategy):
     # Introspection Methods
     # -------------------------------------------------------------------------
 
-    def get_tracked_whales(self) -> List[Dict[str, Any]]:
+    def get_tracked_whales(self) -> list[dict[str, Any]]:
         """Get list of tracked whales with their stats.
 
         Returns:
@@ -697,7 +692,7 @@ class CopyTradeStrategy(BaseStrategy):
             for w in self._whales.values()
         ]
 
-    def get_copied_positions(self) -> Dict[str, Dict[str, Any]]:
+    def get_copied_positions(self) -> dict[str, dict[str, Any]]:
         """Get details of positions we're currently copying.
 
         Returns:
@@ -715,7 +710,7 @@ class CopyTradeStrategy(BaseStrategy):
             for market_id, cp in self._copied_positions.items()
         }
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get strategy statistics.
 
         Returns:
@@ -729,8 +724,6 @@ class CopyTradeStrategy(BaseStrategy):
             "active_copies": len(self._copied_positions),
             "total_copies_attempted": total_copies,
             "total_copies_profitable": profitable_copies,
-            "overall_success_rate": (
-                profitable_copies / total_copies if total_copies > 0 else 0.0
-            ),
+            "overall_success_rate": (profitable_copies / total_copies if total_copies > 0 else 0.0),
             "markets_on_cooldown": len(self._signal_cooldowns),
         }

@@ -2,13 +2,12 @@
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any
 
 from polybot.config import Settings, get_settings
 from polybot.risk.exposure import VenueExposure
 from polybot.risk.hedge import HedgeCalculator
 from polybot.risk.models import (
-    AssetClass,
     HedgeRecommendation,
     RiskAlert,
     RiskCheckResult,
@@ -54,7 +53,7 @@ class RiskManager:
             print(f"Rejected: {result.reason}")
     """
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize risk manager.
 
         Args:
@@ -83,7 +82,7 @@ class RiskManager:
 
         # State tracking
         self._open_orders_count = 0
-        self._last_snapshot_time: Optional[datetime] = None
+        self._last_snapshot_time: datetime | None = None
         self._snapshot_interval = timedelta(seconds=risk_config.snapshot_interval_sec)
 
         # Shadow mode flag
@@ -110,7 +109,7 @@ class RiskManager:
         logger.info(f"Registered venue for risk tracking: {venue}")
         return exposure
 
-    def get_venue_exposure(self, venue: str) -> Optional[VenueExposure]:
+    def get_venue_exposure(self, venue: str) -> VenueExposure | None:
         """Get exposure tracker for a venue.
 
         Args:
@@ -132,7 +131,7 @@ class RiskManager:
         side: str,
         size: float,
         price: float,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
     ) -> RiskCheckResult:
         """Perform pre-trade risk validation.
 
@@ -256,7 +255,7 @@ class RiskManager:
         self,
         venue: str,
         symbol: str,
-        token_id: Optional[str] = None,
+        token_id: str | None = None,
         realized_pnl: float = 0,
     ) -> None:
         """Record position close.
@@ -310,7 +309,7 @@ class RiskManager:
     # Hedging
     # =========================================================================
 
-    def get_hedge_recommendation(self) -> Optional[HedgeRecommendation]:
+    def get_hedge_recommendation(self) -> HedgeRecommendation | None:
         """Get current hedge recommendation.
 
         Returns:
@@ -318,7 +317,7 @@ class RiskManager:
         """
         return self._hedge_calc.calculate_delta_hedge()
 
-    def get_hedge_status(self) -> Dict:
+    def get_hedge_status(self) -> dict:
         """Get hedging status.
 
         Returns:
@@ -365,7 +364,7 @@ class RiskManager:
                 RiskAlert(
                     alert_type="daily_loss",
                     severity="warning",
-                    message=f"Daily loss approaching limit",
+                    message="Daily loss approaching limit",
                     current_value=self._portfolio.total_daily_pnl,
                     threshold=-self._daily_loss_limit_usd,
                 )
@@ -377,7 +376,7 @@ class RiskManager:
                 RiskAlert(
                     alert_type="delta_breach",
                     severity="warning",
-                    message=f"Net delta approaching limit",
+                    message="Net delta approaching limit",
                     current_value=self._portfolio.net_delta,
                     threshold=self._max_delta,
                 )
@@ -391,7 +390,7 @@ class RiskManager:
         """
         self._alerts.append(alert)
         if len(self._alerts) > self._max_alerts:
-            self._alerts = self._alerts[-self._max_alerts:]
+            self._alerts = self._alerts[-self._max_alerts :]
         logger.warning(f"Risk alert: {alert.message}")
 
     def get_alerts(self, limit: int = 10) -> list[RiskAlert]:
@@ -409,7 +408,7 @@ class RiskManager:
     # Risk Status
     # =========================================================================
 
-    def get_risk_status(self) -> Dict[str, Any]:
+    def get_risk_status(self) -> dict[str, Any]:
         """Get comprehensive risk status.
 
         Returns:
@@ -490,7 +489,7 @@ class RiskManager:
     # Serialization
     # =========================================================================
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Serialize for API response.
 
         Returns:
@@ -511,7 +510,7 @@ class RiskManager:
 # Global Instance
 # =========================================================================
 
-_risk_manager: Optional[RiskManager] = None
+_risk_manager: RiskManager | None = None
 
 
 def get_risk_manager() -> RiskManager:

@@ -1,10 +1,9 @@
 """Pydantic schemas for API requests and responses."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
-
 
 # =============================================================================
 # Market Schemas
@@ -16,25 +15,25 @@ class MarketResponse(BaseModel):
 
     id: str
     question: str
-    slug: Optional[str] = None
-    description: Optional[str] = None
+    slug: str | None = None
+    description: str | None = None
     outcome_yes_token: str
     outcome_no_token: str
-    yes_price: Optional[float] = None
-    no_price: Optional[float] = None
-    spread: Optional[float] = None
-    volume_24h: Optional[float] = None
-    liquidity: Optional[float] = None
+    yes_price: float | None = None
+    no_price: float | None = None
+    spread: float | None = None
+    volume_24h: float | None = None
+    liquidity: float | None = None
     active: bool = True
     closed: bool = False
-    end_date: Optional[datetime] = None
-    tags: List[str] = Field(default_factory=list)
+    end_date: datetime | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class MarketListResponse(BaseModel):
     """List of markets response."""
 
-    markets: List[MarketResponse]
+    markets: list[MarketResponse]
     total: int
     offset: int
     limit: int
@@ -52,11 +51,11 @@ class OrderBookResponse(BaseModel):
 
     market_id: str
     token_id: str
-    bids: List[OrderBookLevel]
-    asks: List[OrderBookLevel]
-    best_bid: Optional[float] = None
-    best_ask: Optional[float] = None
-    spread: Optional[float] = None
+    bids: list[OrderBookLevel]
+    asks: list[OrderBookLevel]
+    best_bid: float | None = None
+    best_ask: float | None = None
+    spread: float | None = None
     timestamp: datetime
 
 
@@ -70,7 +69,7 @@ class StrategyConfig(BaseModel):
 
     enabled: bool
     shadow: bool = False  # Shadow mode: generate signals but don't execute
-    config: Dict[str, Any] = Field(default_factory=dict)
+    config: dict[str, Any] = Field(default_factory=dict)
 
 
 class StrategyResponse(BaseModel):
@@ -83,13 +82,13 @@ class StrategyResponse(BaseModel):
     running: bool
     positions: int
     signals_sent: int
-    config: Dict[str, Any] = Field(default_factory=dict)
+    config: dict[str, Any] = Field(default_factory=dict)
 
 
 class StrategyListResponse(BaseModel):
     """List of strategies response."""
 
-    strategies: List[StrategyResponse]
+    strategies: list[StrategyResponse]
 
 
 class StrategyToggleRequest(BaseModel):
@@ -107,7 +106,7 @@ class ShadowToggleRequest(BaseModel):
 class StrategyUpdateRequest(BaseModel):
     """Request to update strategy config."""
 
-    config: Dict[str, Any]
+    config: dict[str, Any]
 
 
 # =============================================================================
@@ -138,16 +137,16 @@ class OrderResponse(BaseModel):
     order_type: str
     status: str
     filled_size: float
-    average_fill_price: Optional[float] = None
-    strategy: Optional[str] = None
+    average_fill_price: float | None = None
+    strategy: str | None = None
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
 
 
 class OrderListResponse(BaseModel):
     """List of orders response."""
 
-    orders: List[OrderResponse]
+    orders: list[OrderResponse]
     total: int
 
 
@@ -165,19 +164,19 @@ class PositionResponse(BaseModel):
     side: str
     size: float
     entry_price: float
-    current_price: Optional[float] = None
+    current_price: float | None = None
     status: str
     realized_pnl: float
-    unrealized_pnl: Optional[float] = None
-    strategy: Optional[str] = None
+    unrealized_pnl: float | None = None
+    strategy: str | None = None
     opened_at: datetime
-    closed_at: Optional[datetime] = None
+    closed_at: datetime | None = None
 
 
 class PositionListResponse(BaseModel):
     """List of positions response."""
 
-    positions: List[PositionResponse]
+    positions: list[PositionResponse]
     total: int
     total_value: float
     total_pnl: float
@@ -186,7 +185,7 @@ class PositionListResponse(BaseModel):
 class PositionCloseRequest(BaseModel):
     """Request to close a position."""
 
-    price: Optional[float] = None  # Optional limit price
+    price: float | None = None  # Optional limit price
 
 
 # =============================================================================
@@ -213,7 +212,7 @@ class DailyStatsResponse(BaseModel):
     """Daily statistics response."""
 
     date: datetime
-    strategy: Optional[str] = None
+    strategy: str | None = None
     trades: int
     wins: int
     losses: int
@@ -225,7 +224,7 @@ class DailyStatsResponse(BaseModel):
 class AnalyticsHistoryResponse(BaseModel):
     """Analytics history response."""
 
-    days: List[DailyStatsResponse]
+    days: list[DailyStatsResponse]
     summary: PerformanceSummary
 
 
@@ -237,7 +236,7 @@ class PriceCandle(BaseModel):
     high: float
     low: float
     close: float
-    volume: Optional[float] = None
+    volume: float | None = None
 
 
 class PriceHistoryResponse(BaseModel):
@@ -245,7 +244,7 @@ class PriceHistoryResponse(BaseModel):
 
     market_id: str
     interval: str
-    candles: List[PriceCandle]
+    candles: list[PriceCandle]
 
 
 # =============================================================================
@@ -266,14 +265,14 @@ class SettingsResponse(BaseModel):
     """Settings response."""
 
     risk: RiskSettings
-    strategies: Dict[str, StrategyConfig]
+    strategies: dict[str, StrategyConfig]
 
 
 class SettingsUpdateRequest(BaseModel):
     """Request to update settings."""
 
-    risk: Optional[RiskSettings] = None
-    strategies: Optional[Dict[str, StrategyConfig]] = None
+    risk: RiskSettings | None = None
+    strategies: dict[str, StrategyConfig] | None = None
 
 
 # =============================================================================
@@ -286,14 +285,14 @@ class ServiceStatus(BaseModel):
 
     name: str
     status: str
-    pid: Optional[int] = None
-    error: Optional[str] = None
+    pid: int | None = None
+    error: str | None = None
 
 
 class SystemStatusResponse(BaseModel):
     """System status response."""
 
-    services: List[ServiceStatus]
+    services: list[ServiceStatus]
     healthy: bool
     uptime_seconds: float
 
@@ -305,7 +304,7 @@ class RiskStatusResponse(BaseModel):
     total_exposure: float
     open_orders: int
     open_positions: int
-    risk_limits: Dict[str, float]
+    risk_limits: dict[str, float]
 
 
 # =============================================================================
@@ -317,15 +316,15 @@ class WSMessage(BaseModel):
     """WebSocket message."""
 
     type: str
-    data: Dict[str, Any]
+    data: dict[str, Any]
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 
 class WSSubscribeRequest(BaseModel):
     """WebSocket subscription request."""
 
-    channels: List[str]  # "prices", "orders", "positions", "events"
-    market_ids: Optional[List[str]] = None
+    channels: list[str]  # "prices", "orders", "positions", "events"
+    market_ids: list[str] | None = None
 
 
 # =============================================================================
@@ -342,20 +341,20 @@ class StrategyLogEntry(BaseModel):
     log_type: str
     level: str
     message: str
-    market_id: Optional[str] = None
-    token_id: Optional[str] = None
-    price: Optional[float] = None
-    size: Optional[float] = None
-    action: Optional[str] = None
-    reason: Optional[str] = None
-    confidence: Optional[float] = None
-    metadata: Optional[Dict[str, Any]] = None
+    market_id: str | None = None
+    token_id: str | None = None
+    price: float | None = None
+    size: float | None = None
+    action: str | None = None
+    reason: str | None = None
+    confidence: float | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class StrategyLogsResponse(BaseModel):
     """Strategy logs list response."""
 
-    logs: List[StrategyLogEntry]
+    logs: list[StrategyLogEntry]
     total: int
     limit: int
     offset: int
@@ -364,24 +363,24 @@ class StrategyLogsResponse(BaseModel):
 class StrategyRunSummary(BaseModel):
     """Strategy run session summary."""
 
-    id: Optional[int] = None
+    id: int | None = None
     strategy: str
     start_time: datetime
-    end_time: Optional[datetime] = None
-    duration_seconds: Optional[int] = None
+    end_time: datetime | None = None
+    duration_seconds: int | None = None
     scans_performed: int = 0
     signals_generated: int = 0
     entries: int = 0
     exits: int = 0
     errors: int = 0
     status: str = "running"
-    config: Optional[Dict[str, Any]] = None
+    config: dict[str, Any] | None = None
 
 
 class StrategyRunsResponse(BaseModel):
     """Strategy runs list response."""
 
-    runs: List[StrategyRunSummary]
+    runs: list[StrategyRunSummary]
     total: int
 
 
@@ -392,7 +391,7 @@ class ScanSummary(BaseModel):
     scan_count: int
     opportunities: int
     signals: int
-    avg_scan_duration_ms: Optional[float] = None
+    avg_scan_duration_ms: float | None = None
 
 
 class ScanSummariesResponse(BaseModel):
@@ -400,4 +399,4 @@ class ScanSummariesResponse(BaseModel):
 
     strategy: str
     hours: int
-    summaries: List[ScanSummary]
+    summaries: list[ScanSummary]

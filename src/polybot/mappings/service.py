@@ -4,11 +4,11 @@ import asyncio
 import logging
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import yaml
 
-from polybot.config import Settings, get_settings
+from polybot.config import Settings
 from polybot.core.nng import NNGReplier
 from polybot.mappings.models import (
     ClassificationResult,
@@ -16,8 +16,6 @@ from polybot.mappings.models import (
     EventMapping,
     InstrumentType,
     MappingConfidence,
-    MappingQuery,
-    MappingResponse,
     UnderlyingInstrument,
 )
 from polybot.mappings.pattern_matcher import PatternMatcher
@@ -46,20 +44,20 @@ class MappingService(BaseService):
 
     name = "mapping"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize mapping service."""
         super().__init__(settings)
 
-        self._store: Optional[MappingStore] = None
-        self._matcher: Optional[PatternMatcher] = None
-        self._replier: Optional[NNGReplier] = None
+        self._store: MappingStore | None = None
+        self._matcher: PatternMatcher | None = None
+        self._replier: NNGReplier | None = None
 
         # In-memory cache
-        self._cache: Dict[str, EventMapping] = {}
+        self._cache: dict[str, EventMapping] = {}
         self._cache_ttl_sec = 300  # 5 minutes
 
         # Hedge instrument mappings from config
-        self._hedge_instruments: Dict[str, List[Dict]] = {}
+        self._hedge_instruments: dict[str, list[dict]] = {}
 
     async def _on_start(self) -> None:
         """Initialize service resources."""
@@ -116,7 +114,7 @@ class MappingService(BaseService):
                 self._logger.error(f"Request handling error: {e}")
                 await self._replier.reply({"success": False, "error": str(e)})
 
-    async def _handle_request(self, msg: Dict[str, Any]) -> Dict[str, Any]:
+    async def _handle_request(self, msg: dict[str, Any]) -> dict[str, Any]:
         """Handle incoming request.
 
         Args:
@@ -223,9 +221,9 @@ class MappingService(BaseService):
 
     def get_mapping(
         self,
-        event_id: Optional[str] = None,
-        market_id: Optional[str] = None,
-    ) -> Optional[EventMapping]:
+        event_id: str | None = None,
+        market_id: str | None = None,
+    ) -> EventMapping | None:
         """Get an existing mapping.
 
         Args:
@@ -257,7 +255,7 @@ class MappingService(BaseService):
         question: str,
         market_id: str,
         venue: str = "polymarket",
-        event_id: Optional[str] = None,
+        event_id: str | None = None,
     ) -> EventMapping:
         """Create a new mapping from event question.
 
@@ -308,7 +306,7 @@ class MappingService(BaseService):
 
         return mapping
 
-    def get_hedge_instruments(self, base_asset: str) -> List[UnderlyingInstrument]:
+    def get_hedge_instruments(self, base_asset: str) -> list[UnderlyingInstrument]:
         """Get hedge instruments for an asset.
 
         Args:
@@ -352,10 +350,10 @@ class MappingService(BaseService):
 
     def list_mappings(
         self,
-        category: Optional[EventCategory] = None,
-        base_asset: Optional[str] = None,
+        category: EventCategory | None = None,
+        base_asset: str | None = None,
         limit: int = 100,
-    ) -> List[EventMapping]:
+    ) -> list[EventMapping]:
         """List mappings with optional filters.
 
         Args:
@@ -376,7 +374,7 @@ class MappingService(BaseService):
         else:
             return self._store.get_active_mappings(limit=limit)
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get mapping statistics."""
         if not self._store:
             return {"total": 0}
@@ -392,7 +390,7 @@ class MappingService(BaseService):
 # Global Instance
 # =========================================================================
 
-_mapping_service: Optional[MappingService] = None
+_mapping_service: MappingService | None = None
 
 
 def get_mapping_service() -> MappingService:

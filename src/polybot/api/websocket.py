@@ -4,13 +4,12 @@ import asyncio
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Set
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from polybot.core.nng import NNGSubscriber
 from polybot.config import get_settings
-
+from polybot.core.nng import NNGSubscriber
 
 logger = logging.getLogger(__name__)
 
@@ -19,10 +18,10 @@ class ConnectionManager:
     """Manages WebSocket connections for real-time updates."""
 
     def __init__(self) -> None:
-        self._connections: Set[WebSocket] = set()
-        self._subscriptions: Dict[WebSocket, Set[str]] = {}
+        self._connections: set[WebSocket] = set()
+        self._subscriptions: dict[WebSocket, set[str]] = {}
         self._running = False
-        self._tasks: List[asyncio.Task[Any]] = []
+        self._tasks: list[asyncio.Task[Any]] = []
 
     async def connect(self, websocket: WebSocket) -> None:
         """Accept a new WebSocket connection."""
@@ -37,23 +36,25 @@ class ConnectionManager:
         self._subscriptions.pop(websocket, None)
         logger.info(f"WebSocket disconnected: {len(self._connections)} total")
 
-    async def subscribe(self, websocket: WebSocket, channels: List[str]) -> None:
+    async def subscribe(self, websocket: WebSocket, channels: list[str]) -> None:
         """Subscribe a connection to channels."""
         if websocket in self._subscriptions:
             self._subscriptions[websocket].update(channels)
 
-    async def unsubscribe(self, websocket: WebSocket, channels: List[str]) -> None:
+    async def unsubscribe(self, websocket: WebSocket, channels: list[str]) -> None:
         """Unsubscribe a connection from channels."""
         if websocket in self._subscriptions:
             self._subscriptions[websocket] -= set(channels)
 
-    async def broadcast(self, channel: str, message: Dict[str, Any]) -> None:
+    async def broadcast(self, channel: str, message: dict[str, Any]) -> None:
         """Broadcast message to all subscribed connections."""
-        payload = json.dumps({
-            "channel": channel,
-            "data": message,
-            "timestamp": datetime.utcnow().isoformat(),
-        })
+        payload = json.dumps(
+            {
+                "channel": channel,
+                "data": message,
+                "timestamp": datetime.utcnow().isoformat(),
+            }
+        )
 
         disconnected = []
 
@@ -69,7 +70,7 @@ class ConnectionManager:
         for ws in disconnected:
             self.disconnect(ws)
 
-    async def send_personal(self, websocket: WebSocket, message: Dict[str, Any]) -> None:
+    async def send_personal(self, websocket: WebSocket, message: dict[str, Any]) -> None:
         """Send message to a specific connection."""
         try:
             await websocket.send_text(json.dumps(message))
@@ -91,10 +92,7 @@ class ConnectionManager:
         # Each service publishes to its own event address
         for service in ["scanner", "executor", "analytics"]:
             event_task = asyncio.create_task(
-                self._bridge_channel(
-                    settings.nng.service_events_address(service),
-                    "events"
-                )
+                self._bridge_channel(settings.nng.service_events_address(service), "events")
             )
             self._tasks.append(event_task)
 
@@ -144,33 +142,45 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if msg_type == "subscribe":
                     channels = message.get("channels", [])
                     await manager.subscribe(websocket, channels)
-                    await manager.send_personal(websocket, {
-                        "type": "subscribed",
-                        "channels": channels,
-                    })
+                    await manager.send_personal(
+                        websocket,
+                        {
+                            "type": "subscribed",
+                            "channels": channels,
+                        },
+                    )
 
                 elif msg_type == "unsubscribe":
                     channels = message.get("channels", [])
                     await manager.unsubscribe(websocket, channels)
-                    await manager.send_personal(websocket, {
-                        "type": "unsubscribed",
-                        "channels": channels,
-                    })
+                    await manager.send_personal(
+                        websocket,
+                        {
+                            "type": "unsubscribed",
+                            "channels": channels,
+                        },
+                    )
 
                 elif msg_type == "ping":
                     await manager.send_personal(websocket, {"type": "pong"})
 
                 else:
-                    await manager.send_personal(websocket, {
-                        "type": "error",
-                        "message": f"Unknown message type: {msg_type}",
-                    })
+                    await manager.send_personal(
+                        websocket,
+                        {
+                            "type": "error",
+                            "message": f"Unknown message type: {msg_type}",
+                        },
+                    )
 
             except json.JSONDecodeError:
-                await manager.send_personal(websocket, {
-                    "type": "error",
-                    "message": "Invalid JSON",
-                })
+                await manager.send_personal(
+                    websocket,
+                    {
+                        "type": "error",
+                        "message": "Invalid JSON",
+                    },
+                )
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)

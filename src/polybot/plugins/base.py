@@ -5,7 +5,7 @@ for probability prediction in the AI Model strategy.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -19,7 +19,7 @@ class MarketContext(BaseModel):
 
     market_id: str = Field(description="Market condition ID")
     question: str = Field(description="Market question text")
-    description: Optional[str] = Field(default=None, description="Market description")
+    description: str | None = Field(default=None, description="Market description")
 
     # Current prices
     current_yes_price: float = Field(description="Current YES price (0-1)")
@@ -27,19 +27,19 @@ class MarketContext(BaseModel):
     spread: float = Field(description="Current bid-ask spread")
 
     # Volume and liquidity
-    volume_24h: Optional[float] = Field(default=None, description="24h volume in USD")
-    liquidity: Optional[float] = Field(default=None, description="Current liquidity")
+    volume_24h: float | None = Field(default=None, description="24h volume in USD")
+    liquidity: float | None = Field(default=None, description="Current liquidity")
 
     # Timing
-    end_date: Optional[str] = Field(default=None, description="Market end date ISO string")
-    hours_remaining: Optional[float] = Field(default=None, description="Hours until resolution")
+    end_date: str | None = Field(default=None, description="Market end date ISO string")
+    hours_remaining: float | None = Field(default=None, description="Hours until resolution")
 
     # Categorization
-    tags: List[str] = Field(default_factory=list, description="Market tags/categories")
-    event_title: Optional[str] = Field(default=None, description="Parent event title")
+    tags: list[str] = Field(default_factory=list, description="Market tags/categories")
+    event_title: str | None = Field(default=None, description="Parent event title")
 
     # Historical data (optional - plugin can request more)
-    price_history: Optional[List[Dict[str, Any]]] = Field(
+    price_history: list[dict[str, Any]] | None = Field(
         default=None, description="Recent price history"
     )
 
@@ -54,16 +54,12 @@ class Prediction(BaseModel):
     yes_probability: float = Field(
         ge=0, le=1, description="Predicted probability of YES outcome (0-1)"
     )
-    confidence: float = Field(
-        ge=0, le=1, description="Model's confidence in prediction (0-1)"
-    )
-    reasoning: Optional[str] = Field(
-        default=None, description="Optional explanation of prediction"
-    )
+    confidence: float = Field(ge=0, le=1, description="Model's confidence in prediction (0-1)")
+    reasoning: str | None = Field(default=None, description="Optional explanation of prediction")
 
     # Additional metadata
-    model_version: Optional[str] = Field(default=None, description="Model version used")
-    features_used: Optional[List[str]] = Field(
+    model_version: str | None = Field(default=None, description="Model version used")
+    features_used: list[str] | None = Field(
         default=None, description="Features that influenced prediction"
     )
 
@@ -126,7 +122,7 @@ class AIModelPlugin(ABC):
     max_context_length: int = 10000
 
     @abstractmethod
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """Initialize the model.
 
         Called once when the plugin is loaded. Use this to:
@@ -166,7 +162,7 @@ class AIModelPlugin(ABC):
         """
         pass
 
-    async def predict_batch(self, contexts: List[MarketContext]) -> List[Prediction]:
+    async def predict_batch(self, contexts: list[MarketContext]) -> list[Prediction]:
         """Batch prediction for multiple markets.
 
         Override for efficient batch processing. Default implementation
@@ -200,7 +196,7 @@ class AIModelPlugin(ABC):
         """
         pass
 
-    def get_info(self) -> Dict[str, Any]:
+    def get_info(self) -> dict[str, Any]:
         """Get plugin information.
 
         Returns:

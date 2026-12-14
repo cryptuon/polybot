@@ -5,11 +5,10 @@ by sending commands to the StrategyRunnerService.
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
-
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +23,7 @@ class StrategyRunnerClient:
     def __init__(self) -> None:
         """Initialize the client."""
         self._settings = get_settings()
-        self._requester: Optional[NNGRequester] = None
+        self._requester: NNGRequester | None = None
         self._connected = False
 
     async def connect(self) -> None:
@@ -44,7 +43,7 @@ class StrategyRunnerClient:
             self._requester = None
             self._connected = False
 
-    async def _command(self, command: str, params: Optional[Dict[str, Any]] = None) -> Any:
+    async def _command(self, command: str, params: dict[str, Any] | None = None) -> Any:
         """Send a command to the strategy runner.
 
         Args:
@@ -78,7 +77,7 @@ class StrategyRunnerClient:
             logger.error(f"Strategy runner command error: {e}")
             raise
 
-    async def get_status(self) -> Dict[str, Any]:
+    async def get_status(self) -> dict[str, Any]:
         """Get status of all strategies.
 
         Returns:
@@ -142,7 +141,7 @@ class StrategyRunnerClient:
 
 
 # Module-level client instance
-_client: Optional[StrategyRunnerClient] = None
+_client: StrategyRunnerClient | None = None
 
 
 async def get_strategy_runner_client() -> StrategyRunnerClient:

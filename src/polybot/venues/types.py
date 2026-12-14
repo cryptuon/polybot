@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List
 
 
 class VenueType(str, Enum):
@@ -65,7 +64,7 @@ class VenueCapabilities:
     requires_compliance_review: bool = False
     is_dex: bool = False
     settlement_currency: str = "USD"
-    supported_market_types: List[MarketType] = field(default_factory=list)
+    supported_market_types: list[MarketType] = field(default_factory=list)
 
 
 # Pre-defined capabilities for each venue

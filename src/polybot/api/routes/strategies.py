@@ -5,22 +5,21 @@ Analytics queries are routed through the analytics service via IPC.
 """
 
 import dataclasses
-from typing import Dict, Any, List
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from polybot.api.schemas import (
-    StrategyResponse,
+    ShadowToggleRequest,
     StrategyListResponse,
+    StrategyResponse,
     StrategyToggleRequest,
     StrategyUpdateRequest,
-    ShadowToggleRequest,
 )
-from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.analytics_client import AnalyticsClient, get_analytics_client
+from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_runner_client import StrategyRunnerClient, get_strategy_runner_client
 from polybot.strategies import STRATEGY_REGISTRY
-
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
 
@@ -28,17 +27,18 @@ router = APIRouter(prefix="/strategies", tags=["strategies"])
 # Map strategy names to their config classes
 STRATEGY_CONFIG_CLASSES = {}
 
+
 def _init_config_classes():
     """Initialize config class mapping from strategy modules."""
-    from polybot.strategies.arbitrage import ArbitrageConfig
-    from polybot.strategies.stat_arb import StatArbConfig
     from polybot.strategies.ai_model import AIModelConfig
-    from polybot.strategies.spread_farm import SpreadFarmConfig
-    from polybot.strategies.copy_trade import CopyTradeConfig
-    from polybot.strategies.resolution_arb import ResolutionArbConfig
+    from polybot.strategies.arbitrage import ArbitrageConfig
     from polybot.strategies.calendar_spread import CalendarSpreadConfig
+    from polybot.strategies.copy_trade import CopyTradeConfig
     from polybot.strategies.momentum import MomentumConfig
     from polybot.strategies.poll_divergence import PollDivergenceConfig
+    from polybot.strategies.resolution_arb import ResolutionArbConfig
+    from polybot.strategies.spread_farm import SpreadFarmConfig
+    from polybot.strategies.stat_arb import StatArbConfig
     from polybot.strategies.volume_spike import VolumeSpikeConfig
 
     global STRATEGY_CONFIG_CLASSES
@@ -55,10 +55,11 @@ def _init_config_classes():
         "volume_spike": VolumeSpikeConfig,
     }
 
+
 _init_config_classes()
 
 
-def get_default_config(name: str) -> Dict[str, Any]:
+def get_default_config(name: str) -> dict[str, Any]:
     """Get default configuration values for a strategy."""
     config_class = STRATEGY_CONFIG_CLASSES.get(name)
     if not config_class:
@@ -80,8 +81,8 @@ def get_default_config(name: str) -> Dict[str, Any]:
 
 def get_strategy_info(
     name: str,
-    db_config: Dict[str, Any] | None,
-    runner_status: Dict[str, Any] | None = None,
+    db_config: dict[str, Any] | None,
+    runner_status: dict[str, Any] | None = None,
 ) -> StrategyResponse:
     """Build strategy response from registry and config."""
     strategy_class = STRATEGY_REGISTRY.get(name)
@@ -104,7 +105,11 @@ def get_strategy_info(
         status_info = runner_status[name]
         running = status_info.get("status") == "running"
         stats = status_info.get("stats", {})
-        positions = len(stats.get("positions", {})) if isinstance(stats.get("positions"), dict) else stats.get("positions", 0)
+        positions = (
+            len(stats.get("positions", {}))
+            if isinstance(stats.get("positions"), dict)
+            else stats.get("positions", 0)
+        )
         signals_sent = stats.get("signals_sent", 0)
 
     return StrategyResponse(
@@ -357,19 +362,21 @@ async def get_correlations(
 
     correlations = []
     for corr in raw_correlations:
-        correlations.append({
-            "market_a": {
-                "id": corr["market_a"],
-                "question": market_names.get(corr["market_a"], "Unknown"),
-            },
-            "market_b": {
-                "id": corr["market_b"],
-                "question": market_names.get(corr["market_b"], "Unknown"),
-            },
-            "correlation": corr["correlation"],
-            "lookback_hours": corr["lookback_hours"],
-            "calculated_at": corr["calculated_at"],
-        })
+        correlations.append(
+            {
+                "market_a": {
+                    "id": corr["market_a"],
+                    "question": market_names.get(corr["market_a"], "Unknown"),
+                },
+                "market_b": {
+                    "id": corr["market_b"],
+                    "question": market_names.get(corr["market_b"], "Unknown"),
+                },
+                "correlation": corr["correlation"],
+                "lookback_hours": corr["lookback_hours"],
+                "calculated_at": corr["calculated_at"],
+            }
+        )
 
     return {
         "total": len(correlations),
@@ -405,12 +412,14 @@ async def get_correlated_pairs(
     enriched = []
     for corr in correlations:
         other_market = await state.get_market(corr["market_id"])
-        enriched.append({
-            "market_id": corr["market_id"],
-            "question": other_market.question if other_market else "Unknown",
-            "correlation": corr["correlation"],
-            "calculated_at": corr["calculated_at"],
-        })
+        enriched.append(
+            {
+                "market_id": corr["market_id"],
+                "question": other_market.question if other_market else "Unknown",
+                "correlation": corr["correlation"],
+                "calculated_at": corr["calculated_at"],
+            }
+        )
 
     return {
         "market": {
@@ -473,21 +482,23 @@ async def get_stat_arb_opportunities(
                 long_market = market_a
                 short_market = market_b
 
-            opportunities.append({
-                "spread": spread,
-                "spread_pct": f"{spread*100:.2f}%",
-                "correlation": correlation,
-                "long_market": {
-                    "id": long_market.id,
-                    "question": long_market.question[:80],
-                    "price": long_market.yes_price,
-                },
-                "short_market": {
-                    "id": short_market.id,
-                    "question": short_market.question[:80],
-                    "price": short_market.yes_price,
-                },
-            })
+            opportunities.append(
+                {
+                    "spread": spread,
+                    "spread_pct": f"{spread * 100:.2f}%",
+                    "correlation": correlation,
+                    "long_market": {
+                        "id": long_market.id,
+                        "question": long_market.question[:80],
+                        "price": long_market.yes_price,
+                    },
+                    "short_market": {
+                        "id": short_market.id,
+                        "question": short_market.question[:80],
+                        "price": short_market.yes_price,
+                    },
+                }
+            )
 
     # Sort by spread descending
     opportunities.sort(key=lambda x: x["spread"], reverse=True)
@@ -534,10 +545,7 @@ async def get_pair_price_history(
 
     # Get correlation
     correlations = await analytics.get_correlated_markets(market_a, min_correlation=0)
-    correlation = next(
-        (c["correlation"] for c in correlations if c["market_id"] == market_b),
-        None
-    )
+    correlation = next((c["correlation"] for c in correlations if c["market_id"] == market_b), None)
 
     return {
         "market_a": {
@@ -573,12 +581,14 @@ async def list_ai_plugins() -> dict:
     plugin_list = []
     for name, plugin_class in plugins.items():
         instance = plugin_class()
-        plugin_list.append({
-            "name": name,
-            "version": instance.version,
-            "description": instance.description,
-            "supports_batch": instance.supports_batch,
-        })
+        plugin_list.append(
+            {
+                "name": name,
+                "version": instance.version,
+                "description": instance.description,
+                "supports_batch": instance.supports_batch,
+            }
+        )
 
     return {
         "total": len(plugin_list),
@@ -624,8 +634,9 @@ async def get_ai_prediction(
     """
     import json
     from datetime import datetime
-    from polybot.plugins.example_plugin import get_all_plugins
+
     from polybot.plugins.base import MarketContext
+    from polybot.plugins.example_plugin import get_all_plugins
 
     # Get market info
     market = await state.get_market(market_id)
@@ -695,19 +706,15 @@ async def get_ai_prediction(
             "features_used": prediction.features_used,
         },
         "edge": edge,
-        "edge_pct": f"{edge*100:.2f}%",
-        "recommendation": (
-            "BUY YES" if edge > 0.05
-            else "BUY NO" if edge < -0.05
-            else "HOLD"
-        ),
+        "edge_pct": f"{edge * 100:.2f}%",
+        "recommendation": ("BUY YES" if edge > 0.05 else "BUY NO" if edge < -0.05 else "HOLD"),
         "plugin": plugin_name,
     }
 
 
 @router.post("/ai_model/batch_predict")
 async def batch_ai_predict(
-    market_ids: List[str],
+    market_ids: list[str],
     plugin_name: str = Query("simple_heuristic"),
     plugin_config: str = Query("{}"),
     state: StateClient = Depends(get_state_client),
@@ -723,8 +730,9 @@ async def batch_ai_predict(
     """
     import json
     from datetime import datetime
-    from polybot.plugins.example_plugin import get_all_plugins
+
     from polybot.plugins.base import MarketContext
+    from polybot.plugins.example_plugin import get_all_plugins
 
     plugins = get_all_plugins()
     if plugin_name not in plugins:
@@ -770,15 +778,17 @@ async def batch_ai_predict(
             market_price = market.yes_price or 0.5
             edge = pred.yes_probability - market_price
 
-            predictions.append({
-                "market_id": market.id,
-                "question": market.question[:80],
-                "market_price": market_price,
-                "predicted_prob": pred.yes_probability,
-                "confidence": pred.confidence,
-                "edge": edge,
-                "edge_pct": f"{edge*100:.2f}%",
-            })
+            predictions.append(
+                {
+                    "market_id": market.id,
+                    "question": market.question[:80],
+                    "market_price": market_price,
+                    "predicted_prob": pred.yes_probability,
+                    "confidence": pred.confidence,
+                    "edge": edge,
+                    "edge_pct": f"{edge * 100:.2f}%",
+                }
+            )
         except Exception as e:
             errors.append({"market_id": market_id, "error": str(e)})
 

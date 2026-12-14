@@ -5,22 +5,22 @@ isolated and optimized for log queries.
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from dataclasses import dataclass
+from typing import Any
 
 import duckdb
 
 from polybot.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 
 
 class LogLevel(str, Enum):
     """Log levels for strategy logs."""
+
     DEBUG = "DEBUG"
     INFO = "INFO"
     WARNING = "WARNING"
@@ -30,35 +30,37 @@ class LogLevel(str, Enum):
 
 class LogType(str, Enum):
     """Types of strategy log entries."""
-    SCAN = "scan"           # Regular scan activity
-    SIGNAL = "signal"       # Trading signal generated
-    ENTRY = "entry"         # Position entry
-    EXIT = "exit"           # Position exit
-    ERROR = "error"         # Error occurred
-    START = "start"         # Strategy started
-    STOP = "stop"           # Strategy stopped
-    CONFIG = "config"       # Configuration change
+
+    SCAN = "scan"  # Regular scan activity
+    SIGNAL = "signal"  # Trading signal generated
+    ENTRY = "entry"  # Position entry
+    EXIT = "exit"  # Position exit
+    ERROR = "error"  # Error occurred
+    START = "start"  # Strategy started
+    STOP = "stop"  # Strategy stopped
+    CONFIG = "config"  # Configuration change
 
 
 @dataclass
 class StrategyLogEntry:
     """A single strategy log entry."""
-    id: Optional[int]
+
+    id: int | None
     strategy: str
     timestamp: datetime
     log_type: LogType
     level: LogLevel
     message: str
-    market_id: Optional[str] = None
-    token_id: Optional[str] = None
-    price: Optional[float] = None
-    size: Optional[float] = None
-    action: Optional[str] = None
-    reason: Optional[str] = None
-    confidence: Optional[float] = None
-    metadata: Optional[Dict[str, Any]] = None
+    market_id: str | None = None
+    token_id: str | None = None
+    price: float | None = None
+    size: float | None = None
+    action: str | None = None
+    reason: str | None = None
+    confidence: float | None = None
+    metadata: dict[str, Any] | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "id": self.id,
@@ -81,11 +83,12 @@ class StrategyLogEntry:
 @dataclass
 class StrategyRunSummary:
     """Summary of a strategy run session."""
-    id: Optional[int]
+
+    id: int | None
     strategy: str
     start_time: datetime
-    end_time: Optional[datetime]
-    duration_seconds: Optional[float]
+    end_time: datetime | None
+    duration_seconds: float | None
     scans_performed: int
     signals_generated: int
     entries: int
@@ -158,7 +161,7 @@ CREATE SEQUENCE IF NOT EXISTS strategy_runs_id_seq START 1;
 class StrategyLogsStore:
     """DuckDB store for strategy execution logs."""
 
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
         """Initialize the store.
 
         Args:
@@ -166,7 +169,7 @@ class StrategyLogsStore:
         """
         settings = get_settings()
         self._db_path = db_path or settings.database.strategy_logs_path
-        self._conn: Optional[duckdb.DuckDBPyConnection] = None
+        self._conn: duckdb.DuckDBPyConnection | None = None
 
     def connect(self, read_only: bool = False) -> None:
         """Connect to database and initialize schema."""
@@ -239,15 +242,15 @@ class StrategyLogsStore:
 
     def get_logs(
         self,
-        strategy: Optional[str] = None,
-        log_type: Optional[LogType] = None,
-        level: Optional[LogLevel] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        market_id: Optional[str] = None,
+        strategy: str | None = None,
+        log_type: LogType | None = None,
+        level: LogLevel | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        market_id: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[StrategyLogEntry]:
+    ) -> list[StrategyLogEntry]:
         """Query strategy logs.
 
         Args:
@@ -267,7 +270,7 @@ class StrategyLogsStore:
             raise RuntimeError("Database not connected")
 
         query = "SELECT * FROM strategy_logs WHERE 1=1"
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -293,46 +296,59 @@ class StrategyLogsStore:
 
         result = self._conn.execute(query, params).fetchall()
         columns = [
-            "id", "strategy", "timestamp", "log_type", "level", "message",
-            "market_id", "token_id", "price", "size", "action", "reason",
-            "confidence", "metadata"
+            "id",
+            "strategy",
+            "timestamp",
+            "log_type",
+            "level",
+            "message",
+            "market_id",
+            "token_id",
+            "price",
+            "size",
+            "action",
+            "reason",
+            "confidence",
+            "metadata",
         ]
 
         entries = []
         for row in result:
-            data = dict(zip(columns, row))
-            entries.append(StrategyLogEntry(
-                id=data["id"],
-                strategy=data["strategy"],
-                timestamp=data["timestamp"],
-                log_type=LogType(data["log_type"]) if data["log_type"] else LogType.SCAN,
-                level=LogLevel(data["level"]) if data["level"] else LogLevel.INFO,
-                message=data["message"],
-                market_id=data["market_id"],
-                token_id=data["token_id"],
-                price=data["price"],
-                size=data["size"],
-                action=data["action"],
-                reason=data["reason"],
-                confidence=data["confidence"],
-                metadata=data["metadata"],
-            ))
+            data = dict(zip(columns, row, strict=True))
+            entries.append(
+                StrategyLogEntry(
+                    id=data["id"],
+                    strategy=data["strategy"],
+                    timestamp=data["timestamp"],
+                    log_type=LogType(data["log_type"]) if data["log_type"] else LogType.SCAN,
+                    level=LogLevel(data["level"]) if data["level"] else LogLevel.INFO,
+                    message=data["message"],
+                    market_id=data["market_id"],
+                    token_id=data["token_id"],
+                    price=data["price"],
+                    size=data["size"],
+                    action=data["action"],
+                    reason=data["reason"],
+                    confidence=data["confidence"],
+                    metadata=data["metadata"],
+                )
+            )
 
         return entries
 
     def get_log_count(
         self,
-        strategy: Optional[str] = None,
-        log_type: Optional[LogType] = None,
-        level: Optional[LogLevel] = None,
-        start_time: Optional[datetime] = None,
+        strategy: str | None = None,
+        log_type: LogType | None = None,
+        level: LogLevel | None = None,
+        start_time: datetime | None = None,
     ) -> int:
         """Get count of log entries matching criteria."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
         query = "SELECT COUNT(*) FROM strategy_logs WHERE 1=1"
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -354,7 +370,7 @@ class StrategyLogsStore:
     # Run Session Operations
     # =========================================================================
 
-    def start_run(self, strategy: str, config: Optional[Dict] = None) -> int:
+    def start_run(self, strategy: str, config: dict | None = None) -> int:
         """Record a strategy run starting.
 
         Returns:
@@ -405,10 +421,10 @@ class StrategyLogsStore:
 
     def get_runs(
         self,
-        strategy: Optional[str] = None,
-        status: Optional[str] = None,
+        strategy: str | None = None,
+        status: str | None = None,
         limit: int = 50,
-    ) -> List[StrategyRunSummary]:
+    ) -> list[StrategyRunSummary]:
         """Get strategy run history."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -418,7 +434,7 @@ class StrategyLogsStore:
                signals_generated, entries, exits, errors, status
         FROM strategy_runs WHERE 1=1
         """
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -441,23 +457,25 @@ class StrategyLogsStore:
             if start_time and end_time:
                 duration = (end_time - start_time).total_seconds()
 
-            runs.append(StrategyRunSummary(
-                id=row[0],
-                strategy=row[1],
-                start_time=start_time,
-                end_time=end_time,
-                duration_seconds=duration,
-                scans_performed=row[4] or 0,
-                signals_generated=row[5] or 0,
-                entries=row[6] or 0,
-                exits=row[7] or 0,
-                errors=row[8] or 0,
-                status=row[9] or "unknown",
-            ))
+            runs.append(
+                StrategyRunSummary(
+                    id=row[0],
+                    strategy=row[1],
+                    start_time=start_time,
+                    end_time=end_time,
+                    duration_seconds=duration,
+                    scans_performed=row[4] or 0,
+                    signals_generated=row[5] or 0,
+                    entries=row[6] or 0,
+                    exits=row[7] or 0,
+                    errors=row[8] or 0,
+                    status=row[9] or "unknown",
+                )
+            )
 
         return runs
 
-    def get_current_run(self, strategy: str) -> Optional[int]:
+    def get_current_run(self, strategy: str) -> int | None:
         """Get the current running session ID for a strategy."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -483,7 +501,7 @@ class StrategyLogsStore:
         scan_count: int = 1,
         opportunities: int = 0,
         signals: int = 0,
-        scan_duration_ms: Optional[float] = None,
+        scan_duration_ms: float | None = None,
     ) -> None:
         """Update aggregated scan summary for current minute."""
         if not self._conn:
@@ -505,7 +523,15 @@ class StrategyLogsStore:
             WHERE strategy = ? AND minute = ?
             RETURNING scan_count
             """,
-            [scan_count, opportunities, signals, scan_duration_ms, scan_duration_ms, strategy, minute],
+            [
+                scan_count,
+                opportunities,
+                signals,
+                scan_duration_ms,
+                scan_duration_ms,
+                strategy,
+                minute,
+            ],
         ).fetchone()
 
         if not result:
@@ -522,7 +548,7 @@ class StrategyLogsStore:
         self,
         strategy: str,
         hours: int = 24,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get scan summaries for the past N hours."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -586,7 +612,7 @@ class StrategyLogsStore:
 
 
 # Global store instance
-_store: Optional[StrategyLogsStore] = None
+_store: StrategyLogsStore | None = None
 
 
 def get_strategy_logs_store() -> StrategyLogsStore:

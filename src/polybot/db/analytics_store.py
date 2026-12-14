@@ -7,7 +7,7 @@ used interchangeably.
 
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.models.market import MarketSnapshot
 from polybot.models.trade import DailyStats, TradeStats
@@ -44,7 +44,7 @@ class AnalyticsStore(ABC):
     # =========================================================================
 
     @abstractmethod
-    def insert_price_snapshots(self, snapshots: List[MarketSnapshot]) -> None:
+    def insert_price_snapshots(self, snapshots: list[MarketSnapshot]) -> None:
         """Insert price snapshots.
 
         Args:
@@ -57,10 +57,10 @@ class AnalyticsStore(ABC):
         self,
         market_id: str,
         token_id: str,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get price history for a market.
 
         Args:
@@ -81,7 +81,7 @@ class AnalyticsStore(ABC):
         market_id: str,
         interval: str = "1h",
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get OHLCV candles for a market.
 
         Args:
@@ -121,7 +121,7 @@ class AnalyticsStore(ABC):
         self,
         market_id: str,
         min_correlation: float = 0.7,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get markets correlated with a given market.
 
         Args:
@@ -166,9 +166,9 @@ class AnalyticsStore(ABC):
     @abstractmethod
     def get_daily_stats(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> List[DailyStats]:
+    ) -> list[DailyStats]:
         """Get daily statistics.
 
         Args:
@@ -183,9 +183,9 @@ class AnalyticsStore(ABC):
     @abstractmethod
     def get_performance_summary(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get performance summary.
 
         Args:
@@ -200,9 +200,9 @@ class AnalyticsStore(ABC):
     @abstractmethod
     def get_trade_stats(
         self,
-        strategy: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        strategy: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
     ) -> TradeStats:
         """Get trade statistics.
 

@@ -10,23 +10,20 @@ Handles:
 import asyncio
 import logging
 import multiprocessing
-import os
 import signal
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Type
+from typing import Any
 
-from polybot.config import get_settings
-from polybot.services.base import BaseService
-from polybot.services.state import StateService
-from polybot.services.scanner import ScannerService
-from polybot.services.executor import ExecutorService
 from polybot.services.analytics import AnalyticsService
+from polybot.services.api_service import APIService
+from polybot.services.base import BaseService
+from polybot.services.executor import ExecutorService
+from polybot.services.scanner import ScannerService
+from polybot.services.state import StateService
 from polybot.services.strategy_logs import StrategyLogsService
 from polybot.services.strategy_runner import StrategyRunnerService
-from polybot.services.api_service import APIService
-
 
 logger = logging.getLogger(__name__)
 
@@ -46,14 +43,14 @@ class ServiceInfo:
     """Information about a managed service."""
 
     name: str
-    service_class: Type[BaseService]
+    service_class: type[BaseService]
     status: ServiceStatus = ServiceStatus.STOPPED
-    process: Optional[multiprocessing.Process] = None
-    error: Optional[str] = None
+    process: multiprocessing.Process | None = None
+    error: str | None = None
 
 
 # Registry of available services
-SERVICE_REGISTRY: Dict[str, Type[BaseService]] = {
+SERVICE_REGISTRY: dict[str, type[BaseService]] = {
     "state": StateService,
     "scanner": ScannerService,
     "executor": ExecutorService,
@@ -64,7 +61,7 @@ SERVICE_REGISTRY: Dict[str, Type[BaseService]] = {
 }
 
 
-def _run_service_process(service_class: Type[BaseService], name: str) -> None:
+def _run_service_process(service_class: type[BaseService], name: str) -> None:
     """Run a service in a subprocess.
 
     Args:
@@ -96,7 +93,7 @@ class ServiceManager:
     """
 
     def __init__(self) -> None:
-        self._services: Dict[str, ServiceInfo] = {}
+        self._services: dict[str, ServiceInfo] = {}
         self._running = False
 
         # Initialize service info for all registered services
@@ -197,7 +194,7 @@ class ServiceManager:
             logger.error(f"Failed to stop {name}: {e}")
             return False
 
-    def start_all(self, services: Optional[List[str]] = None) -> bool:
+    def start_all(self, services: list[str] | None = None) -> bool:
         """Start all services (or a subset).
 
         Args:
@@ -212,7 +209,15 @@ class ServiceManager:
         success = True
 
         # Start in order: state first (others depend on it), then scanner, executor, analytics, strategy_logs, strategy_runner, api
-        order = ["state", "scanner", "executor", "analytics", "strategy_logs", "strategy_runner", "api"]
+        order = [
+            "state",
+            "scanner",
+            "executor",
+            "analytics",
+            "strategy_logs",
+            "strategy_runner",
+            "api",
+        ]
         ordered_names = [n for n in order if n in service_names]
         ordered_names.extend([n for n in service_names if n not in order])
 
@@ -251,7 +256,7 @@ class ServiceManager:
         self.stop_service(name)
         return self.start_service(name)
 
-    def get_status(self) -> Dict[str, Dict[str, Any]]:
+    def get_status(self) -> dict[str, dict[str, Any]]:
         """Get status of all services.
 
         Returns:
@@ -289,12 +294,13 @@ class ServiceManager:
                     info.status = ServiceStatus.FAILED
                     self.start_service(name)
 
-    async def run(self, services: Optional[List[str]] = None) -> None:
+    async def run(self, services: list[str] | None = None) -> None:
         """Run the service manager with health monitoring.
 
         Args:
             services: List of services to run (all if None)
         """
+
         # Setup signal handlers
         def signal_handler(signum: int, frame: Any) -> None:
             logger.info("Received shutdown signal")

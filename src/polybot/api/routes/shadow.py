@@ -9,20 +9,18 @@ All queries are routed to the executor via IPC.
 """
 
 import logging
-from typing import Optional, List
 
-from fastapi import APIRouter, Query, Depends
+from fastapi import APIRouter, Depends, Query
 
 from polybot.db.executor_client import ExecutorClient, get_executor_client
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.strategies import STRATEGY_REGISTRY
 
-
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/shadow", tags=["shadow"])
 
 
-async def get_shadow_mode_strategies(client: StateClient) -> List[str]:
+async def get_shadow_mode_strategies(client: StateClient) -> list[str]:
     """Get list of strategies currently configured in shadow mode."""
     shadow_strategies = []
     for name in STRATEGY_REGISTRY.keys():
@@ -66,7 +64,7 @@ async def get_shadow_summary(
 
 @router.get("/stats")
 async def get_shadow_stats(
-    strategy: Optional[str] = Query(None, description="Filter by strategy name"),
+    strategy: str | None = Query(None, description="Filter by strategy name"),
     executor_client: ExecutorClient = Depends(get_executor_client),
 ) -> dict:
     """Get detailed shadow trading statistics.
@@ -86,7 +84,7 @@ async def get_shadow_stats(
 
 @router.get("/positions")
 async def get_shadow_positions(
-    strategy: Optional[str] = Query(None, description="Filter by strategy name"),
+    strategy: str | None = Query(None, description="Filter by strategy name"),
     executor_client: ExecutorClient = Depends(get_executor_client),
 ) -> dict:
     """Get open shadow positions.
@@ -112,7 +110,7 @@ async def get_shadow_positions(
 
 @router.get("/trades")
 async def get_shadow_trades(
-    strategy: Optional[str] = Query(None, description="Filter by strategy name"),
+    strategy: str | None = Query(None, description="Filter by strategy name"),
     limit: int = Query(100, ge=1, le=1000, description="Maximum trades to return"),
     executor_client: ExecutorClient = Depends(get_executor_client),
 ) -> dict:
@@ -225,7 +223,7 @@ async def get_strategy_shadow_trades(
 
 @router.post("/reset")
 async def reset_shadow_tracking(
-    strategy: Optional[str] = Query(None, description="Strategy to reset, or all if not specified"),
+    strategy: str | None = Query(None, description="Strategy to reset, or all if not specified"),
     executor_client: ExecutorClient = Depends(get_executor_client),
 ) -> dict:
     """Reset shadow tracking data.
@@ -270,7 +268,13 @@ async def get_shadow_performance(
         positions = await executor_client.get_shadow_positions()
     except Exception as e:
         logger.warning(f"Failed to get shadow performance from executor: {e}")
-        summary = {"total_pnl": 0, "realized_pnl": 0, "unrealized_pnl": 0, "total_trades": 0, "win_rate": 0}
+        summary = {
+            "total_pnl": 0,
+            "realized_pnl": 0,
+            "unrealized_pnl": 0,
+            "total_trades": 0,
+            "win_rate": 0,
+        }
         all_stats = {"strategies": {}}
         positions = []
 

@@ -5,7 +5,7 @@ additional methods for Gamma and Data APIs.
 """
 
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 from py_clob_client.client import ClobClient
@@ -52,8 +52,8 @@ class PolymarketClient:
         self._http_client = httpx.AsyncClient(timeout=30.0)
 
         # Initialize CLOB client if we have credentials
-        self._clob: Optional[ClobClient] = None
-        self._address: Optional[str] = None
+        self._clob: ClobClient | None = None
+        self._address: str | None = None
 
         pk = settings.polymarket.private_key
         if pk:
@@ -93,7 +93,7 @@ class PolymarketClient:
             self._address = self._clob.get_address()
 
     @property
-    def address(self) -> Optional[str]:
+    def address(self) -> str | None:
         """Get the wallet address."""
         return self._address
 
@@ -129,9 +129,7 @@ class PolymarketClient:
 
         # Run sync method in executor
         loop = asyncio.get_event_loop()
-        creds = await loop.run_in_executor(
-            None, self._clob.create_or_derive_api_creds
-        )
+        creds = await loop.run_in_executor(None, self._clob.create_or_derive_api_creds)
         self._clob.set_api_creds(creds)
         return creds
 
@@ -139,7 +137,7 @@ class PolymarketClient:
     # CLOB Methods (orderbook, prices)
     # =========================================================================
 
-    async def get_orderbook(self, token_id: str) -> Dict[str, Any]:
+    async def get_orderbook(self, token_id: str) -> dict[str, Any]:
         """Get orderbook for a token."""
         if not self._clob:
             raise ValueError("Client not initialized")
@@ -159,7 +157,7 @@ class PolymarketClient:
 
         return await loop.run_in_executor(None, fetch_book)
 
-    async def get_orderbooks(self, token_ids: List[str]) -> List[Dict[str, Any]]:
+    async def get_orderbooks(self, token_ids: list[str]) -> list[dict[str, Any]]:
         """Get orderbooks for multiple tokens."""
         if not self._clob:
             raise ValueError("Client not initialized")
@@ -170,6 +168,7 @@ class PolymarketClient:
 
         def fetch_books():
             from py_clob_client.clob_types import BookParams
+
             params = [BookParams(token_id=tid) for tid in token_ids]
             books = self._clob.get_order_books(params)
             # Convert OrderBookSummary objects to dicts for compatibility
@@ -192,12 +191,10 @@ class PolymarketClient:
         await self._rate_limiter.acquire(EndpointType.CLOB_PRICE)
 
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(
-            None, self._clob.get_midpoint, token_id
-        )
+        result = await loop.run_in_executor(None, self._clob.get_midpoint, token_id)
         return float(result.get("mid", 0))
 
-    async def get_spread(self, token_id: str) -> Dict[str, Any]:
+    async def get_spread(self, token_id: str) -> dict[str, Any]:
         """Get spread for a token."""
         if not self._clob:
             raise ValueError("Client not initialized")
@@ -205,9 +202,7 @@ class PolymarketClient:
         await self._rate_limiter.acquire(EndpointType.CLOB_PRICE)
 
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, self._clob.get_spread, token_id
-        )
+        return await loop.run_in_executor(None, self._clob.get_spread, token_id)
 
     # =========================================================================
     # Order Methods (require API credentials)
@@ -219,7 +214,7 @@ class PolymarketClient:
         side: str,
         price: float,
         size: float,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Place a limit order.
 
         Args:
@@ -257,7 +252,7 @@ class PolymarketClient:
 
         return await loop.run_in_executor(None, build_and_post)
 
-    async def cancel_order(self, order_id: str) -> Dict[str, Any]:
+    async def cancel_order(self, order_id: str) -> dict[str, Any]:
         """Cancel an order."""
         if not self._clob or not self.has_credentials:
             raise ValueError("API credentials required")
@@ -265,11 +260,9 @@ class PolymarketClient:
         await self._rate_limiter.acquire(EndpointType.CLOB_ORDER_DELETE)
 
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, self._clob.cancel, order_id
-        )
+        return await loop.run_in_executor(None, self._clob.cancel, order_id)
 
-    async def cancel_all_orders(self) -> Dict[str, Any]:
+    async def cancel_all_orders(self) -> dict[str, Any]:
         """Cancel all open orders."""
         if not self._clob or not self.has_credentials:
             raise ValueError("API credentials required")
@@ -277,11 +270,9 @@ class PolymarketClient:
         await self._rate_limiter.acquire(EndpointType.CLOB_CANCEL_ALL)
 
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, self._clob.cancel_all
-        )
+        return await loop.run_in_executor(None, self._clob.cancel_all)
 
-    async def get_orders(self) -> List[Dict[str, Any]]:
+    async def get_orders(self) -> list[dict[str, Any]]:
         """Get user's open orders."""
         if not self._clob or not self.has_credentials:
             raise ValueError("API credentials required")
@@ -289,9 +280,7 @@ class PolymarketClient:
         await self._rate_limiter.acquire(EndpointType.CLOB_GENERAL)
 
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, self._clob.get_orders
-        )
+        return await loop.run_in_executor(None, self._clob.get_orders)
 
     # =========================================================================
     # Gamma API Methods (market data - no auth required)
@@ -304,11 +293,11 @@ class PolymarketClient:
         closed: bool = False,
         order: str = "id",
         ascending: bool = False,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get events from Gamma API."""
         await self._rate_limiter.acquire(EndpointType.GAMMA_EVENTS)
 
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "limit": limit,
             "offset": offset,
             "closed": str(closed).lower(),
@@ -323,7 +312,7 @@ class PolymarketClient:
         response.raise_for_status()
         return response.json()
 
-    async def get_event(self, event_id: str) -> Dict[str, Any]:
+    async def get_event(self, event_id: str) -> dict[str, Any]:
         """Get a single event by ID."""
         await self._rate_limiter.acquire(EndpointType.GAMMA_EVENTS)
 
@@ -336,11 +325,11 @@ class PolymarketClient:
         limit: int = 100,
         offset: int = 0,
         closed: bool = False,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get markets from Gamma API."""
         await self._rate_limiter.acquire(EndpointType.GAMMA_MARKETS)
 
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "limit": limit,
             "offset": offset,
             "closed": str(closed).lower(),
@@ -353,7 +342,7 @@ class PolymarketClient:
         response.raise_for_status()
         return response.json()
 
-    async def get_market(self, market_id: str) -> Dict[str, Any]:
+    async def get_market(self, market_id: str) -> dict[str, Any]:
         """Get a single market by ID."""
         await self._rate_limiter.acquire(EndpointType.GAMMA_MARKETS)
 
@@ -361,7 +350,7 @@ class PolymarketClient:
         response.raise_for_status()
         return response.json()
 
-    async def search_markets(self, query: str) -> List[Dict[str, Any]]:
+    async def search_markets(self, query: str) -> list[dict[str, Any]]:
         """Search markets."""
         await self._rate_limiter.acquire(EndpointType.GAMMA_SEARCH)
 
@@ -376,7 +365,7 @@ class PolymarketClient:
     # Data API Methods (user data)
     # =========================================================================
 
-    async def get_positions(self, address: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_positions(self, address: str | None = None) -> list[dict[str, Any]]:
         """Get positions for an address."""
         await self._rate_limiter.acquire(EndpointType.DATA_POSITIONS)
 
@@ -393,16 +382,16 @@ class PolymarketClient:
 
     async def get_trades(
         self,
-        address: Optional[str] = None,
-        market: Optional[str] = None,
+        address: str | None = None,
+        market: str | None = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get trade history."""
         await self._rate_limiter.acquire(EndpointType.DATA_TRADES)
 
         addr = address or self._address
 
-        params: Dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {"limit": limit}
         if addr:
             params["user"] = addr
         if market:
@@ -415,7 +404,7 @@ class PolymarketClient:
         response.raise_for_status()
         return response.json()
 
-    async def get_leaderboard(self, limit: int = 100) -> List[Dict[str, Any]]:
+    async def get_leaderboard(self, limit: int = 100) -> list[dict[str, Any]]:
         """Get trader leaderboard."""
         await self._rate_limiter.acquire(EndpointType.DATA_GENERAL)
 

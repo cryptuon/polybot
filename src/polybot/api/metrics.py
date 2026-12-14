@@ -4,14 +4,13 @@ Provides application metrics for monitoring and alerting.
 """
 
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from fastapi import APIRouter, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
 from polybot import __version__
-
 
 router = APIRouter(tags=["metrics"])
 
@@ -197,12 +196,8 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         finally:
             duration = time.time() - start_time
             HTTP_REQUESTS_IN_PROGRESS.labels(method=method, endpoint=endpoint).dec()
-            HTTP_REQUESTS_TOTAL.labels(
-                method=method, endpoint=endpoint, status=status_code
-            ).inc()
-            HTTP_REQUEST_DURATION_SECONDS.labels(method=method, endpoint=endpoint).observe(
-                duration
-            )
+            HTTP_REQUESTS_TOTAL.labels(method=method, endpoint=endpoint, status=status_code).inc()
+            HTTP_REQUEST_DURATION_SECONDS.labels(method=method, endpoint=endpoint).observe(duration)
 
     def _normalize_path(self, path: str) -> str:
         """Normalize path by replacing IDs with placeholders.
@@ -214,11 +209,13 @@ class MetricsMiddleware(BaseHTTPMiddleware):
 
         for part in parts:
             # Replace UUIDs and hex strings with placeholder
-            if len(part) == 36 and "-" in part:  # UUID
-                normalized.append("{id}")
-            elif len(part) >= 32 and all(c in "0123456789abcdef" for c in part.lower()):
-                normalized.append("{id}")
-            elif part.isdigit():  # Numeric IDs
+            if (
+                len(part) == 36
+                and "-" in part
+                or len(part) >= 32
+                and all(c in "0123456789abcdef" for c in part.lower())
+                or part.isdigit()
+            ):  # UUID
                 normalized.append("{id}")
             else:
                 normalized.append(part)

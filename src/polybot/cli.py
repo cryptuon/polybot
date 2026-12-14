@@ -3,16 +3,14 @@
 import asyncio
 import logging
 import sys
-from typing import Optional
 
 import click
 from rich.console import Console
-from rich.table import Table
 from rich.logging import RichHandler
+from rich.table import Table
 
 from polybot import __version__
 from polybot.config import get_settings
-
 
 console = Console()
 
@@ -115,8 +113,8 @@ def strategy() -> None:
 @strategy.command("list")
 def strategy_list() -> None:
     """List all strategies."""
-    from polybot.strategies import STRATEGY_REGISTRY
     from polybot.db.state_client import StateClient
+    from polybot.strategies import STRATEGY_REGISTRY
 
     async def get_strategy_status() -> dict[str, dict]:
         """Query database for strategy status."""
@@ -142,7 +140,9 @@ def strategy_list() -> None:
         strategy_status = asyncio.run(get_strategy_status())
     except Exception:
         # If database query fails, show all as unknown
-        strategy_status = {name: {"enabled": False, "shadow": False} for name in STRATEGY_REGISTRY.keys()}
+        strategy_status = {
+            name: {"enabled": False, "shadow": False} for name in STRATEGY_REGISTRY.keys()
+        }
 
     table = Table(title="Available Strategies")
     table.add_column("Name", style="cyan")
@@ -184,8 +184,8 @@ def strategy_run(name: str) -> None:
 @click.argument("name")
 def strategy_enable(name: str) -> None:
     """Enable a strategy."""
-    from polybot.strategies import STRATEGY_REGISTRY
     from polybot.db.state_client import StateClient
+    from polybot.strategies import STRATEGY_REGISTRY
 
     if name not in STRATEGY_REGISTRY:
         console.print(f"[red]Unknown strategy: {name}[/]")
@@ -217,8 +217,8 @@ def strategy_enable(name: str) -> None:
 @click.argument("name")
 def strategy_disable(name: str) -> None:
     """Disable a strategy."""
-    from polybot.strategies import STRATEGY_REGISTRY
     from polybot.db.state_client import StateClient
+    from polybot.strategies import STRATEGY_REGISTRY
 
     if name not in STRATEGY_REGISTRY:
         console.print(f"[red]Unknown strategy: {name}[/]")
@@ -248,8 +248,10 @@ def strategy_disable(name: str) -> None:
 
 @strategy.command("shadow")
 @click.argument("name")
-@click.option("--enable/--disable", "shadow_enabled", default=None, help="Enable or disable shadow mode")
-def strategy_shadow(name: str, shadow_enabled: Optional[bool]) -> None:
+@click.option(
+    "--enable/--disable", "shadow_enabled", default=None, help="Enable or disable shadow mode"
+)
+def strategy_shadow(name: str, shadow_enabled: bool | None) -> None:
     """Toggle shadow mode for a strategy.
 
     Shadow mode allows strategies to generate signals without executing trades.
@@ -259,8 +261,8 @@ def strategy_shadow(name: str, shadow_enabled: Optional[bool]) -> None:
         polybot strategy shadow ai_model --enable
         polybot strategy shadow stat_arb --disable
     """
-    from polybot.strategies import STRATEGY_REGISTRY
     from polybot.db.state_client import StateClient
+    from polybot.strategies import STRATEGY_REGISTRY
 
     if name not in STRATEGY_REGISTRY:
         console.print(f"[red]Unknown strategy: {name}[/]")
@@ -307,7 +309,7 @@ def strategy_shadow(name: str, shadow_enabled: Optional[bool]) -> None:
 @click.option("--host", default=None, help="Host to bind to")
 @click.option("--port", default=None, type=int, help="Port to bind to")
 @click.option("--reload", is_flag=True, help="Enable auto-reload")
-def api(host: Optional[str], port: Optional[int], reload: bool) -> None:
+def api(host: str | None, port: int | None, reload: bool) -> None:
     """Run the API server."""
     import uvicorn
 
@@ -335,8 +337,8 @@ def db() -> None:
 @db.command("init")
 def db_init() -> None:
     """Initialize databases."""
-    from polybot.db.sqlite_store import SQLiteStore
     from polybot.db.duckdb_store import DuckDBStore
+    from polybot.db.sqlite_store import SQLiteStore
 
     console.print("[bold]Initializing databases...[/]")
 
@@ -371,7 +373,7 @@ def db_stats() -> None:
     table.add_column("Value", style="cyan")
 
     table.add_row("Total Trades", str(summary.get("total_trades", 0)))
-    table.add_row("Win Rate", f"{summary.get('win_rate', 0)*100:.1f}%")
+    table.add_row("Win Rate", f"{summary.get('win_rate', 0) * 100:.1f}%")
     table.add_row("Total P&L", f"${summary.get('total_pnl', 0):.2f}")
     table.add_row("Total Volume", f"${summary.get('total_volume', 0):.2f}")
     table.add_row("Total Fees", f"${summary.get('total_fees', 0):.2f}")
@@ -524,8 +526,10 @@ def show_correlations(min_corr: float, limit: int) -> None:
 @click.option("--hours", default=48, help="Lookback hours for correlation")
 def compute_correlations(hours: int) -> None:
     """Manually compute market correlations."""
-    import numpy as np
     from datetime import datetime, timedelta
+
+    import numpy as np
+
     from polybot.db.duckdb_store import get_duckdb_store
     from polybot.db.sqlite_store import SQLiteStore
 
@@ -582,7 +586,7 @@ def compute_correlations(hours: int) -> None:
 
         with console.status("[bold green]Computing correlations..."):
             for i, market_a in enumerate(market_ids):
-                for market_b in market_ids[i + 1:]:
+                for market_b in market_ids[i + 1 :]:
                     returns_a = returns_data[market_a]
                     returns_b = returns_data[market_b]
 
@@ -668,22 +672,24 @@ def show_opportunities(spread: float, min_corr: float) -> None:
                 else:
                     long_market, short_market = market_a, market_b
 
-                opportunities.append({
-                    "spread": price_spread,
-                    "correlation": row[2],
-                    "long": long_market,
-                    "short": short_market,
-                })
+                opportunities.append(
+                    {
+                        "spread": price_spread,
+                        "correlation": row[2],
+                        "long": long_market,
+                        "short": short_market,
+                    }
+                )
 
         await sqlite.close()
 
         if not opportunities:
-            console.print(f"[yellow]No opportunities found with spread >= {spread*100:.1f}%[/]")
+            console.print(f"[yellow]No opportunities found with spread >= {spread * 100:.1f}%[/]")
             return
 
         opportunities.sort(key=lambda x: x["spread"], reverse=True)
 
-        table = Table(title=f"Stat Arb Opportunities (spread >= {spread*100:.0f}%)")
+        table = Table(title=f"Stat Arb Opportunities (spread >= {spread * 100:.0f}%)")
         table.add_column("Spread", style="green")
         table.add_column("Corr", style="cyan")
         table.add_column("Long (Buy YES)", max_width=45)
@@ -693,7 +699,7 @@ def show_opportunities(spread: float, min_corr: float) -> None:
 
         for opp in opportunities[:15]:
             table.add_row(
-                f"{opp['spread']*100:.2f}%",
+                f"{opp['spread'] * 100:.2f}%",
                 f"{opp['correlation']:.2f}",
                 opp["long"].question[:42],
                 f"{opp['long'].yes_price:.3f}",
@@ -829,9 +835,10 @@ def test_prediction(market_id: str, plugin: str, config: str) -> None:
     """Test AI prediction for a market."""
     import json
     from datetime import datetime
-    from polybot.plugins.example_plugin import get_all_plugins
-    from polybot.plugins.base import MarketContext
+
     from polybot.db.sqlite_store import SQLiteStore
+    from polybot.plugins.base import MarketContext
+    from polybot.plugins.example_plugin import get_all_plugins
 
     async def run_prediction() -> None:
         plugins = get_all_plugins()
@@ -901,10 +908,10 @@ def test_prediction(market_id: str, plugin: str, config: str) -> None:
         edge = prediction.yes_probability - market_price
 
         console.print("\n[bold]Prediction Results:[/]")
-        console.print(f"  Market Price:  {market_price*100:.1f}%")
-        console.print(f"  Predicted:     {prediction.yes_probability*100:.1f}%")
-        console.print(f"  Confidence:    {prediction.confidence*100:.0f}%")
-        console.print(f"  Edge:          {edge*100:+.2f}%")
+        console.print(f"  Market Price:  {market_price * 100:.1f}%")
+        console.print(f"  Predicted:     {prediction.yes_probability * 100:.1f}%")
+        console.print(f"  Confidence:    {prediction.confidence * 100:.0f}%")
+        console.print(f"  Edge:          {edge * 100:+.2f}%")
         console.print()
 
         if prediction.reasoning:
@@ -928,11 +935,11 @@ def test_prediction(market_id: str, plugin: str, config: str) -> None:
 @click.option("--limit", default=20, help="Number of markets to scan")
 def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
     """Scan markets for AI-predicted opportunities."""
-    import json
     from datetime import datetime
-    from polybot.plugins.example_plugin import get_all_plugins
-    from polybot.plugins.base import MarketContext
+
     from polybot.db.sqlite_store import SQLiteStore
+    from polybot.plugins.base import MarketContext
+    from polybot.plugins.example_plugin import get_all_plugins
 
     async def run_scan() -> None:
         plugins = get_all_plugins()
@@ -984,11 +991,13 @@ def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
                     edge = pred.yes_probability - market_price
 
                     if abs(edge) >= min_edge:
-                        opportunities.append({
-                            "market": market,
-                            "prediction": pred,
-                            "edge": edge,
-                        })
+                        opportunities.append(
+                            {
+                                "market": market,
+                                "prediction": pred,
+                                "edge": edge,
+                            }
+                        )
                 except Exception:
                     pass
 
@@ -996,13 +1005,13 @@ def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
         await sqlite.close()
 
         if not opportunities:
-            console.print(f"[yellow]No opportunities found with edge >= {min_edge*100:.0f}%[/]")
+            console.print(f"[yellow]No opportunities found with edge >= {min_edge * 100:.0f}%[/]")
             return
 
         # Sort by absolute edge
         opportunities.sort(key=lambda x: abs(x["edge"]), reverse=True)
 
-        table = Table(title=f"AI Opportunities (edge >= {min_edge*100:.0f}%)")
+        table = Table(title=f"AI Opportunities (edge >= {min_edge * 100:.0f}%)")
         table.add_column("Edge", style="green")
         table.add_column("Conf", style="cyan")
         table.add_column("Action", style="bold")
@@ -1018,11 +1027,11 @@ def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
             action_style = "green" if edge > 0 else "red"
 
             table.add_row(
-                f"{edge*100:+.1f}%",
-                f"{pred.confidence*100:.0f}%",
+                f"{edge * 100:+.1f}%",
+                f"{pred.confidence * 100:.0f}%",
                 f"[{action_style}]{action}[/]",
                 market.question[:47] + "...",
-                f"{(market.yes_price or 0.5)*100:.0f}%",
+                f"{(market.yes_price or 0.5) * 100:.0f}%",
             )
 
         console.print(table)
@@ -1045,7 +1054,7 @@ def mcp() -> None:
 @mcp.command("start")
 @click.option("--host", default=None, help="Host to bind to")
 @click.option("--port", default=None, type=int, help="Port to bind to")
-def mcp_start(host: Optional[str], port: Optional[int]) -> None:
+def mcp_start(host: str | None, port: int | None) -> None:
     """Start the MCP server."""
     from polybot.mcp.server import run_mcp_server
 
@@ -1055,7 +1064,7 @@ def mcp_start(host: Optional[str], port: Optional[int]) -> None:
         console.print("[red]MCP server is disabled. Set MCP_ENABLED=true to enable.[/]")
         sys.exit(1)
 
-    console.print(f"[bold green]Starting MCP server...[/]")
+    console.print("[bold green]Starting MCP server...[/]")
     console.print(f"[dim]Mode: {settings.mcp.ai_trading_mode}[/]")
     console.print(f"[dim]Approval required: {settings.mcp.require_approval}[/]")
 
@@ -1089,7 +1098,7 @@ def mcp_status() -> None:
 
     # Audit stats
     stats = get_audit_stats(days=7)
-    console.print(f"\n[cyan]Activity (7 days):[/]")
+    console.print("\n[cyan]Activity (7 days):[/]")
     console.print(f"  Total Actions: {stats['total_actions']}")
     console.print(f"  Errors: {stats['errors']}")
 
@@ -1103,7 +1112,9 @@ def mcp_set_mode(mode: str) -> None:
     set MCP_AI_TRADING_MODE in your .env file.
     """
     console.print(f"[yellow]Setting AI trading mode to: {mode}[/]")
-    console.print("[dim]Note: This is a runtime change. Update MCP_AI_TRADING_MODE in .env for persistence.[/]")
+    console.print(
+        "[dim]Note: This is a runtime change. Update MCP_AI_TRADING_MODE in .env for persistence.[/]"
+    )
 
     # Update runtime setting
     settings = get_settings()
@@ -1174,7 +1185,11 @@ def mcp_pending() -> None:
 
     for p in pending:
         args = p["arguments"]
-        expires_in = (p["expires_at"] - asyncio.get_event_loop().time()).total_seconds() if hasattr(p["expires_at"], "total_seconds") else "?"
+        expires_in = (
+            (p["expires_at"] - asyncio.get_event_loop().time()).total_seconds()
+            if hasattr(p["expires_at"], "total_seconds")
+            else "?"
+        )
 
         table.add_row(
             p["id"],
@@ -1191,7 +1206,7 @@ def mcp_pending() -> None:
 @mcp.command("audit")
 @click.option("--tail", "-n", default=20, help="Number of recent entries to show")
 @click.option("--agent", "-a", default=None, help="Filter by agent ID")
-def mcp_audit(tail: int, agent: Optional[str]) -> None:
+def mcp_audit(tail: int, agent: str | None) -> None:
     """View AI agent audit log."""
     from polybot.mcp.audit import get_audit_logs
 

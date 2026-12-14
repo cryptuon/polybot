@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -18,7 +17,7 @@ class PositionStatus(str, Enum):
 class Position(BaseModel):
     """Trading position."""
 
-    id: Optional[int] = None
+    id: int | None = None
     market_id: str = Field(description="Market condition ID")
     token_id: str = Field(description="Outcome token ID")
 
@@ -28,20 +27,20 @@ class Position(BaseModel):
     entry_price: float = Field(description="Average entry price")
 
     # Current state
-    current_price: Optional[float] = None
+    current_price: float | None = None
     status: PositionStatus = PositionStatus.OPEN
 
     # P&L
     realized_pnl: float = Field(default=0, description="Realized P&L")
-    unrealized_pnl: Optional[float] = None
+    unrealized_pnl: float | None = None
 
     # Metadata
-    strategy: Optional[str] = None
+    strategy: str | None = None
 
     # Timestamps
     opened_at: datetime = Field(default_factory=datetime.utcnow)
-    closed_at: Optional[datetime] = None
-    exit_price: Optional[float] = None
+    closed_at: datetime | None = None
+    exit_price: float | None = None
 
     class Config:
         from_attributes = True
@@ -52,21 +51,21 @@ class Position(BaseModel):
         return self.entry_price * self.size
 
     @property
-    def current_value(self) -> Optional[float]:
+    def current_value(self) -> float | None:
         """Calculate current value of position."""
         if self.current_price is not None:
             return self.current_price * self.size
         return None
 
     @property
-    def total_pnl(self) -> Optional[float]:
+    def total_pnl(self) -> float | None:
         """Calculate total P&L (realized + unrealized)."""
         if self.unrealized_pnl is not None:
             return self.realized_pnl + self.unrealized_pnl
         return self.realized_pnl
 
     @property
-    def return_pct(self) -> Optional[float]:
+    def return_pct(self) -> float | None:
         """Calculate return percentage."""
         if self.current_price is not None and self.entry_price > 0:
             return (self.current_price - self.entry_price) / self.entry_price
@@ -117,7 +116,7 @@ class PositionSummary(BaseModel):
         return self.total_realized_pnl + self.total_unrealized_pnl
 
     @property
-    def total_return_pct(self) -> Optional[float]:
+    def total_return_pct(self) -> float | None:
         """Total return percentage."""
         if self.total_cost_basis > 0:
             return self.total_pnl / self.total_cost_basis

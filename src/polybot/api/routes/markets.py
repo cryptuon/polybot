@@ -3,19 +3,16 @@
 All market queries are routed through the state service via IPC.
 """
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from polybot.api.schemas import (
-    MarketResponse,
     MarketListResponse,
-    OrderBookResponse,
+    MarketResponse,
     OrderBookLevel,
+    OrderBookResponse,
 )
-from polybot.db.state_client import StateClient, get_state_client
 from polybot.core.client import PolymarketClient
-
+from polybot.db.state_client import StateClient, get_state_client
 
 router = APIRouter(prefix="/markets", tags=["markets"])
 
@@ -25,8 +22,8 @@ async def list_markets(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     active: bool = Query(True),
-    search: Optional[str] = None,
-    tag: Optional[str] = None,
+    search: str | None = None,
+    tag: str | None = None,
     client: StateClient = Depends(get_state_client),
 ) -> MarketListResponse:
     """List markets with optional filters."""

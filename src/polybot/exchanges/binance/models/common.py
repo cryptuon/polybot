@@ -1,7 +1,6 @@
 """Common Binance data models."""
 
 from enum import Enum
-from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -107,54 +106,54 @@ class BinanceOrderBook(BaseModel):
 
     symbol: str = ""
     last_update_id: int = Field(alias="lastUpdateId", default=0)
-    bids: List[List[str]] = Field(default_factory=list)
-    asks: List[List[str]] = Field(default_factory=list)
+    bids: list[list[str]] = Field(default_factory=list)
+    asks: list[list[str]] = Field(default_factory=list)
 
     class Config:
         populate_by_name = True
 
     @property
-    def best_bid(self) -> Optional[float]:
+    def best_bid(self) -> float | None:
         """Get best bid price."""
         return float(self.bids[0][0]) if self.bids else None
 
     @property
-    def best_bid_qty(self) -> Optional[float]:
+    def best_bid_qty(self) -> float | None:
         """Get best bid quantity."""
         return float(self.bids[0][1]) if self.bids else None
 
     @property
-    def best_ask(self) -> Optional[float]:
+    def best_ask(self) -> float | None:
         """Get best ask price."""
         return float(self.asks[0][0]) if self.asks else None
 
     @property
-    def best_ask_qty(self) -> Optional[float]:
+    def best_ask_qty(self) -> float | None:
         """Get best ask quantity."""
         return float(self.asks[0][1]) if self.asks else None
 
     @property
-    def mid_price(self) -> Optional[float]:
+    def mid_price(self) -> float | None:
         """Calculate mid price."""
         if self.best_bid is not None and self.best_ask is not None:
             return (self.best_bid + self.best_ask) / 2
         return None
 
     @property
-    def spread(self) -> Optional[float]:
+    def spread(self) -> float | None:
         """Calculate spread."""
         if self.best_bid is not None and self.best_ask is not None:
             return self.best_ask - self.best_bid
         return None
 
-    def get_bids(self, depth: int = 10) -> List[BinanceOrderBookLevel]:
+    def get_bids(self, depth: int = 10) -> list[BinanceOrderBookLevel]:
         """Get bid levels as typed objects."""
         return [
             BinanceOrderBookLevel(price=float(b[0]), quantity=float(b[1]))
             for b in self.bids[:depth]
         ]
 
-    def get_asks(self, depth: int = 10) -> List[BinanceOrderBookLevel]:
+    def get_asks(self, depth: int = 10) -> list[BinanceOrderBookLevel]:
         """Get ask levels as typed objects."""
         return [
             BinanceOrderBookLevel(price=float(a[0]), quantity=float(a[1]))
@@ -174,9 +173,7 @@ class BinanceOrder(BaseModel):
     executed_qty: str = Field(alias="executedQty", default="0")
     cummulative_quote_qty: str = Field(alias="cummulativeQuoteQty", default="0")
     status: BinanceOrderStatus = BinanceOrderStatus.NEW
-    time_in_force: BinanceTimeInForce = Field(
-        alias="timeInForce", default=BinanceTimeInForce.GTC
-    )
+    time_in_force: BinanceTimeInForce = Field(alias="timeInForce", default=BinanceTimeInForce.GTC)
     order_type: BinanceOrderType = Field(alias="type", default=BinanceOrderType.LIMIT)
     side: BinanceOrderSide = BinanceOrderSide.BUY
     stop_price: str = Field(alias="stopPrice", default="0")

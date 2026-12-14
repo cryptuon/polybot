@@ -85,7 +85,7 @@ def get_audit_logs(tail: int = 20, agent_id: str | None = None) -> list[dict[str
 
     entries = []
     try:
-        with open(audit_file, "r") as f:
+        with open(audit_file) as f:
             for line in f:
                 if line.strip():
                     entry = json.loads(line)
@@ -123,7 +123,7 @@ def get_audit_stats(days: int = 7) -> dict[str, Any]:
     errors = 0
 
     try:
-        with open(audit_file, "r") as f:
+        with open(audit_file) as f:
             for line in f:
                 if line.strip():
                     entry = json.loads(line)

@@ -11,17 +11,17 @@ import asyncio
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.client import PolymarketClient
 from polybot.core.nng import NNGPublisher
-from polybot.core.websocket import WebSocketManager, EventType as WSEventType
+from polybot.core.websocket import EventType as WSEventType
+from polybot.core.websocket import WebSocketManager
 from polybot.db.state_client import StateClient, get_state_client
-from polybot.models.market import Market, MarketSnapshot
-from polybot.models.messages import PriceUpdate, BookUpdate
+from polybot.models.market import Market
+from polybot.models.messages import PriceUpdate
 from polybot.services.base import BaseService
-
 
 logger = logging.getLogger(__name__)
 
@@ -34,21 +34,21 @@ class ScannerService(BaseService):
 
     name = "scanner"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._client: Optional[PolymarketClient] = None
-        self._ws_manager: Optional[WebSocketManager] = None
-        self._price_publisher: Optional[NNGPublisher] = None
+        self._client: PolymarketClient | None = None
+        self._ws_manager: WebSocketManager | None = None
+        self._price_publisher: NNGPublisher | None = None
 
-        self._state_client: Optional[StateClient] = None
+        self._state_client: StateClient | None = None
 
         # Tracked markets
-        self._markets: Dict[str, Market] = {}
-        self._token_to_market: Dict[str, str] = {}  # token_id -> market_id
+        self._markets: dict[str, Market] = {}
+        self._token_to_market: dict[str, str] = {}  # token_id -> market_id
 
         # Price cache
-        self._prices: Dict[str, Dict[str, float]] = {}  # token_id -> {bid, ask, mid}
+        self._prices: dict[str, dict[str, float]] = {}  # token_id -> {bid, ask, mid}
 
     async def _on_start(self) -> None:
         """Initialize scanner resources."""
@@ -179,13 +179,17 @@ class ScannerService(BaseService):
         except Exception as e:
             self._logger.error(f"Failed to load markets: {e}")
 
-    def _parse_market(self, data: Dict[str, Any]) -> Optional[Market]:
+    def _parse_market(self, data: dict[str, Any]) -> Market | None:
         """Parse market data from API response."""
         try:
             # Get token IDs from clobTokenIds - it's a JSON string like '["id1", "id2"]'
             clob_token_ids_raw = data.get("clobTokenIds", "[]")
             try:
-                clob_token_ids = json.loads(clob_token_ids_raw) if isinstance(clob_token_ids_raw, str) else clob_token_ids_raw
+                clob_token_ids = (
+                    json.loads(clob_token_ids_raw)
+                    if isinstance(clob_token_ids_raw, str)
+                    else clob_token_ids_raw
+                )
             except json.JSONDecodeError:
                 return None
 
@@ -299,9 +303,11 @@ class ScannerService(BaseService):
             except Exception as e:
                 self._logger.error(f"Price fetch error (chunk {chunk_num}): {e}")
 
-        self._logger.info(f"Poll complete: {books_fetched} books fetched, {prices_updated} prices updated")
+        self._logger.info(
+            f"Poll complete: {books_fetched} books fetched, {prices_updated} prices updated"
+        )
 
-    async def _process_book(self, book: Dict[str, Any]) -> bool:
+    async def _process_book(self, book: dict[str, Any]) -> bool:
         """Process orderbook data and publish price update.
 
         Returns:
@@ -347,11 +353,11 @@ class ScannerService(BaseService):
 
         return True
 
-    def _handle_book_update(self, data: Dict[str, Any]) -> None:
+    def _handle_book_update(self, data: dict[str, Any]) -> None:
         """Handle WebSocket book update."""
         asyncio.create_task(self._process_ws_book(data))
 
-    async def _process_ws_book(self, data: Dict[str, Any]) -> None:
+    async def _process_ws_book(self, data: dict[str, Any]) -> None:
         """Process WebSocket book update."""
         token_id = data.get("asset_id", "")
         market_id = self._token_to_market.get(token_id)
@@ -382,12 +388,12 @@ class ScannerService(BaseService):
             )
             await self._price_publisher.publish(update.to_dict())
 
-    def _handle_price_change(self, data: Dict[str, Any]) -> None:
+    def _handle_price_change(self, data: dict[str, Any]) -> None:
         """Handle WebSocket price change."""
         # Price changes are incremental - handled in book updates
         pass
 
-    def _handle_trade(self, data: Dict[str, Any]) -> None:
+    def _handle_trade(self, data: dict[str, Any]) -> None:
         """Handle WebSocket trade event."""
         # Log trade for analytics
         self._logger.debug(f"Trade: {data}")
@@ -426,34 +432,38 @@ class ScannerService(BaseService):
         for token_id, prices in self._prices.items():
             market_id = self._token_to_market.get(token_id)
             if market_id:
-                snapshots.append({
-                    "market_id": market_id,
-                    "token_id": token_id,
-                    "timestamp": now.isoformat(),
-                    "bid": prices["bid"],
-                    "ask": prices["ask"],
-                    "mid": prices["mid"],
-                    "spread": prices["ask"] - prices["bid"],
-                })
+                snapshots.append(
+                    {
+                        "market_id": market_id,
+                        "token_id": token_id,
+                        "timestamp": now.isoformat(),
+                        "bid": prices["bid"],
+                        "ask": prices["ask"],
+                        "mid": prices["mid"],
+                        "spread": prices["ask"] - prices["bid"],
+                    }
+                )
 
         if snapshots and self._event_publisher:
-            await self._event_publisher.publish({
-                "event_type": "price_snapshots",
-                "data": {"snapshots": snapshots},
-            })
+            await self._event_publisher.publish(
+                {
+                    "event_type": "price_snapshots",
+                    "data": {"snapshots": snapshots},
+                }
+            )
 
     # =========================================================================
     # Public API
     # =========================================================================
 
-    def get_market(self, market_id: str) -> Optional[Market]:
+    def get_market(self, market_id: str) -> Market | None:
         """Get a market by ID."""
         return self._markets.get(market_id)
 
-    def get_price(self, token_id: str) -> Optional[Dict[str, float]]:
+    def get_price(self, token_id: str) -> dict[str, float] | None:
         """Get current price for a token."""
         return self._prices.get(token_id)
 
-    def get_all_prices(self) -> Dict[str, Dict[str, float]]:
+    def get_all_prices(self) -> dict[str, dict[str, float]]:
         """Get all current prices."""
         return self._prices.copy()

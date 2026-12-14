@@ -1,15 +1,15 @@
 """Trading strategies for PolyBot."""
 
-from polybot.strategies.base import BaseStrategy, StrategyConfig
-from polybot.strategies.arbitrage import ArbitrageStrategy
-from polybot.strategies.stat_arb import StatArbStrategy
 from polybot.strategies.ai_model import AIModelStrategy
-from polybot.strategies.spread_farm import SpreadFarmStrategy
-from polybot.strategies.copy_trade import CopyTradeStrategy
-from polybot.strategies.resolution_arb import ResolutionArbStrategy
+from polybot.strategies.arbitrage import ArbitrageStrategy
+from polybot.strategies.base import BaseStrategy, StrategyConfig
 from polybot.strategies.calendar_spread import CalendarSpreadStrategy
+from polybot.strategies.copy_trade import CopyTradeStrategy
 from polybot.strategies.momentum import MomentumStrategy
 from polybot.strategies.poll_divergence import PollDivergenceStrategy
+from polybot.strategies.resolution_arb import ResolutionArbStrategy
+from polybot.strategies.spread_farm import SpreadFarmStrategy
+from polybot.strategies.stat_arb import StatArbStrategy
 from polybot.strategies.volume_spike import VolumeSpikeStrategy
 
 __all__ = [

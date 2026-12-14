@@ -1,9 +1,10 @@
 """Base venue interface for multi-venue trading."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 from polybot.venues.types import (
     MarketType,
@@ -23,8 +24,8 @@ class Ticker:
     venue: VenueType
     bid: float
     ask: float
-    last: Optional[float] = None
-    volume_24h: Optional[float] = None
+    last: float | None = None
+    volume_24h: float | None = None
     timestamp: datetime = field(default_factory=datetime.utcnow)
 
     @property
@@ -51,14 +52,14 @@ class Market:
     symbol: str
     venue: VenueType
     market_type: MarketType
-    base_asset: Optional[str] = None
-    quote_asset: Optional[str] = None
-    description: Optional[str] = None
+    base_asset: str | None = None
+    quote_asset: str | None = None
+    description: str | None = None
     is_active: bool = True
-    min_order_size: Optional[float] = None
-    tick_size: Optional[float] = None
-    expiry: Optional[datetime] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    min_order_size: float | None = None
+    tick_size: float | None = None
+    expiry: datetime | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -69,11 +70,11 @@ class Order:
     side: OrderSide
     order_type: OrderType
     size: float
-    price: Optional[float] = None
-    client_order_id: Optional[str] = None
+    price: float | None = None
+    client_order_id: str | None = None
     time_in_force: str = "GTC"
     reduce_only: bool = False
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -81,15 +82,15 @@ class OrderResult:
     """Result of an order placement."""
 
     success: bool
-    order_id: Optional[str] = None
-    client_order_id: Optional[str] = None
+    order_id: str | None = None
+    client_order_id: str | None = None
     status: OrderStatus = OrderStatus.PENDING
     filled_size: float = 0
-    filled_price: Optional[float] = None
-    error: Optional[str] = None
-    venue: Optional[VenueType] = None
+    filled_price: float | None = None
+    error: str | None = None
+    venue: VenueType | None = None
     timestamp: datetime = field(default_factory=datetime.utcnow)
-    raw_response: Optional[Dict[str, Any]] = None
+    raw_response: dict[str, Any] | None = None
 
 
 @dataclass
@@ -101,12 +102,12 @@ class Position:
     side: str  # "long" or "short"
     size: float
     entry_price: float
-    current_price: Optional[float] = None
+    current_price: float | None = None
     unrealized_pnl: float = 0
     realized_pnl: float = 0
-    liquidation_price: Optional[float] = None
+    liquidation_price: float | None = None
     leverage: float = 1.0
-    margin_type: Optional[str] = None
+    margin_type: str | None = None
     updated_at: datetime = field(default_factory=datetime.utcnow)
 
     @property
@@ -197,7 +198,7 @@ class BaseVenue(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_markets(self, market_type: Optional[MarketType] = None) -> List[Market]:
+    async def get_markets(self, market_type: MarketType | None = None) -> list[Market]:
         """Get available markets on this venue.
 
         Args:
@@ -223,7 +224,7 @@ class BaseVenue(ABC):
     @abstractmethod
     async def subscribe_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         callback: Callable[[Ticker], None],
     ) -> None:
         """Subscribe to real-time price updates.
@@ -234,7 +235,7 @@ class BaseVenue(ABC):
         """
         ...
 
-    async def unsubscribe_prices(self, symbols: List[str]) -> None:
+    async def unsubscribe_prices(self, symbols: list[str]) -> None:
         """Unsubscribe from price updates.
 
         Args:
@@ -262,7 +263,7 @@ class BaseVenue(ABC):
         ...
 
     @abstractmethod
-    async def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> bool:
+    async def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
         """Cancel an open order.
 
         Args:
@@ -274,7 +275,7 @@ class BaseVenue(ABC):
         """
         ...
 
-    async def cancel_all_orders(self, symbol: Optional[str] = None) -> int:
+    async def cancel_all_orders(self, symbol: str | None = None) -> int:
         """Cancel all open orders.
 
         Args:
@@ -291,7 +292,7 @@ class BaseVenue(ABC):
         return cancelled
 
     @abstractmethod
-    async def get_order(self, order_id: str, symbol: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def get_order(self, order_id: str, symbol: str | None = None) -> dict[str, Any] | None:
         """Get order details.
 
         Args:
@@ -304,7 +305,7 @@ class BaseVenue(ABC):
         ...
 
     @abstractmethod
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get all open orders.
 
         Args:
@@ -320,7 +321,7 @@ class BaseVenue(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_positions(self) -> List[Position]:
+    async def get_positions(self) -> list[Position]:
         """Get all open positions.
 
         Returns:
@@ -329,7 +330,7 @@ class BaseVenue(ABC):
         ...
 
     @abstractmethod
-    async def get_balance(self, currency: Optional[str] = None) -> Balance:
+    async def get_balance(self, currency: str | None = None) -> Balance:
         """Get account balance.
 
         Args:
@@ -345,4 +346,6 @@ class BaseVenue(ABC):
     # =========================================================================
 
     def __repr__(self) -> str:
-        return f"<{self.__class__.__name__} venue={self.venue_type.value} connected={self._connected}>"
+        return (
+            f"<{self.__class__.__name__} venue={self.venue_type.value} connected={self._connected}>"
+        )

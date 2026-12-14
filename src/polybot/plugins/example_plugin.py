@@ -5,7 +5,7 @@ for custom implementations.
 """
 
 import random
-from typing import Any, Dict
+from typing import Any
 
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
 
@@ -25,7 +25,7 @@ class RandomBaselinePlugin(AIModelPlugin):
         self._rng: random.Random = random.Random()
         self._predictions_made = 0
 
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """Initialize with optional seed."""
         seed = config.get("seed", 42)
         self._rng = random.Random(seed)
@@ -59,7 +59,7 @@ class MarketPricePlugin(AIModelPlugin):
     version = "1.0.0"
     description = "Returns market price as prediction"
 
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """No initialization needed."""
         pass
 
@@ -90,7 +90,7 @@ class SimpleHeuristicPlugin(AIModelPlugin):
     version = "1.0.0"
     description = "Simple rule-based prediction model"
 
-    async def initialize(self, config: Dict[str, Any]) -> None:
+    async def initialize(self, config: dict[str, Any]) -> None:
         """No initialization needed."""
         self._reversion_threshold = config.get("reversion_threshold", 0.95)
 

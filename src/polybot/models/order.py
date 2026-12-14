@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -38,7 +37,7 @@ class OrderType(str, Enum):
 class Order(BaseModel):
     """Trading order."""
 
-    id: Optional[str] = None
+    id: str | None = None
     market_id: str = Field(description="Market condition ID")
     token_id: str = Field(description="Outcome token ID")
 
@@ -51,18 +50,18 @@ class Order(BaseModel):
     # Status
     status: OrderStatus = OrderStatus.PENDING
     filled_size: float = Field(default=0, description="Amount filled")
-    average_fill_price: Optional[float] = None
+    average_fill_price: float | None = None
 
     # Metadata
-    strategy: Optional[str] = None
-    order_hash: Optional[str] = None
-    error_message: Optional[str] = None
+    strategy: str | None = None
+    order_hash: str | None = None
+    error_message: str | None = None
 
     # Timestamps
     created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: Optional[datetime] = None
-    filled_at: Optional[datetime] = None
-    cancelled_at: Optional[datetime] = None
+    updated_at: datetime | None = None
+    filled_at: datetime | None = None
+    cancelled_at: datetime | None = None
 
     class Config:
         from_attributes = True
@@ -111,26 +110,26 @@ class OrderBook(BaseModel):
     )
 
     @property
-    def best_bid(self) -> Optional[float]:
+    def best_bid(self) -> float | None:
         """Get best bid price (highest bid)."""
         # Note: CLOB API does not guarantee sorted order
         return max((b[0] for b in self.bids), default=None) if self.bids else None
 
     @property
-    def best_ask(self) -> Optional[float]:
+    def best_ask(self) -> float | None:
         """Get best ask price (lowest ask)."""
         # Note: CLOB API does not guarantee sorted order
         return min((a[0] for a in self.asks), default=None) if self.asks else None
 
     @property
-    def spread(self) -> Optional[float]:
+    def spread(self) -> float | None:
         """Get bid-ask spread."""
         if self.best_bid is not None and self.best_ask is not None:
             return self.best_ask - self.best_bid
         return None
 
     @property
-    def mid_price(self) -> Optional[float]:
+    def mid_price(self) -> float | None:
         """Get mid price."""
         if self.best_bid is not None and self.best_ask is not None:
             return (self.best_bid + self.best_ask) / 2

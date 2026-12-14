@@ -7,9 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class BinanceSpotConfig(BaseSettings):
     """Binance Spot API configuration."""
 
-    model_config = SettingsConfigDict(
-        env_prefix="BINANCE_SPOT_", env_file=".env", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_prefix="BINANCE_SPOT_", env_file=".env", extra="ignore")
 
     api_key: str = Field(default="")
     api_secret: str = Field(default="")

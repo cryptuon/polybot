@@ -8,11 +8,11 @@ import asyncio
 import logging
 import signal
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 
 from polybot.config import Settings, get_settings
-from polybot.core.nng import NNGPublisher, NNGSubscriber, ensure_ipc_directory
-from polybot.models.messages import Heartbeat, SystemEvent, EventType
+from polybot.core.nng import NNGPublisher, ensure_ipc_directory
+from polybot.models.messages import EventType, Heartbeat, SystemEvent
 
 
 class BaseService(ABC):
@@ -29,7 +29,7 @@ class BaseService(ABC):
 
     name: str = "base"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         """Initialize the service.
 
         Args:
@@ -40,7 +40,7 @@ class BaseService(ABC):
         self._tasks: list[asyncio.Task[Any]] = []
 
         # NNG sockets (initialized in start)
-        self._event_publisher: Optional[NNGPublisher] = None
+        self._event_publisher: NNGPublisher | None = None
 
         # Setup logging
         self._logger = logging.getLogger(f"polybot.services.{self.name}")
@@ -64,9 +64,7 @@ class BaseService(ABC):
 
         # Initialize event publisher with service-specific address
         # Each service needs its own publisher to avoid IPC address conflicts
-        self._event_publisher = NNGPublisher(
-            self._settings.nng.service_events_address(self.name)
-        )
+        self._event_publisher = NNGPublisher(self._settings.nng.service_events_address(self.name))
         await self._event_publisher.open()
 
         # Call subclass initialization

@@ -8,15 +8,14 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict, Optional, Type
+from typing import Any
 
 from polybot.config import Settings
 from polybot.core.nng import NNGReplier
 from polybot.db.state_client import StateClient
 from polybot.services.base import BaseService
-from polybot.strategies.base import BaseStrategy
 from polybot.strategies import STRATEGY_REGISTRY
-
+from polybot.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +35,11 @@ class StrategyInfo:
     """Information about a managed strategy."""
 
     name: str
-    strategy_class: Type[BaseStrategy]
-    instance: Optional[BaseStrategy] = None
-    task: Optional[asyncio.Task] = None
+    strategy_class: type[BaseStrategy]
+    instance: BaseStrategy | None = None
+    task: asyncio.Task | None = None
     status: StrategyStatus = StrategyStatus.STOPPED
-    error: Optional[str] = None
+    error: str | None = None
     restart_count: int = 0
 
 
@@ -56,12 +55,12 @@ class StrategyRunnerService(BaseService):
 
     name = "strategy_runner"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._strategies: Dict[str, StrategyInfo] = {}
-        self._replier: Optional[NNGReplier] = None
-        self._state_client: Optional[StateClient] = None
+        self._strategies: dict[str, StrategyInfo] = {}
+        self._replier: NNGReplier | None = None
+        self._state_client: StateClient | None = None
 
         # Max restart attempts before giving up
         self._max_restarts = 3
@@ -108,14 +107,11 @@ class StrategyRunnerService(BaseService):
         # Start health monitor
         monitor_task = self.create_task(self._health_monitor())
 
-        await asyncio.gather(
-            command_task, monitor_task,
-            return_exceptions=True
-        )
+        await asyncio.gather(command_task, monitor_task, return_exceptions=True)
 
     async def _start_enabled_strategies(self) -> None:
         """Start all strategies that are enabled in database."""
-        for name, info in self._strategies.items():
+        for name in self._strategies:
             if await self._is_strategy_enabled(name):
                 await self._start_strategy(name)
 
@@ -174,10 +170,7 @@ class StrategyRunnerService(BaseService):
             info.instance = info.strategy_class(self._settings)
 
             # Create task to run the strategy
-            info.task = asyncio.create_task(
-                self._run_strategy(name),
-                name=f"strategy_{name}"
-            )
+            info.task = asyncio.create_task(self._run_strategy(name), name=f"strategy_{name}")
 
             info.status = StrategyStatus.RUNNING
             self._logger.info(f"Strategy {name} started")
@@ -251,7 +244,7 @@ class StrategyRunnerService(BaseService):
                 info.task.cancel()
                 try:
                     await asyncio.wait_for(info.task, timeout=10.0)
-                except (asyncio.CancelledError, asyncio.TimeoutError):
+                except (TimeoutError, asyncio.CancelledError):
                     pass
 
             info.status = StrategyStatus.STOPPED
@@ -332,12 +325,14 @@ class StrategyRunnerService(BaseService):
                 await self._replier.reply(response)
             except Exception as e:
                 self._logger.error(f"Command handling error: {e}")
-                await self._replier.reply({
-                    "success": False,
-                    "error": str(e),
-                })
+                await self._replier.reply(
+                    {
+                        "success": False,
+                        "error": str(e),
+                    }
+                )
 
-    async def _process_command(self, request: Dict[str, Any]) -> Dict[str, Any]:
+    async def _process_command(self, request: dict[str, Any]) -> dict[str, Any]:
         """Process a command request.
 
         Args:
@@ -389,7 +384,7 @@ class StrategyRunnerService(BaseService):
             self._logger.error(f"Command processing error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _get_status(self) -> Dict[str, Any]:
+    async def _get_status(self) -> dict[str, Any]:
         """Get status of all strategies.
 
         Returns:

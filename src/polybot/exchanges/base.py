@@ -1,8 +1,9 @@
 """Base classes for exchange connectors."""
 
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator, Callable
 from enum import Enum
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional
+from typing import Any
 
 
 class ExchangeType(str, Enum):
@@ -49,10 +50,10 @@ class BaseRestClient(ABC):
         self,
         method: str,
         endpoint: str,
-        params: Optional[Dict[str, Any]] = None,
-        data: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
         signed: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Make an API request.
 
         Args:
@@ -82,7 +83,7 @@ class BaseWebSocketClient(ABC):
         ...
 
     @abstractmethod
-    async def subscribe(self, streams: List[str]) -> None:
+    async def subscribe(self, streams: list[str]) -> None:
         """Subscribe to streams.
 
         Args:
@@ -91,7 +92,7 @@ class BaseWebSocketClient(ABC):
         ...
 
     @abstractmethod
-    async def unsubscribe(self, streams: List[str]) -> None:
+    async def unsubscribe(self, streams: list[str]) -> None:
         """Unsubscribe from streams.
 
         Args:
@@ -100,7 +101,7 @@ class BaseWebSocketClient(ABC):
         ...
 
     @abstractmethod
-    async def messages(self) -> AsyncIterator[Dict[str, Any]]:
+    async def messages(self) -> AsyncIterator[dict[str, Any]]:
         """Async iterator for received messages.
 
         Yields:
@@ -134,7 +135,7 @@ class BaseExchangeConnector(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_ticker(self, symbol: str) -> Dict[str, Any]:
+    async def get_ticker(self, symbol: str) -> dict[str, Any]:
         """Get ticker for a symbol.
 
         Args:
@@ -146,7 +147,7 @@ class BaseExchangeConnector(ABC):
         ...
 
     @abstractmethod
-    async def get_orderbook(self, symbol: str, limit: int = 100) -> Dict[str, Any]:
+    async def get_orderbook(self, symbol: str, limit: int = 100) -> dict[str, Any]:
         """Get orderbook for a symbol.
 
         Args:
@@ -161,8 +162,8 @@ class BaseExchangeConnector(ABC):
     @abstractmethod
     async def subscribe_ticker(
         self,
-        symbols: List[str],
-        callback: Callable[[Dict[str, Any]], Any],
+        symbols: list[str],
+        callback: Callable[[dict[str, Any]], Any],
     ) -> None:
         """Subscribe to ticker updates.
 
@@ -175,8 +176,8 @@ class BaseExchangeConnector(ABC):
     @abstractmethod
     async def subscribe_orderbook(
         self,
-        symbols: List[str],
-        callback: Callable[[Dict[str, Any]], Any],
+        symbols: list[str],
+        callback: Callable[[dict[str, Any]], Any],
         depth: int = 10,
     ) -> None:
         """Subscribe to orderbook updates.
@@ -199,9 +200,9 @@ class BaseExchangeConnector(ABC):
         side: str,
         order_type: str,
         quantity: float,
-        price: Optional[float] = None,
+        price: float | None = None,
         **kwargs: Any,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Place an order.
 
         Args:
@@ -218,7 +219,7 @@ class BaseExchangeConnector(ABC):
         ...
 
     @abstractmethod
-    async def cancel_order(self, symbol: str, order_id: str) -> Dict[str, Any]:
+    async def cancel_order(self, symbol: str, order_id: str) -> dict[str, Any]:
         """Cancel an order.
 
         Args:
@@ -231,7 +232,7 @@ class BaseExchangeConnector(ABC):
         ...
 
     @abstractmethod
-    async def get_order(self, symbol: str, order_id: str) -> Dict[str, Any]:
+    async def get_order(self, symbol: str, order_id: str) -> dict[str, Any]:
         """Get order status.
 
         Args:
@@ -244,7 +245,7 @@ class BaseExchangeConnector(ABC):
         ...
 
     @abstractmethod
-    async def get_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open orders.
 
         Args:
@@ -260,7 +261,7 @@ class BaseExchangeConnector(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_account(self) -> Dict[str, Any]:
+    async def get_account(self) -> dict[str, Any]:
         """Get account information.
 
         Returns:
@@ -269,7 +270,7 @@ class BaseExchangeConnector(ABC):
         ...
 
     @abstractmethod
-    async def get_positions(self) -> List[Dict[str, Any]]:
+    async def get_positions(self) -> list[dict[str, Any]]:
         """Get positions (for futures/options).
 
         Returns:

@@ -8,7 +8,6 @@ Tools are organized into categories:
 - CLI: Whitelisted CLI command execution
 """
 
-import json
 import logging
 from typing import Any
 
@@ -33,9 +32,21 @@ def get_readonly_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "limit": {"type": "integer", "default": 50, "description": "Max markets to return"},
-                    "active_only": {"type": "boolean", "default": True, "description": "Only active markets"},
-                    "tags": {"type": "array", "items": {"type": "string"}, "description": "Filter by tags"},
+                    "limit": {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Max markets to return",
+                    },
+                    "active_only": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Only active markets",
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Filter by tags",
+                    },
                 },
             },
         ),
@@ -56,7 +67,11 @@ def get_readonly_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "status": {"type": "string", "enum": ["open", "closed", "all"], "default": "open"},
+                    "status": {
+                        "type": "string",
+                        "enum": ["open", "closed", "all"],
+                        "default": "open",
+                    },
                     "strategy": {"type": "string", "description": "Filter by strategy name"},
                 },
             },
@@ -67,7 +82,11 @@ def get_readonly_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "status": {"type": "string", "enum": ["open", "filled", "cancelled", "all"], "default": "all"},
+                    "status": {
+                        "type": "string",
+                        "enum": ["open", "filled", "cancelled", "all"],
+                        "default": "all",
+                    },
                     "limit": {"type": "integer", "default": 50},
                 },
             },
@@ -88,7 +107,11 @@ def get_readonly_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "days": {"type": "integer", "default": 30, "description": "Lookback period in days"},
+                    "days": {
+                        "type": "integer",
+                        "default": 30,
+                        "description": "Lookback period in days",
+                    },
                 },
             },
         ),
@@ -117,7 +140,11 @@ def get_assessment_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
-                    "log_type": {"type": "string", "enum": ["signal", "scan", "error", "all"], "default": "all"},
+                    "log_type": {
+                        "type": "string",
+                        "enum": ["signal", "scan", "error", "all"],
+                        "default": "all",
+                    },
                     "limit": {"type": "integer", "default": 100},
                 },
                 "required": ["strategy"],
@@ -153,7 +180,11 @@ def get_assessment_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
-                    "include_logs": {"type": "boolean", "default": True, "description": "Include recent logs in analysis"},
+                    "include_logs": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Include recent logs in analysis",
+                    },
                 },
                 "required": ["strategy"],
             },
@@ -221,7 +252,11 @@ def get_shadow_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
-                    "side": {"type": "string", "enum": ["YES", "NO"], "description": "YES or NO outcome"},
+                    "side": {
+                        "type": "string",
+                        "enum": ["YES", "NO"],
+                        "description": "YES or NO outcome",
+                    },
                     "size": {"type": "number", "description": "Position size in USD"},
                     "reason": {"type": "string", "description": "Reasoning for the trade"},
                 },
@@ -235,7 +270,11 @@ def get_shadow_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
-                    "side": {"type": "string", "enum": ["YES", "NO"], "description": "YES or NO outcome"},
+                    "side": {
+                        "type": "string",
+                        "enum": ["YES", "NO"],
+                        "description": "YES or NO outcome",
+                    },
                     "size": {"type": "number", "description": "Position size in USD"},
                     "reason": {"type": "string", "description": "Reasoning for the trade"},
                 },
@@ -266,12 +305,28 @@ def get_live_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
-                    "side": {"type": "string", "enum": ["YES", "NO"], "description": "YES or NO outcome"},
-                    "action": {"type": "string", "enum": ["BUY", "SELL"], "description": "Buy or sell"},
+                    "side": {
+                        "type": "string",
+                        "enum": ["YES", "NO"],
+                        "description": "YES or NO outcome",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["BUY", "SELL"],
+                        "description": "Buy or sell",
+                    },
                     "size": {"type": "number", "description": "Position size in USD"},
-                    "price": {"type": "number", "description": "Limit price (optional, uses market if omitted)"},
+                    "price": {
+                        "type": "number",
+                        "description": "Limit price (optional, uses market if omitted)",
+                    },
                     "reason": {"type": "string", "description": "Reasoning for the trade"},
-                    "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "Confidence level 0-1"},
+                    "confidence": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Confidence level 0-1",
+                    },
                 },
                 "required": ["market_id", "side", "action", "size", "reason", "confidence"],
             },
@@ -311,9 +366,19 @@ def get_cli_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "command": {"type": "string", "description": "CLI command group (e.g., 'strategy', 'db')"},
-                    "subcommand": {"type": "string", "description": "Subcommand (e.g., 'list', 'enable')"},
-                    "args": {"type": "array", "items": {"type": "string"}, "description": "Command arguments"},
+                    "command": {
+                        "type": "string",
+                        "description": "CLI command group (e.g., 'strategy', 'db')",
+                    },
+                    "subcommand": {
+                        "type": "string",
+                        "description": "Subcommand (e.g., 'list', 'enable')",
+                    },
+                    "args": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Command arguments",
+                    },
                 },
                 "required": ["command"],
             },
@@ -376,11 +441,11 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
 
     # Import handlers lazily to avoid circular imports
     from polybot.mcp.handlers import (
-        handle_readonly_tool,
         handle_assessment_tool,
-        handle_shadow_tool,
-        handle_live_tool,
         handle_cli_tool,
+        handle_live_tool,
+        handle_readonly_tool,
+        handle_shadow_tool,
     )
 
     # Determine tool category and check permissions
@@ -400,12 +465,16 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
 
     elif name in shadow_tools:
         if settings.mcp.ai_trading_mode not in ("shadow", "live"):
-            raise PermissionError(f"Shadow trading requires mode 'shadow' or 'live', current: {settings.mcp.ai_trading_mode}")
+            raise PermissionError(
+                f"Shadow trading requires mode 'shadow' or 'live', current: {settings.mcp.ai_trading_mode}"
+            )
         return await handle_shadow_tool(name, arguments)
 
     elif name in live_tools:
         if settings.mcp.ai_trading_mode != "live":
-            raise PermissionError(f"Live trading requires mode 'live', current: {settings.mcp.ai_trading_mode}")
+            raise PermissionError(
+                f"Live trading requires mode 'live', current: {settings.mcp.ai_trading_mode}"
+            )
         return await handle_live_tool(name, arguments)
 
     elif name in cli_tools:

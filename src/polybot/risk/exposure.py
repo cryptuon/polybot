@@ -2,7 +2,6 @@
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from polybot.risk.models import AssetClass, VenuePosition
 
@@ -28,13 +27,13 @@ class VenueExposure:
             venue: Venue identifier (e.g., "polymarket", "binance")
         """
         self.venue = venue
-        self._positions: Dict[str, VenuePosition] = {}  # key -> position
+        self._positions: dict[str, VenuePosition] = {}  # key -> position
         self._pending_orders_value: float = 0
         self._daily_pnl: float = 0
         self._daily_volume: float = 0
-        self._last_update: Optional[datetime] = None
+        self._last_update: datetime | None = None
 
-    def _position_key(self, symbol: str, token_id: Optional[str] = None) -> str:
+    def _position_key(self, symbol: str, token_id: str | None = None) -> str:
         """Generate unique key for a position."""
         return f"{symbol}:{token_id or ''}"
 
@@ -50,16 +49,12 @@ class VenueExposure:
     @property
     def long_exposure_usd(self) -> float:
         """Total long exposure."""
-        return sum(
-            p.notional_usd for p in self._positions.values() if p.side == "long"
-        )
+        return sum(p.notional_usd for p in self._positions.values() if p.side == "long")
 
     @property
     def short_exposure_usd(self) -> float:
         """Total short exposure (as positive value)."""
-        return sum(
-            abs(p.notional_usd) for p in self._positions.values() if p.side == "short"
-        )
+        return sum(abs(p.notional_usd) for p in self._positions.values() if p.side == "short")
 
     @property
     def net_exposure_usd(self) -> float:
@@ -121,7 +116,7 @@ class VenueExposure:
         self._last_update = datetime.utcnow()
         logger.debug(f"Updated position {key}: {position.size} @ {position.entry_price}")
 
-    def remove_position(self, symbol: str, token_id: Optional[str] = None) -> Optional[VenuePosition]:
+    def remove_position(self, symbol: str, token_id: str | None = None) -> VenuePosition | None:
         """Remove a closed position.
 
         Args:
@@ -138,7 +133,7 @@ class VenueExposure:
             logger.debug(f"Removed position {key}")
         return position
 
-    def get_position(self, symbol: str, token_id: Optional[str] = None) -> Optional[VenuePosition]:
+    def get_position(self, symbol: str, token_id: str | None = None) -> VenuePosition | None:
         """Get a specific position.
 
         Args:
@@ -151,7 +146,7 @@ class VenueExposure:
         key = self._position_key(symbol, token_id)
         return self._positions.get(key)
 
-    def get_positions(self, asset_class: Optional[AssetClass] = None) -> List[VenuePosition]:
+    def get_positions(self, asset_class: AssetClass | None = None) -> list[VenuePosition]:
         """Get all positions, optionally filtered by asset class.
 
         Args:
@@ -165,7 +160,7 @@ class VenueExposure:
             positions = [p for p in positions if p.asset_class == asset_class]
         return positions
 
-    def has_position(self, symbol: str, token_id: Optional[str] = None) -> bool:
+    def has_position(self, symbol: str, token_id: str | None = None) -> bool:
         """Check if position exists.
 
         Args:
@@ -182,7 +177,7 @@ class VenueExposure:
     # Price Updates
     # =========================================================================
 
-    def update_prices(self, prices: Dict[str, float]) -> None:
+    def update_prices(self, prices: dict[str, float]) -> None:
         """Batch update current prices for positions.
 
         Args:
@@ -210,7 +205,7 @@ class VenueExposure:
         self,
         symbol: str,
         price: float,
-        token_id: Optional[str] = None,
+        token_id: str | None = None,
     ) -> None:
         """Update price for a single position.
 
@@ -279,25 +274,25 @@ class VenueExposure:
     # Exposure by Category
     # =========================================================================
 
-    def get_exposure_by_asset_class(self) -> Dict[str, float]:
+    def get_exposure_by_asset_class(self) -> dict[str, float]:
         """Get exposure breakdown by asset class.
 
         Returns:
             Dict of asset_class -> exposure
         """
-        by_asset: Dict[str, float] = {}
+        by_asset: dict[str, float] = {}
         for position in self._positions.values():
             key = position.asset_class.value
             by_asset[key] = by_asset.get(key, 0) + abs(position.notional_usd)
         return by_asset
 
-    def get_exposure_by_symbol(self) -> Dict[str, float]:
+    def get_exposure_by_symbol(self) -> dict[str, float]:
         """Get exposure breakdown by symbol.
 
         Returns:
             Dict of symbol -> exposure
         """
-        by_symbol: Dict[str, float] = {}
+        by_symbol: dict[str, float] = {}
         for position in self._positions.values():
             by_symbol[position.symbol] = by_symbol.get(position.symbol, 0) + abs(
                 position.notional_usd
@@ -308,7 +303,7 @@ class VenueExposure:
     # Serialization
     # =========================================================================
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Serialize for reporting.
 
         Returns:

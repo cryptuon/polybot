@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import yaml
 
@@ -118,8 +118,8 @@ class PatternMatcher:
 
     def __init__(
         self,
-        patterns_file: Optional[Path] = None,
-        assets_file: Optional[Path] = None,
+        patterns_file: Path | None = None,
+        assets_file: Path | None = None,
     ) -> None:
         """Initialize pattern matcher.
 
@@ -127,9 +127,9 @@ class PatternMatcher:
             patterns_file: Path to patterns YAML config
             assets_file: Path to asset aliases YAML config
         """
-        self._patterns: List[Dict[str, Any]] = []
-        self._asset_aliases: Dict[str, str] = dict(CRYPTO_ALIASES)
-        self._compiled_patterns: List[Tuple[re.Pattern, Dict[str, Any]]] = []
+        self._patterns: list[dict[str, Any]] = []
+        self._asset_aliases: dict[str, str] = dict(CRYPTO_ALIASES)
+        self._compiled_patterns: list[tuple[re.Pattern, dict[str, Any]]] = []
 
         # Load patterns
         if patterns_file and patterns_file.exists():
@@ -174,9 +174,7 @@ class PatternMatcher:
                 regex = re.compile(pattern_def["regex"])
                 self._compiled_patterns.append((regex, pattern_def))
             except re.error as e:
-                logger.error(
-                    f"Invalid regex in pattern {pattern_def.get('pattern_id')}: {e}"
-                )
+                logger.error(f"Invalid regex in pattern {pattern_def.get('pattern_id')}: {e}")
 
     def normalize_asset(self, asset: str) -> str:
         """Normalize asset name to standard symbol.
@@ -189,7 +187,7 @@ class PatternMatcher:
         """
         return self._asset_aliases.get(asset.lower(), asset.upper())
 
-    def parse_number(self, text: str) -> Optional[float]:
+    def parse_number(self, text: str) -> float | None:
         """Parse number from text, handling commas.
 
         Args:
@@ -205,7 +203,7 @@ class PatternMatcher:
         except (ValueError, AttributeError):
             return None
 
-    def parse_date(self, text: str) -> Optional[datetime]:
+    def parse_date(self, text: str) -> datetime | None:
         """Parse date from text.
 
         Args:
@@ -241,7 +239,7 @@ class PatternMatcher:
         Returns:
             ClassificationResult with extracted entities
         """
-        best_result: Optional[ClassificationResult] = None
+        best_result: ClassificationResult | None = None
         best_score = 0.0
 
         for regex, pattern_def in self._compiled_patterns:
@@ -278,7 +276,7 @@ class PatternMatcher:
         self,
         question: str,
         match: re.Match,
-        pattern_def: Dict[str, Any],
+        pattern_def: dict[str, Any],
     ) -> ClassificationResult:
         """Extract entities from regex match.
 
@@ -346,7 +344,7 @@ class PatternMatcher:
 
         return result
 
-    def _extract_date_from_question(self, question: str) -> Optional[datetime]:
+    def _extract_date_from_question(self, question: str) -> datetime | None:
         """Try to extract date from question using various patterns.
 
         Args:
@@ -373,7 +371,7 @@ class PatternMatcher:
 
         return None
 
-    def classify_batch(self, questions: List[str]) -> List[ClassificationResult]:
+    def classify_batch(self, questions: list[str]) -> list[ClassificationResult]:
         """Classify multiple questions.
 
         Args:
@@ -384,7 +382,7 @@ class PatternMatcher:
         """
         return [self.classify(q) for q in questions]
 
-    def add_pattern(self, pattern_def: Dict[str, Any]) -> None:
+    def add_pattern(self, pattern_def: dict[str, Any]) -> None:
         """Add a new pattern dynamically.
 
         Args:
@@ -408,11 +406,11 @@ class PatternMatcher:
         """
         self._asset_aliases[alias.lower()] = symbol.upper()
 
-    def get_patterns(self) -> List[Dict[str, Any]]:
+    def get_patterns(self) -> list[dict[str, Any]]:
         """Get all patterns."""
         return self._patterns.copy()
 
-    def get_asset_aliases(self) -> Dict[str, str]:
+    def get_asset_aliases(self) -> dict[str, str]:
         """Get all asset aliases."""
         return self._asset_aliases.copy()
 

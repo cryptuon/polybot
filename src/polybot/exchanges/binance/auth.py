@@ -6,7 +6,7 @@ Implements HMAC-SHA256 signing for authenticated endpoints.
 import hashlib
 import hmac
 import time
-from typing import Any, Dict
+from typing import Any
 from urllib.parse import urlencode
 
 
@@ -40,7 +40,7 @@ class BinanceAuth:
         """Check if credentials are configured."""
         return bool(self._api_key and self._api_secret)
 
-    def get_headers(self) -> Dict[str, str]:
+    def get_headers(self) -> dict[str, str]:
         """Get headers with API key.
 
         Returns:
@@ -71,7 +71,7 @@ class BinanceAuth:
             hashlib.sha256,
         ).hexdigest()
 
-    def sign_params(self, params: Dict[str, Any]) -> Dict[str, Any]:
+    def sign_params(self, params: dict[str, Any]) -> dict[str, Any]:
         """Sign request parameters.
 
         Adds timestamp, recvWindow, and signature to params.

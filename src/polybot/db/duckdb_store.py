@@ -9,7 +9,7 @@ Implements the AnalyticsStore interface for database abstraction.
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import duckdb
 
@@ -17,7 +17,6 @@ from polybot.config import get_settings
 from polybot.db.analytics_store import AnalyticsStore
 from polybot.models.market import MarketSnapshot
 from polybot.models.trade import DailyStats, TradeStats
-
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +80,7 @@ CREATE INDEX IF NOT EXISTS idx_strategy_stats_strategy_date
 class DuckDBStore(AnalyticsStore):
     """DuckDB implementation of the analytics store."""
 
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
         """Initialize the store.
 
         Args:
@@ -89,7 +88,7 @@ class DuckDBStore(AnalyticsStore):
         """
         settings = get_settings()
         self._db_path = db_path or settings.database.duckdb_path
-        self._conn: Optional[duckdb.DuckDBPyConnection] = None
+        self._conn: duckdb.DuckDBPyConnection | None = None
 
     def connect(self, read_only: bool = False) -> None:
         """Connect to database and initialize schema.
@@ -159,7 +158,7 @@ class DuckDBStore(AnalyticsStore):
             ],
         )
 
-    def insert_price_snapshots(self, snapshots: List[MarketSnapshot]) -> None:
+    def insert_price_snapshots(self, snapshots: list[MarketSnapshot]) -> None:
         """Batch insert price snapshots."""
         if not self._conn:
             raise RuntimeError("Database not connected")
@@ -185,11 +184,11 @@ class DuckDBStore(AnalyticsStore):
     def get_price_history(
         self,
         market_id: str,
-        token_id: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        token_id: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get price history for a market.
 
         Args:
@@ -206,7 +205,7 @@ class DuckDBStore(AnalyticsStore):
             raise RuntimeError("Database not connected")
 
         query = "SELECT * FROM price_history WHERE market_id = ?"
-        params: List[Any] = [market_id]
+        params: list[Any] = [market_id]
 
         if token_id:
             query += " AND token_id = ?"
@@ -226,15 +225,15 @@ class DuckDBStore(AnalyticsStore):
         result = self._conn.execute(query, params).fetchall()
         columns = ["market_id", "token_id", "timestamp", "bid", "ask", "mid", "spread", "volume"]
 
-        return [dict(zip(columns, row)) for row in result]
+        return [dict(zip(columns, row, strict=True)) for row in result]
 
     def get_ohlcv(
         self,
         market_id: str,
         interval: str = "1h",
-        start_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get OHLCV candles for a market.
 
         Args:
@@ -271,7 +270,7 @@ class DuckDBStore(AnalyticsStore):
         FROM price_history
         WHERE market_id = ?
         """
-        params: List[Any] = [market_id]
+        params: list[Any] = [market_id]
 
         if start_time:
             query += " AND timestamp >= ?"
@@ -282,7 +281,7 @@ class DuckDBStore(AnalyticsStore):
         result = self._conn.execute(query, params).fetchall()
         columns = ["time", "open", "high", "low", "close", "volume"]
 
-        return [dict(zip(columns, row)) for row in result]
+        return [dict(zip(columns, row, strict=True)) for row in result]
 
     # =========================================================================
     # Trade History
@@ -315,9 +314,9 @@ class DuckDBStore(AnalyticsStore):
 
     def get_trade_stats(
         self,
-        strategy: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        strategy: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
     ) -> TradeStats:
         """Get aggregated trade statistics.
 
@@ -342,7 +341,7 @@ class DuckDBStore(AnalyticsStore):
         FROM trade_history
         WHERE 1=1
         """
-        params: List[Any] = []
+        params: list[Any] = []
 
         if strategy:
             query += " AND strategy = ?"
@@ -403,9 +402,9 @@ class DuckDBStore(AnalyticsStore):
 
     def get_daily_stats(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> List[DailyStats]:
+    ) -> list[DailyStats]:
         """Get daily statistics.
 
         Args:
@@ -423,7 +422,7 @@ class DuckDBStore(AnalyticsStore):
         FROM strategy_stats
         WHERE date >= ?
         """
-        params: List[Any] = [datetime.utcnow().date() - timedelta(days=days)]
+        params: list[Any] = [datetime.utcnow().date() - timedelta(days=days)]
 
         if strategy:
             query += " AND strategy = ?"
@@ -484,7 +483,7 @@ class DuckDBStore(AnalyticsStore):
         self,
         market_id: str,
         min_correlation: float = 0.7,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get markets correlated with a given market.
 
         Args:
@@ -511,8 +510,7 @@ class DuckDBStore(AnalyticsStore):
         ).fetchall()
 
         return [
-            {"market_id": row[0], "correlation": row[1], "calculated_at": row[2]}
-            for row in result
+            {"market_id": row[0], "correlation": row[1], "calculated_at": row[2]} for row in result
         ]
 
     # =========================================================================
@@ -521,9 +519,9 @@ class DuckDBStore(AnalyticsStore):
 
     def get_performance_summary(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get performance summary.
 
         Args:
@@ -550,7 +548,7 @@ class DuckDBStore(AnalyticsStore):
         FROM strategy_stats
         WHERE date >= ?
         """
-        params: List[Any] = [datetime.utcnow().date() - timedelta(days=days)]
+        params: list[Any] = [datetime.utcnow().date() - timedelta(days=days)]
 
         if strategy:
             query += " AND strategy = ?"
@@ -576,7 +574,7 @@ class DuckDBStore(AnalyticsStore):
 
 
 # Global store instance
-_store: Optional[DuckDBStore] = None
+_store: DuckDBStore | None = None
 
 
 def get_duckdb_store() -> DuckDBStore:

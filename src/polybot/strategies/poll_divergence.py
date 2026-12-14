@@ -11,12 +11,10 @@ Key Features:
 - Trades toward poll consensus
 """
 
-import asyncio
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from polybot.config import Settings
 from polybot.core.perplexity_client import PerplexityClient, get_perplexity_client
@@ -54,7 +52,7 @@ class PollData:
     market_id: str
     topic: str
     poll_probability: float  # Aggregated poll estimate
-    poll_sources: List[str]
+    poll_sources: list[str]
     fetched_at: datetime
     raw_summary: str
 
@@ -68,20 +66,32 @@ class PollDivergenceStrategy(BaseStrategy):
     name = "poll_divergence"
     description = "Trade on poll vs market price divergence"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._perplexity: Optional[PerplexityClient] = None
-        self._poll_cache: Dict[str, PollData] = {}
-        self._signal_cooldowns: Dict[str, float] = {}
+        self._perplexity: PerplexityClient | None = None
+        self._poll_cache: dict[str, PollData] = {}
+        self._signal_cooldowns: dict[str, float] = {}
         self._polls_this_hour: int = 0
         self._hour_start: float = time.time()
 
         # Political keywords to identify relevant markets
         self._political_keywords = [
-            "election", "president", "senate", "house", "congress",
-            "governor", "trump", "biden", "republican", "democrat",
-            "gop", "vote", "primary", "candidate", "poll"
+            "election",
+            "president",
+            "senate",
+            "house",
+            "congress",
+            "governor",
+            "trump",
+            "biden",
+            "republican",
+            "democrat",
+            "gop",
+            "vote",
+            "primary",
+            "candidate",
+            "poll",
         ]
 
     def _get_config(self) -> StrategyConfig:
@@ -110,7 +120,7 @@ class PollDivergenceStrategy(BaseStrategy):
         question_lower = question.lower()
         return any(kw in question_lower for kw in self._political_keywords)
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for poll divergence opportunities.
 
         Args:
@@ -119,7 +129,7 @@ class PollDivergenceStrategy(BaseStrategy):
         Returns:
             List of signals
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
         now = time.time()
 
         # Rate limiting
@@ -128,7 +138,10 @@ class PollDivergenceStrategy(BaseStrategy):
             self._hour_start = now
 
         # Check cooldown
-        if now - self._signal_cooldowns.get(update.market_id, 0) < self.poll_config.signal_cooldown_sec:
+        if (
+            now - self._signal_cooldowns.get(update.market_id, 0)
+            < self.poll_config.signal_cooldown_sec
+        ):
             return signals
 
         # Get market info
@@ -172,36 +185,40 @@ class PollDivergenceStrategy(BaseStrategy):
                     size = self.poll_config.order_size / update.ask
                     confidence = min(0.85, self.poll_config.min_confidence + abs(divergence))
 
-                    signals.append(Signal(
-                        strategy=self.name,
-                        market_id=update.market_id,
-                        token_id=update.token_id,
-                        action=SignalAction.BUY,
-                        price=update.ask,
-                        size=size,
-                        reason=f"Poll divergence: polls={poll_price*100:.1f}% > market={market_price*100:.1f}% (gap={divergence*100:.1f}%)",
-                        confidence=confidence,
-                        bid=update.bid,
-                        ask=update.ask,
-                    ))
+                    signals.append(
+                        Signal(
+                            strategy=self.name,
+                            market_id=update.market_id,
+                            token_id=update.token_id,
+                            action=SignalAction.BUY,
+                            price=update.ask,
+                            size=size,
+                            reason=f"Poll divergence: polls={poll_price * 100:.1f}% > market={market_price * 100:.1f}% (gap={divergence * 100:.1f}%)",
+                            confidence=confidence,
+                            bid=update.bid,
+                            ask=update.ask,
+                        )
+                    )
             else:
                 # Polls lower than market → sell
                 if update.bid and update.bid > 0:
                     size = self.poll_config.order_size / update.bid
                     confidence = min(0.85, self.poll_config.min_confidence + abs(divergence))
 
-                    signals.append(Signal(
-                        strategy=self.name,
-                        market_id=update.market_id,
-                        token_id=update.token_id,
-                        action=SignalAction.SELL,
-                        price=update.bid,
-                        size=size,
-                        reason=f"Poll divergence: polls={poll_price*100:.1f}% < market={market_price*100:.1f}% (gap={abs(divergence)*100:.1f}%)",
-                        confidence=confidence,
-                        bid=update.bid,
-                        ask=update.ask,
-                    ))
+                    signals.append(
+                        Signal(
+                            strategy=self.name,
+                            market_id=update.market_id,
+                            token_id=update.token_id,
+                            action=SignalAction.SELL,
+                            price=update.bid,
+                            size=size,
+                            reason=f"Poll divergence: polls={poll_price * 100:.1f}% < market={market_price * 100:.1f}% (gap={abs(divergence) * 100:.1f}%)",
+                            confidence=confidence,
+                            bid=update.bid,
+                            ask=update.ask,
+                        )
+                    )
 
             self._signal_cooldowns[update.market_id] = now
 
@@ -211,7 +228,7 @@ class PollDivergenceStrategy(BaseStrategy):
         self,
         market_id: str,
         question: str,
-    ) -> Optional[PollData]:
+    ) -> PollData | None:
         """Fetch polling data for a political market.
 
         Args:
@@ -253,7 +270,7 @@ class PollDivergenceStrategy(BaseStrategy):
             self._poll_cache[market_id] = poll_data
 
             self._logger.info(
-                f"Poll data for {market_id[:8]}...: {poll_prob*100:.1f}%\n"
+                f"Poll data for {market_id[:8]}...: {poll_prob * 100:.1f}%\n"
                 f"  Topic: {topic}\n"
                 f"  Sources: {len(poll_data.poll_sources)}"
             )
@@ -293,7 +310,7 @@ class PollDivergenceStrategy(BaseStrategy):
         # Generic fallback
         return question
 
-    def _extract_probability(self, summary: str, question: str) -> Optional[float]:
+    def _extract_probability(self, summary: str, question: str) -> float | None:
         """Extract probability from poll summary.
 
         Args:
@@ -304,7 +321,7 @@ class PollDivergenceStrategy(BaseStrategy):
             Probability estimate or None
         """
         # Look for percentage patterns
-        percentages = re.findall(r'(\d+(?:\.\d+)?)\s*%', summary)
+        percentages = re.findall(r"(\d+(?:\.\d+)?)\s*%", summary)
 
         if not percentages:
             return None
@@ -317,7 +334,6 @@ class PollDivergenceStrategy(BaseStrategy):
             return None
 
         # If question mentions a specific candidate, try to match
-        question_lower = question.lower()
 
         # For "Will X win?" questions, look for X's percentage
         # This is simplified - real implementation would need more context
@@ -348,23 +364,25 @@ class PollDivergenceStrategy(BaseStrategy):
             # We bought because polls > market
             # Exit if divergence closed or reversed
             if divergence < self.poll_config.min_divergence_pct / 2:
-                self._logger.info(f"Poll divergence closed: {divergence*100:.1f}%")
+                self._logger.info(f"Poll divergence closed: {divergence * 100:.1f}%")
                 return True
 
         else:  # SELL
             # We sold because polls < market
             if divergence > -self.poll_config.min_divergence_pct / 2:
-                self._logger.info(f"Poll divergence closed: {divergence*100:.1f}%")
+                self._logger.info(f"Poll divergence closed: {divergence * 100:.1f}%")
                 return True
 
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
-        base_stats.update({
-            "cached_polls": len(self._poll_cache),
-            "polls_this_hour": self._polls_this_hour,
-            "political_markets": len([p for p in self._poll_cache.values()]),
-        })
+        base_stats.update(
+            {
+                "cached_polls": len(self._poll_cache),
+                "polls_this_hour": self._polls_this_hour,
+                "political_markets": len(self._poll_cache),
+            }
+        )
         return base_stats

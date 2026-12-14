@@ -16,9 +16,8 @@ Key Features:
 
 import asyncio
 import time
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Set
+from dataclasses import dataclass
+from datetime import datetime
 
 from polybot.config import Settings
 from polybot.core.perplexity_client import PerplexityClient, get_perplexity_client
@@ -76,15 +75,15 @@ class ResolutionArbStrategy(BaseStrategy):
     name = "resolution_arb"
     description = "Arbitrage on markets with known outcomes"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._perplexity: Optional[PerplexityClient] = None
-        self._check_cache: Dict[str, MarketCheckResult] = {}
-        self._last_check_times: Dict[str, float] = {}
+        self._perplexity: PerplexityClient | None = None
+        self._check_cache: dict[str, MarketCheckResult] = {}
+        self._last_check_times: dict[str, float] = {}
         self._checks_this_hour: int = 0
         self._hour_start: float = time.time()
-        self._pending_checks: Set[str] = set()
+        self._pending_checks: set[str] = set()
 
     def _get_config(self) -> StrategyConfig:
         """Get resolution arb config."""
@@ -104,7 +103,7 @@ class ResolutionArbStrategy(BaseStrategy):
         """Cleanup."""
         pass  # Perplexity client is shared singleton
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for resolution arbitrage opportunities.
 
         Args:
@@ -113,7 +112,7 @@ class ResolutionArbStrategy(BaseStrategy):
         Returns:
             List of signals (0 or 1)
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
 
         # Rate limiting - reset counter every hour
         now = time.time()
@@ -162,7 +161,9 @@ class ResolutionArbStrategy(BaseStrategy):
 
         # Schedule async check (don't block price processing)
         self._pending_checks.add(market_id)
-        asyncio.create_task(self._check_market_resolution(market_id, market.question, market.description))
+        asyncio.create_task(
+            self._check_market_resolution(market_id, market.question, market.description)
+        )
 
         # Use cached result if available
         cached = self._check_cache.get(market_id)
@@ -175,7 +176,7 @@ class ResolutionArbStrategy(BaseStrategy):
         self,
         market_id: str,
         question: str,
-        description: Optional[str],
+        description: str | None,
     ) -> None:
         """Check if a market's event has already resolved.
 
@@ -203,7 +204,10 @@ class ResolutionArbStrategy(BaseStrategy):
                 evidence=result.get("evidence", ""),
             )
 
-            if result.get("resolved") and result.get("confidence", 0) >= self.res_config.min_resolution_confidence:
+            if (
+                result.get("resolved")
+                and result.get("confidence", 0) >= self.res_config.min_resolution_confidence
+            ):
                 self._logger.info(
                     f"Resolved market found: {market_id[:8]}...\n"
                     f"  Outcome: {result.get('outcome')}\n"
@@ -221,7 +225,7 @@ class ResolutionArbStrategy(BaseStrategy):
         self,
         cached: MarketCheckResult,
         update: PriceUpdate,
-    ) -> List[Signal]:
+    ) -> list[Signal]:
         """Generate signal from cached resolution check.
 
         Args:
@@ -244,18 +248,20 @@ class ResolutionArbStrategy(BaseStrategy):
                 edge = 1.0 - update.ask
                 size = self.res_config.order_size / update.ask
 
-                return [Signal(
-                    strategy=self.name,
-                    market_id=update.market_id,
-                    token_id=update.token_id,
-                    action=SignalAction.BUY,
-                    price=update.ask,
-                    size=size,
-                    reason=f"Resolution arb: {cached.outcome} resolved, edge={edge*100:.1f}%, evidence={cached.evidence[:50]}...",
-                    confidence=min(cached.confidence, self.res_config.min_signal_confidence),
-                    bid=update.bid,
-                    ask=update.ask,
-                )]
+                return [
+                    Signal(
+                        strategy=self.name,
+                        market_id=update.market_id,
+                        token_id=update.token_id,
+                        action=SignalAction.BUY,
+                        price=update.ask,
+                        size=size,
+                        reason=f"Resolution arb: {cached.outcome} resolved, edge={edge * 100:.1f}%, evidence={cached.evidence[:50]}...",
+                        confidence=min(cached.confidence, self.res_config.min_signal_confidence),
+                        bid=update.bid,
+                        ask=update.ask,
+                    )
+                ]
 
         elif cached.outcome == "NO":
             # Event didn't happen - sell YES (or buy NO) if YES price is high
@@ -277,13 +283,15 @@ class ResolutionArbStrategy(BaseStrategy):
 
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
-        base_stats.update({
-            "cached_checks": len(self._check_cache),
-            "resolved_markets": sum(1 for c in self._check_cache.values() if c.resolved),
-            "checks_this_hour": self._checks_this_hour,
-            "pending_checks": len(self._pending_checks),
-        })
+        base_stats.update(
+            {
+                "cached_checks": len(self._check_cache),
+                "resolved_markets": sum(1 for c in self._check_cache.values() if c.resolved),
+                "checks_this_hour": self._checks_this_hour,
+                "pending_checks": len(self._pending_checks),
+            }
+        )
         return base_stats

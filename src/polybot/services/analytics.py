@@ -10,7 +10,7 @@ Responsible for:
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 
@@ -19,9 +19,8 @@ from polybot.core.nng import NNGReplier, NNGSubscriber
 from polybot.db.duckdb_store import DuckDBStore, get_duckdb_store
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.models.market import MarketSnapshot
-from polybot.models.trade import DailyStats, TradeStats
+from polybot.models.trade import DailyStats
 from polybot.services.base import BaseService
-
 
 logger = logging.getLogger(__name__)
 
@@ -31,19 +30,19 @@ class AnalyticsService(BaseService):
 
     name = "analytics"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._replier: Optional[NNGReplier] = None
-        self._executor_subscriber: Optional[NNGSubscriber] = None
-        self._scanner_subscriber: Optional[NNGSubscriber] = None
+        self._replier: NNGReplier | None = None
+        self._executor_subscriber: NNGSubscriber | None = None
+        self._scanner_subscriber: NNGSubscriber | None = None
 
-        self._state_client: Optional[StateClient] = None
-        self._duckdb: Optional[DuckDBStore] = None
+        self._state_client: StateClient | None = None
+        self._duckdb: DuckDBStore | None = None
 
         # Cached metrics
-        self._daily_stats: Dict[str, DailyStats] = {}
-        self._correlation_cache: Dict[str, float] = {}
+        self._daily_stats: dict[str, DailyStats] = {}
+        self._correlation_cache: dict[str, float] = {}
 
     async def _on_start(self) -> None:
         """Initialize analytics resources."""
@@ -126,8 +125,12 @@ class AnalyticsService(BaseService):
         checkpoint_task = self.create_task(self._checkpoint_loop())
 
         await asyncio.gather(
-            request_task, executor_event_task, scanner_event_task,
-            correlation_task, stats_task, checkpoint_task,
+            request_task,
+            executor_event_task,
+            scanner_event_task,
+            correlation_task,
+            stats_task,
+            checkpoint_task,
             return_exceptions=True,
         )
 
@@ -154,7 +157,7 @@ class AnalyticsService(BaseService):
     async def _execute_query(
         self,
         query_type: str,
-        params: Dict[str, Any],
+        params: dict[str, Any],
     ) -> Any:
         """Execute an analytics query.
 
@@ -251,7 +254,7 @@ class AnalyticsService(BaseService):
             except Exception as e:
                 self._logger.error(f"Scanner event handling error: {e}")
 
-    async def _handle_price_snapshots(self, data: Dict[str, Any]) -> None:
+    async def _handle_price_snapshots(self, data: dict[str, Any]) -> None:
         """Store price snapshots from scanner."""
         if not self._duckdb:
             return
@@ -263,22 +266,24 @@ class AnalyticsService(BaseService):
         snapshots = []
         for s in snapshots_data:
             try:
-                snapshots.append(MarketSnapshot(
-                    market_id=s["market_id"],
-                    token_id=s["token_id"],
-                    timestamp=datetime.fromisoformat(s["timestamp"]),
-                    bid=s["bid"],
-                    ask=s["ask"],
-                    mid=s["mid"],
-                    spread=s["spread"],
-                ))
+                snapshots.append(
+                    MarketSnapshot(
+                        market_id=s["market_id"],
+                        token_id=s["token_id"],
+                        timestamp=datetime.fromisoformat(s["timestamp"]),
+                        bid=s["bid"],
+                        ask=s["ask"],
+                        mid=s["mid"],
+                        spread=s["spread"],
+                    )
+                )
             except (KeyError, ValueError) as e:
                 self._logger.warning(f"Invalid snapshot data: {e}")
 
         if snapshots:
             self._duckdb.insert_price_snapshots(snapshots)
 
-    async def _handle_order_filled(self, data: Dict[str, Any]) -> None:
+    async def _handle_order_filled(self, data: dict[str, Any]) -> None:
         """Update metrics on order fill."""
         strategy = data.get("strategy", "unknown")
         today = datetime.utcnow().date()
@@ -295,7 +300,7 @@ class AnalyticsService(BaseService):
         stats.volume += data.get("notional", 0)
         stats.fees += data.get("fee", 0)
 
-    async def _handle_position_closed(self, data: Dict[str, Any]) -> None:
+    async def _handle_position_closed(self, data: dict[str, Any]) -> None:
         """Update metrics on position close."""
         strategy = data.get("strategy", "unknown")
         pnl = data.get("pnl", 0)
@@ -349,8 +354,8 @@ class AnalyticsService(BaseService):
 
         # Get price history for each market
         lookback = datetime.utcnow() - timedelta(hours=48)  # 48 hours for better sample
-        price_data: Dict[str, List[float]] = {}
-        timestamps: Dict[str, List[datetime]] = {}
+        price_data: dict[str, list[float]] = {}
+        timestamps: dict[str, list[datetime]] = {}
 
         for market in markets:
             history = self._duckdb.get_price_history(
@@ -369,7 +374,7 @@ class AnalyticsService(BaseService):
         self._logger.info(f"Got price data for {len(price_data)} markets")
 
         # Convert prices to returns (percentage changes)
-        returns_data: Dict[str, List[float]] = {}
+        returns_data: dict[str, list[float]] = {}
         for market_id, prices in price_data.items():
             if len(prices) >= 2:
                 returns = []
@@ -387,7 +392,7 @@ class AnalyticsService(BaseService):
         correlations_found = 0
 
         for i, market_a in enumerate(market_ids):
-            for market_b in market_ids[i + 1:]:
+            for market_b in market_ids[i + 1 :]:
                 returns_a = returns_data[market_a]
                 returns_b = returns_data[market_b]
 
@@ -451,7 +456,7 @@ class AnalyticsService(BaseService):
         if not self._duckdb:
             return
 
-        for key, stats in self._daily_stats.items():
+        for stats in self._daily_stats.values():
             self._duckdb.update_daily_stats(
                 strategy=stats.strategy or "unknown",
                 date=stats.date,
@@ -483,9 +488,9 @@ class AnalyticsService(BaseService):
 
     async def get_performance_summary(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get performance summary.
 
         Args:
@@ -502,9 +507,9 @@ class AnalyticsService(BaseService):
 
     async def get_daily_stats(
         self,
-        strategy: Optional[str] = None,
+        strategy: str | None = None,
         days: int = 30,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get daily statistics.
 
         Args:
@@ -519,14 +524,14 @@ class AnalyticsService(BaseService):
 
         stats = self._duckdb.get_daily_stats(strategy=strategy, days=days)
         # Use mode='json' to ensure datetime is serialized as string for msgpack
-        return [s.model_dump(mode='json') for s in stats]
+        return [s.model_dump(mode="json") for s in stats]
 
     async def get_trade_stats(
         self,
-        strategy: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
+        strategy: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+    ) -> dict[str, Any]:
         """Get trade statistics.
 
         Args:
@@ -546,13 +551,13 @@ class AnalyticsService(BaseService):
             end_time=end_time,
         )
         # Use mode='json' to ensure datetime is serialized as string for msgpack
-        return stats.model_dump(mode='json')
+        return stats.model_dump(mode="json")
 
     async def get_correlated_markets(
         self,
         market_id: str,
         min_correlation: float = 0.7,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get markets correlated with a given market.
 
         Args:
@@ -575,7 +580,7 @@ class AnalyticsService(BaseService):
         market_id: str,
         interval: str = "1h",
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get OHLCV price history.
 
         Args:
@@ -599,7 +604,7 @@ class AnalyticsService(BaseService):
         self,
         min_correlation: float = 0.5,
         limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get all market correlations.
 
         Args:
@@ -625,13 +630,15 @@ class AnalyticsService(BaseService):
 
         correlations = []
         for row in result:
-            correlations.append({
-                "market_a": row[0],
-                "market_b": row[1],
-                "correlation": row[2],
-                "lookback_hours": row[3],
-                "calculated_at": row[4].isoformat() if row[4] else None,
-            })
+            correlations.append(
+                {
+                    "market_a": row[0],
+                    "market_b": row[1],
+                    "correlation": row[2],
+                    "lookback_hours": row[3],
+                    "calculated_at": row[4].isoformat() if row[4] else None,
+                }
+            )
 
         return correlations
 
@@ -640,7 +647,7 @@ class AnalyticsService(BaseService):
         market_id: str,
         token_id: str,
         hours: int = 24,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get raw price history for a market.
 
         Args:

@@ -12,11 +12,9 @@ Key Features:
 - Exploits temporal arbitrage
 """
 
-import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, List, Optional, Set, Tuple
 
 from polybot.config import Settings
 from polybot.core.perplexity_client import PerplexityClient, get_perplexity_client
@@ -70,18 +68,18 @@ class CalendarSpreadStrategy(BaseStrategy):
     name = "calendar_spread"
     description = "Arbitrage on time-based market relationships"
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._perplexity: Optional[PerplexityClient] = None
-        self._pair_cache: Dict[str, MarketPairRelationship] = {}
-        self._analyzed_pairs: Set[str] = set()
+        self._perplexity: PerplexityClient | None = None
+        self._pair_cache: dict[str, MarketPairRelationship] = {}
+        self._analyzed_pairs: set[str] = set()
         self._analyses_this_hour: int = 0
         self._hour_start: float = time.time()
-        self._signal_cooldowns: Dict[str, float] = {}
+        self._signal_cooldowns: dict[str, float] = {}
 
         # Track market questions for pair matching
-        self._market_questions: Dict[str, str] = {}
+        self._market_questions: dict[str, str] = {}
 
     def _get_config(self) -> StrategyConfig:
         """Get calendar spread config."""
@@ -104,7 +102,7 @@ class CalendarSpreadStrategy(BaseStrategy):
 
         self._logger.info(f"Calendar spread initialized with {len(self._market_questions)} markets")
 
-    async def scan(self, update: PriceUpdate) -> List[Signal]:
+    async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for calendar spread opportunities.
 
         Args:
@@ -113,7 +111,7 @@ class CalendarSpreadStrategy(BaseStrategy):
         Returns:
             List of signals
         """
-        signals: List[Signal] = []
+        signals: list[Signal] = []
 
         # Rate limiting
         now = time.time()
@@ -160,9 +158,7 @@ class CalendarSpreadStrategy(BaseStrategy):
                 continue
 
             # Check for mispricing based on constraint
-            signal = self._check_mispricing(
-                update, other_price, relationship
-            )
+            signal = self._check_mispricing(update, other_price, relationship)
             if signal:
                 signals.append(signal)
                 self._signal_cooldowns[update.market_id] = now
@@ -178,7 +174,7 @@ class CalendarSpreadStrategy(BaseStrategy):
         current: PriceUpdate,
         other: PriceUpdate,
         relationship: MarketPairRelationship,
-    ) -> Optional[Signal]:
+    ) -> Signal | None:
         """Check if there's a mispricing between related markets.
 
         Args:
@@ -268,7 +264,10 @@ class CalendarSpreadStrategy(BaseStrategy):
                     question, other_question
                 )
 
-                if result.get("related") and result.get("confidence", 0) >= self.cal_config.min_relationship_confidence:
+                if (
+                    result.get("related")
+                    and result.get("confidence", 0) >= self.cal_config.min_relationship_confidence
+                ):
                     relationship = MarketPairRelationship(
                         market_a_id=market_id,
                         market_b_id=other_id,
@@ -294,7 +293,7 @@ class CalendarSpreadStrategy(BaseStrategy):
         self,
         question: str,
         exclude_id: str,
-    ) -> List[Tuple[str, str]]:
+    ) -> list[tuple[str, str]]:
         """Find markets with similar questions (potential pairs).
 
         Uses simple keyword matching for speed.
@@ -314,7 +313,11 @@ class CalendarSpreadStrategy(BaseStrategy):
 
         # Look for date patterns
         import re
-        dates = re.findall(r'\b(january|february|march|april|may|june|july|august|september|october|november|december|\d{4})\b', question_lower)
+
+        dates = re.findall(
+            r"\b(january|february|march|april|may|june|july|august|september|october|november|december|\d{4})\b",
+            question_lower,
+        )
         key_terms.extend(dates)
 
         if not key_terms:
@@ -344,14 +347,20 @@ class CalendarSpreadStrategy(BaseStrategy):
         # This would need to track the paired position
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get strategy statistics."""
         base_stats = super().get_stats()
-        base_stats.update({
-            "cached_pairs": len(self._pair_cache),
-            "analyzed_pairs": len(self._analyzed_pairs),
-            "analyses_this_hour": self._analyses_this_hour,
-            "calendar_pairs": sum(1 for p in self._pair_cache.values() if p.relationship_type == "CALENDAR"),
-            "implies_pairs": sum(1 for p in self._pair_cache.values() if p.relationship_type == "IMPLIES"),
-        })
+        base_stats.update(
+            {
+                "cached_pairs": len(self._pair_cache),
+                "analyzed_pairs": len(self._analyzed_pairs),
+                "analyses_this_hour": self._analyses_this_hour,
+                "calendar_pairs": sum(
+                    1 for p in self._pair_cache.values() if p.relationship_type == "CALENDAR"
+                ),
+                "implies_pairs": sum(
+                    1 for p in self._pair_cache.values() if p.relationship_type == "IMPLIES"
+                ),
+            }
+        )
         return base_stats
