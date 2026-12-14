@@ -63,6 +63,7 @@ dependencies = [
     "numpy>=1.26",
     "py-clob-client>=0.34.1",
     "mcp>=1.0.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -72,6 +73,7 @@ dev = [
     "pytest-cov>=4.1",
     "ruff>=0.1",
     "mypy>=1.8",
+    "types-PyYAML",
 ]
 docs = [
     "mkdocs>=1.5",
