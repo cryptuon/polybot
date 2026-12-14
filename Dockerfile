@@ -27,11 +27,15 @@ WORKDIR /app
 # Install uv for fast dependency installation
 RUN pip install --no-cache-dir uv
 
-# Copy dependency files
-COPY pyproject.toml uv.lock* ./
+# Copy project metadata and source (hatchling needs README and src to build)
+COPY pyproject.toml uv.lock README.md ./
+COPY src/ ./src/
 
-# Install dependencies (without dev dependencies)
-RUN uv sync --frozen --no-dev --no-editable || uv sync --no-dev --no-editable
+# Bundle the dashboard into the package so it is served at /ui
+COPY --from=frontend-builder /app/frontend/dist ./src/polybot/ui/dist/
+
+# Install the project and its runtime dependencies into /app/.venv
+RUN uv sync --frozen --no-dev --no-editable
 
 # -----------------------------------------------------------------------------
 # Stage 3: Production image
@@ -52,20 +56,15 @@ WORKDIR /app
 # Copy virtual environment from builder
 COPY --from=python-builder /app/.venv /app/.venv
 
-# Copy application source
-COPY src/ ./src/
-COPY config/ ./config/ 2>/dev/null || true
-
-# Copy built frontend
-COPY --from=frontend-builder /app/frontend/dist ./frontend/dist/ 2>/dev/null || true
+# Copy runtime configuration (market mappings)
+COPY config/ ./config/
 
 # Create data directories with proper permissions
 RUN mkdir -p /app/data /app/logs /app/backups && \
     chown -R polybot:polybot /app
 
 # Set environment variables
-ENV PYTHONPATH=/app/src \
-    PYTHONUNBUFFERED=1 \
+ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     SQLITE_PATH=/app/data/polybot.db \
     DUCKDB_PATH=/app/data/analytics.duckdb \
@@ -86,4 +85,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 USER polybot
 
 # Default command - start API server
-CMD ["python", "-m", "polybot", "api"]
+CMD ["polybot", "api"]
