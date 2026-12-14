@@ -90,7 +90,7 @@ def get_strategy_info(
         raise HTTPException(status_code=404, detail=f"Strategy not found: {name}")
 
     enabled = db_config.get("enabled", False) if db_config else False
-    shadow = db_config.get("shadow", False) if db_config else False
+    shadow = db_config.get("shadow", True) if db_config else True
     saved_config = db_config.get("config", {}) if db_config else {}
 
     # Merge default config with saved config (saved values override defaults)
@@ -178,7 +178,7 @@ async def toggle_strategy(
     # Get current config
     db_config = await client.get_strategy_config(name)
     config = db_config.get("config", {}) if db_config else {}
-    shadow = db_config.get("shadow", False) if db_config else False
+    shadow = db_config.get("shadow", True) if db_config else True
 
     # Update enabled status
     await client.save_strategy_config(name, request.enabled, config, shadow)
@@ -228,7 +228,7 @@ async def update_strategy(
     # Get current config
     db_config = await client.get_strategy_config(name)
     enabled = db_config.get("enabled", False) if db_config else False
-    shadow = db_config.get("shadow", False) if db_config else False
+    shadow = db_config.get("shadow", True) if db_config else True
 
     # Update config (preserve enabled and shadow)
     await client.save_strategy_config(name, enabled, request.config, shadow)

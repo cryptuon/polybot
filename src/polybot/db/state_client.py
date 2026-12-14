@@ -218,7 +218,7 @@ class StateClient:
         return await self._query("get_strategy_config", {"name": name})
 
     async def save_strategy_config(
-        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = False
+        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = True
     ) -> None:
         """Save strategy configuration.
 

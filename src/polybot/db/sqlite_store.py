@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS trades (
 CREATE TABLE IF NOT EXISTS strategy_configs (
     name TEXT PRIMARY KEY,
     enabled INTEGER DEFAULT 0,
-    shadow INTEGER DEFAULT 0,
+    shadow INTEGER DEFAULT 1,
     config TEXT,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -187,7 +187,7 @@ class SQLiteStore(StateStore):
         if "shadow" not in column_names:
             logger.info("Migrating strategy_configs: adding shadow column")
             await self._conn.execute(
-                "ALTER TABLE strategy_configs ADD COLUMN shadow INTEGER DEFAULT 0"
+                "ALTER TABLE strategy_configs ADD COLUMN shadow INTEGER DEFAULT 1"
             )
             await self._conn.commit()
 
@@ -574,13 +574,13 @@ class SQLiteStore(StateStore):
                 return {
                     "name": row["name"],
                     "enabled": bool(row["enabled"]),
-                    "shadow": bool(row["shadow"]) if "shadow" in row.keys() else False,
+                    "shadow": bool(row["shadow"]) if "shadow" in row.keys() else True,
                     "config": json.loads(row["config"]) if row["config"] else {},
                 }
             return None
 
     async def save_strategy_config(
-        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = False
+        self, name: str, enabled: bool, config: dict[str, Any], shadow: bool = True
     ) -> None:
         """Save strategy configuration."""
         if not self._conn:

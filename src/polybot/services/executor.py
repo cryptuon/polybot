@@ -10,6 +10,7 @@ Responsible for:
 
 import asyncio
 import logging
+import time
 import uuid
 from datetime import datetime
 from typing import Any
@@ -35,6 +36,10 @@ from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manage
 from polybot.services.base import BaseService
 
 logger = logging.getLogger(__name__)
+
+
+# How long a strategy's shadow/live flag is cached before re-reading it.
+SHADOW_CACHE_TTL_SEC = 5.0
 
 
 class ExecutorService(BaseService):
@@ -64,8 +69,10 @@ class ExecutorService(BaseService):
         # Risk manager - unified cross-venue risk layer
         self._risk_manager: RiskManager = get_risk_manager()
 
-        # Shadow mode cache: strategy_name -> is_shadow
-        self._shadow_mode_cache: dict[str, bool] = {}
+        # Shadow mode cache: strategy_name -> (is_shadow, fetched_at monotonic).
+        # Entries expire after SHADOW_CACHE_TTL_SEC so that toggling a strategy
+        # back into shadow mode takes effect without restarting the executor.
+        self._shadow_mode_cache: dict[str, tuple[bool, float]] = {}
 
         # Shadow position tracker for paper trading analysis
         self._shadow_tracker: ShadowPositionTracker = get_shadow_tracker()
@@ -253,22 +260,27 @@ class ExecutorService(BaseService):
 
         Returns:
             True if strategy is in shadow mode
-        """
-        # Check cache first
-        if strategy in self._shadow_mode_cache:
-            return self._shadow_mode_cache[strategy]
 
-        # Query state service
+        Fails closed: if the strategy has no stored config, or the state
+        service cannot be reached, the signal is treated as shadow (paper).
+        Only an explicit ``shadow = False`` in the stored config means live.
+        """
+        cached = self._shadow_mode_cache.get(strategy)
+        if cached is not None and time.monotonic() - cached[1] < SHADOW_CACHE_TTL_SEC:
+            return cached[0]
+
         if self._state_client:
             try:
                 config = await self._state_client.get_strategy_config(strategy)
-                is_shadow = config.get("shadow", False) if config else False
-                self._shadow_mode_cache[strategy] = is_shadow
+                is_shadow = bool(config.get("shadow", True)) if config else True
+                self._shadow_mode_cache[strategy] = (is_shadow, time.monotonic())
                 return is_shadow
             except Exception as e:
-                self._logger.warning(f"Failed to check shadow mode for {strategy}: {e}")
+                self._logger.warning(
+                    f"Failed to check shadow mode for {strategy}, treating as shadow: {e}"
+                )
 
-        return False
+        return True
 
     def clear_shadow_cache(self, strategy: str | None = None) -> None:
         """Clear shadow mode cache.

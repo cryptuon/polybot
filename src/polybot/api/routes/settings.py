@@ -35,7 +35,7 @@ async def get_current_settings(
         if db_config:
             strategy_configs[name] = StrategyConfig(
                 enabled=db_config["enabled"],
-                shadow=db_config.get("shadow", False),
+                shadow=db_config.get("shadow", True),
                 config=db_config["config"],
             )
         else:

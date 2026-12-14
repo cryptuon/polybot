@@ -25,7 +25,7 @@ async def get_shadow_mode_strategies(client: StateClient) -> list[str]:
     shadow_strategies = []
     for name in STRATEGY_REGISTRY.keys():
         config = await client.get_strategy_config(name)
-        if config and config.get("shadow", False):
+        if config and config.get("shadow", True):
             shadow_strategies.append(name)
     return shadow_strategies
 

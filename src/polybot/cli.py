@@ -127,10 +127,10 @@ def strategy_list() -> None:
                     config = await client.get_strategy_config(name)
                     status[name] = {
                         "enabled": config.get("enabled", False) if config else False,
-                        "shadow": config.get("shadow", False) if config else False,
+                        "shadow": config.get("shadow", True) if config else True,
                     }
                 except Exception:
-                    status[name] = {"enabled": False, "shadow": False}
+                    status[name] = {"enabled": False, "shadow": True}
             return status
         finally:
             await client.close()
@@ -141,7 +141,7 @@ def strategy_list() -> None:
     except Exception:
         # If database query fails, show all as unknown
         strategy_status = {
-            name: {"enabled": False, "shadow": False} for name in STRATEGY_REGISTRY.keys()
+            name: {"enabled": False, "shadow": True} for name in STRATEGY_REGISTRY.keys()
         }
 
     table = Table(title="Available Strategies")
@@ -151,7 +151,7 @@ def strategy_list() -> None:
     table.add_column("Shadow", style="yellow")
 
     for name, cls in STRATEGY_REGISTRY.items():
-        status = strategy_status.get(name, {"enabled": False, "shadow": False})
+        status = strategy_status.get(name, {"enabled": False, "shadow": True})
         table.add_row(
             name,
             getattr(cls, "description", ""),
@@ -197,7 +197,7 @@ def strategy_enable(name: str) -> None:
         try:
             # Get current config to preserve shadow and config
             current = await client.get_strategy_config(name)
-            shadow = current.get("shadow", False) if current else False
+            shadow = current.get("shadow", True) if current else True
             config = current.get("config", {}) if current else {}
 
             await client.save_strategy_config(
@@ -230,7 +230,7 @@ def strategy_disable(name: str) -> None:
         try:
             # Get current config to preserve shadow and config
             current = await client.get_strategy_config(name)
-            shadow = current.get("shadow", False) if current else False
+            shadow = current.get("shadow", True) if current else True
             config = current.get("config", {}) if current else {}
 
             await client.save_strategy_config(

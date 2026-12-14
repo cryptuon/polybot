@@ -181,7 +181,7 @@ class StateService(BaseService):
                 name=params.get("name", ""),
                 enabled=params.get("enabled", False),
                 config=params.get("config", {}),
-                shadow=params.get("shadow", False),
+                shadow=params.get("shadow", True),
             )
             return True
 
