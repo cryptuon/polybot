@@ -187,7 +187,9 @@ class L2Auth:
         padding_needed = 4 - (len(secret) % 4)
         if padding_needed != 4:
             secret += "=" * padding_needed
-        self._secret_bytes = base64.b64decode(secret)
+        # Polymarket issues URL-safe base64 secrets (they contain '-' and '_');
+        # decoding them with the standard alphabet silently drops those bytes.
+        self._secret_bytes = base64.urlsafe_b64decode(secret)
 
     @property
     def address(self) -> str:
@@ -218,7 +220,20 @@ class L2Auth:
             message.encode("utf-8"),
             hashlib.sha256,
         )
-        return base64.b64encode(signature.digest()).decode("utf-8")
+        # Must match py_clob_client.signing.hmac.build_hmac_signature (URL-safe).
+        return base64.urlsafe_b64encode(signature.digest()).decode("utf-8")
+
+    def ws_auth_payload(self) -> dict[str, str]:
+        """Auth object for the CLOB user WebSocket channel.
+
+        The user channel expects the raw API key, secret and passphrase,
+        not an HMAC signature.
+        """
+        return {
+            "apiKey": self._credentials.api_key,
+            "secret": self._credentials.secret,
+            "passphrase": self._credentials.passphrase,
+        }
 
     def get_auth_headers(
         self,

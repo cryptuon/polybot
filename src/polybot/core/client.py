@@ -91,6 +91,16 @@ class PolymarketClient:
                 )
 
             self._address = self._clob.get_address()
+        else:
+            # No wallet configured: use a level-0 (public, read-only) client so
+            # market data and shadow (paper) trading work without a private key.
+            # Order placement still requires a key and API credentials.
+            self._clob = ClobClient(host=settings.clob_base_url)
+
+    @property
+    def has_private_key(self) -> bool:
+        """True if a wallet private key is configured (needed for live trading)."""
+        return self._address is not None
 
     @property
     def address(self) -> str | None:
@@ -122,7 +132,7 @@ class PolymarketClient:
         Returns:
             API credentials
         """
-        if not self._clob:
+        if not self._clob or not self.has_private_key:
             raise ValueError("Private key required")
 
         await self._rate_limiter.acquire(EndpointType.CLOB_GENERAL)

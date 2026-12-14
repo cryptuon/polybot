@@ -187,12 +187,7 @@ class WebSocketManager:
                 conn_msg["markets"] = list(sub.asset_ids)
                 # Add auth for user channel
                 if self._l2_auth:
-                    headers = self._l2_auth.get_auth_headers("GET", "/ws/user")
-                    conn_msg["auth"] = {
-                        "apiKey": headers["POLY_API_KEY"],
-                        "secret": headers["POLY_SIGNATURE"],
-                        "passphrase": headers["POLY_PASSPHRASE"],
-                    }
+                    conn_msg["auth"] = self._l2_auth.ws_auth_payload()
 
         conn = await websockets.connect(url)
         await conn.send(json.dumps(conn_msg))

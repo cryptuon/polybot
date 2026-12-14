@@ -82,8 +82,15 @@ class ExecutorService(BaseService):
         # Initialize API client
         self._client = PolymarketClient()
 
-        # Ensure L2 credentials
-        if not self._client.has_credentials:
+        # Ensure L2 credentials when a wallet is configured. Without a private
+        # key the executor still runs, but only shadow (paper) signals can be
+        # filled; live orders are rejected by PolymarketClient.place_order.
+        if not self._client.has_private_key:
+            self._logger.warning(
+                "No POLYMARKET_PRIVATE_KEY configured: live trading disabled, "
+                "shadow (paper) trading only"
+            )
+        elif not self._client.has_credentials:
             self._logger.info("Creating API credentials...")
             await self._client.create_or_derive_api_key()
 
