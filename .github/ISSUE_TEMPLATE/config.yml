@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help (Discussions Q&A)
+    url: https://github.com/cryptuon/polybot/discussions/categories/q-a
+    about: Ask how to install, configure or use PolyBot.
+  - name: Report a security vulnerability
+    url: https://github.com/cryptuon/polybot/security/advisories/new
+    about: Report privately through GitHub private vulnerability reporting. Never open a public issue for a vulnerability.
+  - name: Roadmap board
+    url: https://github.com/orgs/cryptuon/projects/1
+    about: See planned and open work before filing a feature request.

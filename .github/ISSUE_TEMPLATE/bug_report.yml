@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in PolyBot does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go through [private vulnerability reporting](https://github.com/cryptuon/polybot/security/advisories/new), not here.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Strategies (src/polybot/strategies)
+        - Executor, shadow trading or risk (services/executor.py, core/shadow_tracker.py, risk/)
+        - Scanner or market data (services/scanner.py, core/client.py, core/websocket.py)
+        - MCP server (src/polybot/mcp)
+        - API or dashboard (src/polybot/api, frontend/)
+        - CLI (src/polybot/cli.py)
+        - Venues (src/polybot/venues)
+        - Documentation
+        - CI or packaging
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Include the exact error message or log output. Remove keys, secrets and committed values before pasting.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran, from a clean checkout if possible.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      placeholder: "git rev-parse --short HEAD, or the PyPI version"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "OS, Python version, install method (uv / pip / Docker), shadow or live mode"
