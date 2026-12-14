@@ -1,6 +1,14 @@
 # Contributing to PolyBot
 
-Thank you for your interest in contributing to PolyBot! This document provides guidelines and information for contributors.
+Thank you for your interest in contributing to PolyBot! This document provides guidelines and information for contributors. Build, test and layout notes for coding agents (and humans) are in [`AGENTS.md`](AGENTS.md).
+
+## Pick an issue
+
+- All open work is on the Cryptuon roadmap board: https://github.com/orgs/cryptuon/projects/1
+- Labels: [`good first issue`](https://github.com/cryptuon/polybot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) (small and self-contained), [`help wanted`](https://github.com/cryptuon/polybot/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) (maintainers would welcome a PR), [`agent-ready`](https://github.com/cryptuon/polybot/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready) (file pointers and "Done when" criteria, suitable for a coding agent).
+- Comment on the issue to claim it before you start, keep each PR to one issue, and link it with `Fixes #N`.
+- Questions go to [Q&A in Discussions](https://github.com/cryptuon/polybot/discussions/categories/q-a); design questions to [Ideas](https://github.com/cryptuon/polybot/discussions/categories/ideas).
+- The organisation-wide guide is at https://github.com/cryptuon/.github/blob/main/CONTRIBUTING.md and the code of conduct at https://github.com/cryptuon/.github/blob/main/CODE_OF_CONDUCT.md.
 
 ## Getting Started
 
@@ -15,7 +23,7 @@ Thank you for your interest in contributing to PolyBot! This document provides g
 2. **Install dependencies**
    ```bash
    # Install Python dependencies with uv (recommended)
-   uv sync --dev
+   uv sync --extra dev
 
    # Or with pip
    pip install -e ".[dev]"
@@ -28,22 +36,19 @@ Thank you for your interest in contributing to PolyBot! This document provides g
    cd ..
    ```
 
-4. **Set up pre-commit hooks** (optional but recommended)
-   ```bash
-   uv run pre-commit install
-   ```
+You do not need a wallet or any API keys to develop or run the tests. Never commit `.env` files or keys.
 
 ### Running Tests
 
 ```bash
-# Run all tests
-uv run pytest
+# Run all tests (as CI does)
+mkdir -p data && AUTH_ENABLED=false uv run pytest tests/
 
 # Run with coverage
 uv run pytest --cov=src/polybot --cov-report=html
 
 # Run specific test file
-uv run pytest tests/unit/test_strategies.py -v
+uv run pytest tests/unit/services/test_executor_shadow.py -v
 ```
 
 ### Code Quality
@@ -55,8 +60,8 @@ uv run ruff check src/ tests/
 # Format check
 uv run ruff format --check src/ tests/
 
-# Type checking
-uv run mypy src/polybot/
+# Type checking (advisory in CI until existing errors are fixed)
+uv run mypy src/polybot/ --ignore-missing-imports
 ```
 
 ## How to Contribute
@@ -179,7 +184,7 @@ polybot/
 2. Inherit from `BaseStrategy`
 3. Implement `scan()` and `should_exit()`
 4. Register in `strategies/__init__.py`
-5. Add tests in `tests/strategies/test_my_strategy.py`
+5. Add tests in `tests/unit/strategies/test_my_strategy.py`
 6. Document in `documentation/docs/user-guide/strategies/`
 
 See [Custom Strategy Guide](https://docs.cryptuon.com/polybot/developer-guide/extending/custom-strategy/) for details.
@@ -196,9 +201,9 @@ See [AI Plugin Guide](https://docs.cryptuon.com/polybot/developer-guide/extendin
 
 ## Questions?
 
-- **Discord**: [Join our server](https://discord.gg/cryptuon)
 - **Discussions**: [GitHub Discussions](https://github.com/cryptuon/polybot/discussions)
-- **Email**: team@cryptuon.com
+- **Email**: contact@cryptuon.com
+- **Security issues**: see [SECURITY.md](SECURITY.md); never open a public issue
 
 ## License
 
