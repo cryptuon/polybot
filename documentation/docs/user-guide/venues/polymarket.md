@@ -2,13 +2,20 @@
 
 Polymarket is the primary venue supported by PolyBot. It's the largest crypto-native prediction market, built on the Polygon blockchain.
 
+!!! warning "Live trading blocked on CLOB V2 migration"
+    Polymarket moved to CLOB V2 on 28 April 2026 (new order struct and EIP-712 domain, pUSD
+    collateral) and archived `py-clob-client`, which PolyBot still uses for order placement.
+    Market data and shadow (paper) trading work; live orders will not until PolyBot migrates to
+    the official `polymarket-client` SDK. See the
+    [Polymarket changelog](https://docs.polymarket.com/changelog) and the PolyBot issue tracker.
+
 ## Overview
 
 | Feature | Details |
 |---------|---------|
 | Type | Crypto prediction market |
 | Blockchain | Polygon (MATIC) |
-| Settlement | USDC |
+| Settlement | pUSD (USDC-backed, since CLOB V2) |
 | Regulation | Offshore (not US-regulated) |
 | Volume | $3+ billion monthly |
 

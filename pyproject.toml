@@ -1,7 +1,7 @@
 [project]
 name = "polybot-trader"
 version = "0.1.0"
-description = "Open-source automated trading system for prediction markets - Polymarket, Kalshi, and more"
+description = "Python framework for AI-agent trading on prediction markets: Polymarket data, paper trading, guarded MCP server."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

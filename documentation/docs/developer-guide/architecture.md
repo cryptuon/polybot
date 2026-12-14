@@ -122,7 +122,7 @@ All messages are msgpack-serialized Python dictionaries:
     "type": "signal",
     "strategy": "arbitrage",
     "market_id": "0x...",
-    "action": "BUY_YES",
+    "action": "BUY",
     "token_id": "12345",
     "price": 0.45,
     "size": 100.0,

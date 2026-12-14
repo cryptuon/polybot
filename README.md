@@ -15,7 +15,7 @@
 [Quick Start](#quick-start) |
 [Strategies](#strategies) |
 [Roadmap](ROADMAP.md) |
-[Discord](https://discord.gg/cryptuon)
+[Discussions](https://github.com/cryptuon/polybot/discussions)
 
 **[🌐 Site](https://polybot.cryptuon.com/) · [📚 Docs](https://docs.cryptuon.com/polybot/) · [📦 PyPI package](https://pypi.org/project/polybot-trader/) · [🔬 Cryptuon Research](https://github.com/cryptuon)**
 
@@ -23,11 +23,18 @@
 
 ---
 
-PolyBot is an **agent-driven trading framework for prediction markets**. It gives LLM agents — and the humans supervising them — a typed, safe-by-default surface for analysing and trading event contracts across **Polymarket**, **Kalshi**, **Opinion**, and **Binance** (for hedging). Agents drive the system through a native **MCP server** that exposes **25+ typed tools**; every strategy runs in **paper (shadow) mode by default**, and any live order is **human-in-the-loop approval-gated** and audit-logged.
+PolyBot is an **agent-driven trading framework for prediction markets**. It gives LLM agents — and the humans supervising them — a typed, safe-by-default surface for analysing and paper-trading event contracts, starting with **Polymarket**. Agents connect through an **MCP server** (read-only market, strategy-assessment and strategy-management tools today); every strategy starts in **paper (shadow) mode**, and agents cannot approve their own trades or take a strategy live.
 
 It is a Python CLI and framework — MIT-licensed, self-hosted, your keys and your data. Not a hosted service, not a signals newsletter, and not financial advice.
 
 > **AI Agent Integration** — PolyBot ships an MCP server for AI agents, a Claude Code skill (`/polybot`), and strategy-assessment tools. An agent can analyse markets and *propose* trades; a human approves them. Read-only and paper modes need no approval; live trading does.
+
+> [!IMPORTANT]
+> **Project status (December 2026).** PolyBot is alpha software.
+> - **Live Polymarket trading does not work right now.** Order placement uses `py-clob-client`, which Polymarket archived after the CLOB V2 cutover on 28 April 2026 (new EIP-712 domain and order struct, pUSD collateral). Market data and shadow (paper) trading still run. Migration to the official `polymarket-client` SDK is tracked in the issue tracker.
+> - **Kalshi and Opinion venues are stubs**, and the multi-venue `BaseVenue` layer is not yet wired into the scanner/executor. Binance spot is partial.
+> - **MCP paper/live order tools are in progress**: the read-only, assessment and strategy-management tools work; `shadow_*`, `submit_order`, `cancel_order` and `close_position` call client methods that do not exist yet.
+> - See the [roadmap board](https://github.com/orgs/cryptuon/projects/1) and [open issues](https://github.com/cryptuon/polybot/issues).
 
 ## Why this matters in 2026
 
@@ -45,10 +52,10 @@ Most people building an agent for prediction markets end up hand-writing a bespo
 
 | Approach | Bespoke bots per venue | PolyBot |
 |----------|------------------------|---------|
-| **Venues** | One integration per script | Polymarket, Kalshi, Opinion, Binance behind one `BaseVenue` |
+| **Venues** | One integration per script | Polymarket today; a shared `BaseVenue` interface for Kalshi, Opinion and Binance is in progress |
 | **Domain model** | Re-derive markets/orders/positions each time | Shared Pydantic types across every venue and strategy |
 | **Risk** | Bolted onto each script, drifts out of sync | Position/exposure/loss caps enforced in the platform, pre-submission |
-| **Agent access** | Custom prompt glue, no guardrails | Native MCP server, 25+ typed tools, approval-gated |
+| **Agent access** | Custom prompt glue, no guardrails | MCP server with typed tools; agents cannot approve their own trades |
 | **Safety default** | Usually live from day one | Paper (shadow) mode by default |
 | **Audit** | Ad hoc logging, if any | Every signal, order, and tool call logged |
 | **License** | Varies | MIT |
@@ -57,16 +64,16 @@ Most people building an agent for prediction markets end up hand-writing a bespo
 
 ### Built for agent-driven trading
 
-- **Agent-native**: an MCP server exposes 25+ typed tools so Claude, GPT, or any MCP client can analyse markets and place approval-gated trades.
-- **Human-in-the-loop**: live trades require explicit human approval — agents never fill blindly.
-- **Shadow Mode**: every strategy paper-trades by default; promote to live per-strategy, reversibly.
+- **Agent-native**: an MCP server exposes typed tools so Claude, GPT, or any MCP client can query markets, inspect strategies and analyse performance. Approval-gated order tools are in progress.
+- **Human-in-the-loop**: agent-proposed live trades go to an approval queue that only a human (CLI) can clear; agents can put strategies into shadow mode but never take them out.
+- **Shadow Mode**: every strategy paper-trades by default; a human promotes it to live per-strategy, reversibly. If the stored setting cannot be read, the executor treats the strategy as shadow.
 - **Risk Controls**: position limits, daily loss limits, exposure caps — enforced platform-wide, before submission.
 
 ### Built for developers
 
 - **Clean Abstractions**: extend with custom strategies, venues, or AI models.
-- **Type-Safe**: full type hints, Pydantic models, `mypy --strict`.
-- **Well Documented**: comprehensive guides and API reference.
+- **Typed**: type hints and Pydantic models throughout; `mypy --strict` is the goal (advisory in CI while existing errors are fixed).
+- **Documented**: user guide, developer guide and API reference at docs.cryptuon.com/polybot.
 - **Self-hosted**: Docker, Prometheus metrics, structured logging — your infra, your keys.
 
 ## Quick Start
@@ -83,8 +90,9 @@ pip install polybot-trader
 # Copy the environment template
 cp .env.example .env
 
-# Edit .env with your Polymarket wallet credentials
-# Required: POLYMARKET_PRIVATE_KEY, POLYMARKET_PROXY_ADDRESS
+# Market data and shadow (paper) trading need no wallet.
+# POLYMARKET_PRIVATE_KEY / POLYMARKET_PROXY_ADDRESS are only needed for live
+# trading, which is currently blocked on the CLOB V2 migration (see status above).
 ```
 
 ### Start Trading (Shadow Mode)
@@ -95,9 +103,9 @@ Shadow (paper) mode is the default. No real orders are placed until you explicit
 # Initialize databases
 polybot db init
 
-# Enable a strategy in shadow mode (no real trades)
+# Enable a strategy; new strategies start in shadow mode (no real trades)
 polybot strategy enable arbitrage
-polybot strategy shadow arbitrage --enable
+polybot strategy list   # the Shadow column should show a check mark
 
 # Start all services
 polybot start
@@ -128,7 +136,7 @@ PolyBot includes 10 trading strategies for prediction markets:
 | **Poll Divergence** | Trade when polls diverge from prices | Medium |
 | **Volume Spike** | React to unusual volume patterns | High |
 
-Risk levels describe strategy mechanics, not expected returns — every strategy can lose money.
+Risk levels describe strategy mechanics, not expected returns — every strategy can lose money. The repo does not yet include backtests or published results for any strategy; treat them as starting points to evaluate in shadow mode.
 
 [Full strategy documentation](https://docs.cryptuon.com/polybot/user-guide/strategies/)
 
@@ -156,7 +164,7 @@ class MyStrategy(BaseStrategy):
                 strategy=self.name,
                 market_id=update.market_id,
                 token_id=update.token_id,
-                action=SignalAction.BUY_YES,
+                action=SignalAction.BUY,
                 price=update.ask,
                 size=50.0,
                 reason="Custom signal",
@@ -164,8 +172,9 @@ class MyStrategy(BaseStrategy):
         return []
     
     async def should_exit(self, position, update) -> bool:
-        # Exit logic
-        return position.unrealized_pnl_pct > 0.10
+        # Exit when the position is up 10% on cost
+        position.update_unrealized_pnl(update.mid)
+        return (position.unrealized_pnl or 0) > 0.10 * position.cost_basis
 ```
 
 ### AI Model Plugin
@@ -233,7 +242,7 @@ Then use `/polybot` in Claude Code:
 |---------|-------------|
 | **Market Analysis** | Query markets, prices, positions |
 | **Shadow Trading** | Paper trade without real money |
-| **Live Trading** | Real orders with human approval workflow |
+| **Live Trading** | Real orders with human approval workflow (in progress) |
 | **Strategy Assessment** | Analyze performance, suggest improvements |
 | **CLI Execution** | Run whitelisted polybot commands programmatically |
 
@@ -245,17 +254,17 @@ The default mode is `shadow`. An agent cannot move real money until you explicit
 |------|-------------|
 | `disabled` | AI can only read market data |
 | `shadow` | AI can paper trade (no real money) — **default** |
-| `live` | AI can submit real orders (human approval required) |
+| `live` | AI can submit real orders (human approval required; order tools in progress) |
 
 ### Safety Controls
 
 - **Paper-trading default**: agents start in `shadow`; live trading is opt-in, per-strategy.
 - **Human-in-the-loop**: live trades require human approval by default (`MCP_REQUIRE_APPROVAL`).
-- **Position Limits**: AI trades limited to `MCP_MAX_POSITION_USD`.
-- **Daily Loss Limit**: auto-disable if `MCP_DAILY_LOSS_LIMIT_USD` exceeded.
+- **Position Limits**: AI order size is checked against `MCP_MAX_POSITION_USD`.
+- **Daily Loss Limit**: `MCP_DAILY_LOSS_LIMIT_USD` is reported to agents; automatic disable on breach is planned, not yet enforced.
 - **Approval Queue**: pending live trades wait for a human at the CLI.
 - **Audit Logging**: all AI actions logged for review.
-- **CLI Whitelist**: only safe commands allowed via MCP.
+- **CLI Whitelist**: only read-only and housekeeping commands are allowed via MCP; `mcp approve/reject/mode` and `strategy shadow` are human-only.
 
 [AI Integration Guide](https://docs.cryptuon.com/polybot/user-guide/ai-agents/)
 
@@ -284,7 +293,7 @@ The default mode is `shadow`. An agent cannot move real money until you explicit
         +-----------------------------------+
 ```
 
-Services communicate via NNG (nanomsg-next-gen) for high-performance internal messaging.
+Services communicate over NNG (nanomsg-next-gen) sockets for internal messaging.
 
 ## CLI Reference
 
@@ -343,13 +352,13 @@ The honest baseline for most teams isn't another framework — it's writing a be
 | Feature | PolyBot | Bespoke bots per venue | OctoBot Prediction | Poly-Maker |
 |---------|---------|------------------------|-------------------|------------|
 | Strategies | 10 built-in | Whatever you write | Copy + Arb | Market Making |
-| Multi-venue | Yes (Polymarket, Kalshi, Opinion, Binance) | One per bot | No | No |
+| Multi-venue | Polymarket today; Kalshi/Opinion/Binance in progress | One per bot | No | No |
 | Domain model | Shared, typed | Re-derived per bot | Via OctoBot | Ad hoc |
 | AI plugins | Any model, typed | DIY prompt glue | Via OctoBot | None |
-| **MCP Server** | **Yes — 25+ typed tools** | No | No | No |
+| **MCP Server** | **Yes — typed tools (order tools in progress)** | No | No | No |
 | **Claude Code Skill** | **Yes — /polybot** | No | No | No |
 | **AI Trading Modes** | **3 (disabled/shadow/live)** | DIY | N/A | N/A |
-| **Approval Workflow** | **Yes — human-in-the-loop** | DIY | No | No |
+| **Approval Workflow** | **Human-in-the-loop queue (in progress)** | DIY | No | No |
 | **Audit Logging** | **Full AI action logs** | DIY | Basic | None |
 | Paper-trading default | Yes | Rarely | Yes | No |
 | License | MIT | Yours | GPL-3.0 | MIT |
@@ -360,7 +369,7 @@ The honest baseline for most teams isn't another framework — it's writing a be
 
 PolyBot is built to let AI agents operate prediction markets **safely**:
 
-- **MCP Server**: agents (Claude, GPT, etc.) query markets, analyse strategies, and propose trades via the Model Context Protocol — as typed tools, not prompts.
+- **MCP Server**: agents (Claude, GPT, etc.) query markets and analyse strategies via the Model Context Protocol — as typed tools, not prompts. Trade proposal tools are in progress.
 - **Claude Code Skill**: run `polybot` commands directly in Claude Code with `/polybot strategy list`.
 - **Strategy Assessment**: an agent can analyse strategy performance and suggest code improvements.
 - **Safety First**: paper-trading default, three trading modes, human approval on live trades, position limits, and full audit logging.
@@ -373,7 +382,7 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 # Development setup
 git clone https://github.com/cryptuon/polybot
 cd polybot
-uv sync --dev
+uv sync --extra dev
 uv run pytest
 
 # Run linting

@@ -2,6 +2,11 @@
 
 Kalshi is the first CFTC-regulated prediction market exchange in the United States.
 
+!!! warning "Status: planned"
+    PolyBot's Kalshi venue (`src/polybot/venues/kalshi.py`) is a stub: every method raises
+    `NotImplementedError`. The setup below describes the intended configuration. Follow progress
+    on the [issue tracker](https://github.com/cryptuon/polybot/issues).
+
 ## Overview
 
 | Feature | Details |

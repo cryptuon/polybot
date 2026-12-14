@@ -40,7 +40,7 @@ class MyStrategy(BaseStrategy):
                 strategy=self.name,
                 market_id=update.market_id,
                 token_id=update.token_id,
-                action=SignalAction.BUY_YES,
+                action=SignalAction.BUY,
                 price=update.ask,
                 size=50.0,
                 reason="Custom signal reason",
@@ -101,7 +101,7 @@ Called on every price update. This is where your alpha logic lives.
 | `strategy` | str | Your strategy name |
 | `market_id` | str | Target market |
 | `token_id` | str | Target token |
-| `action` | SignalAction | BUY_YES, BUY_NO, CLOSE |
+| `action` | SignalAction | BUY, SELL, CLOSE |
 | `price` | float | Target price |
 | `size` | float | Order size in USD |
 | `reason` | str | Human-readable reason |
@@ -238,7 +238,7 @@ async def test_scan_finds_opportunity(strategy, price_update):
     price_update.mid = 0.30  # Example condition
     signals = await strategy.scan(price_update)
     assert len(signals) == 1
-    assert signals[0].action == SignalAction.BUY_YES
+    assert signals[0].action == SignalAction.BUY
 ```
 
 Run tests:
@@ -290,7 +290,7 @@ class MeanReversionStrategy(BaseStrategy):
                 strategy=self.name,
                 market_id=update.market_id,
                 token_id=update.token_id,
-                action=SignalAction.BUY_YES,
+                action=SignalAction.BUY,
                 price=update.ask,
                 size=50.0,
                 reason=f"Price {deviation:.1%} below mean",

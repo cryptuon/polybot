@@ -290,7 +290,7 @@ ws.onmessage = (event) => {
   "type": "signal",
   "strategy": "arbitrage",
   "market_id": "0x...",
-  "action": "BUY_YES",
+  "action": "BUY",
   "price": 0.45,
   "size": 100
 }
