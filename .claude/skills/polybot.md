@@ -19,15 +19,15 @@ Execute PolyBot CLI commands for trading system management.
 - `polybot strategy enable <name>` - Enable a strategy
 - `polybot strategy disable <name>` - Disable a strategy
 - `polybot strategy shadow <name> --enable` - Enable shadow mode (paper trading)
-- `polybot strategy shadow <name> --disable` - Disable shadow mode
+- `polybot strategy shadow <name> --disable` - Disable shadow mode (human only; see Safety Notes)
 - `polybot strategy run <name>` - Run a single strategy
 
 ### AI Trading Management (MCP)
 - `polybot mcp status` - Show MCP server status, mode, and pending approvals
-- `polybot mcp mode <disabled|shadow|live>` - Set AI trading mode
+- `polybot mcp mode <disabled|shadow|live>` - Set AI trading mode (human only)
 - `polybot mcp pending` - List pending AI trade approvals
-- `polybot mcp approve <id>` - Approve a pending AI trade
-- `polybot mcp reject <id> -r "reason"` - Reject a pending AI trade
+- `polybot mcp approve <id>` - Approve a pending AI trade (human only)
+- `polybot mcp reject <id> -r "reason"` - Reject a pending AI trade (human only)
 - `polybot mcp audit` - View AI action audit log
 
 ### Market Analysis
@@ -59,15 +59,12 @@ When using this skill, run commands via bash. For example:
 # List all strategies
 polybot strategy list
 
-# Enable arbitrage in shadow mode
+# Enable arbitrage (new strategies start in shadow mode)
 polybot strategy enable arbitrage
-polybot strategy shadow arbitrage --enable
 
-# Check MCP status
+# Check MCP status and pending approvals
 polybot mcp status
-
-# Approve an AI trade
-polybot mcp approve abc123
+polybot mcp pending
 ```
 
 ## AI Trading Modes
@@ -79,6 +76,10 @@ polybot mcp approve abc123
 | `live` | AI can submit real orders (with approval) |
 
 ## Safety Notes
+
+- **Never run `polybot mcp approve`, `polybot mcp mode live` or
+  `polybot strategy shadow <name> --disable` on the user's behalf.** These move
+  real money or remove a safeguard; show the user the command and let them run it.
 
 - Shadow mode is recommended for testing AI strategies
 - Live trading requires explicit approval by default

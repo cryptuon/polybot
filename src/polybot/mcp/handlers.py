@@ -129,7 +129,7 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
                         "name": name,
                         "description": getattr(cls, "description", ""),
                         "enabled": config.get("enabled", False) if config else False,
-                        "shadow": config.get("shadow", False) if config else False,
+                        "shadow": config.get("shadow", True) if config else True,
                     }
                 )
             return json.dumps({"strategies": result}, indent=2)
@@ -708,9 +708,14 @@ async def handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
 
 
 # Whitelist of allowed CLI commands
+# Commands that change who is allowed to move money are deliberately absent:
+# "mcp approve/reject/mode" (an agent must never approve its own trades or
+# change its own trading mode) and "strategy shadow" (taking a strategy out of
+# paper mode is a human decision; use the strategy_set_shadow tool, which only
+# allows turning shadow mode on).
 ALLOWED_CLI_COMMANDS = {
-    "strategy": ["list", "enable", "disable", "shadow", "run"],
-    "mcp": ["status", "mode", "approve", "reject", "audit"],
+    "strategy": ["list", "enable", "disable", "run"],
+    "mcp": ["status", "pending", "audit"],
     "ai": ["plugins", "info", "predict", "scan"],
     "db": ["init", "stats"],
     "config": [],
@@ -737,10 +742,16 @@ async def handle_cli_tool(name: str, arguments: dict[str, Any]) -> str:
             return json.dumps({"error": f"Command '{command}' is not in the allowed list"})
 
         allowed_subs = ALLOWED_CLI_COMMANDS[command]
-        if allowed_subs and subcommand and subcommand not in allowed_subs:
+        # For command groups the subcommand is mandatory; otherwise a blocked
+        # subcommand could be smuggled in through ``args``.
+        if allowed_subs and subcommand not in allowed_subs:
             return json.dumps(
                 {"error": f"Subcommand '{subcommand}' is not allowed for '{command}'"}
             )
+        if not allowed_subs and subcommand:
+            return json.dumps({"error": f"Command '{command}' takes no subcommand"})
+        if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+            return json.dumps({"error": "args must be a list of strings"})
 
         # Execute command
         import subprocess
@@ -776,7 +787,7 @@ async def handle_cli_tool(name: str, arguments: dict[str, Any]) -> str:
         await client.connect()
         try:
             current = await client.get_strategy_config(strategy_name)
-            shadow = current.get("shadow", False) if current else False
+            shadow = current.get("shadow", True) if current else True
             config = current.get("config", {}) if current else {}
 
             await client.save_strategy_config(
@@ -806,7 +817,7 @@ async def handle_cli_tool(name: str, arguments: dict[str, Any]) -> str:
         await client.connect()
         try:
             current = await client.get_strategy_config(strategy_name)
-            shadow = current.get("shadow", False) if current else False
+            shadow = current.get("shadow", True) if current else True
             config = current.get("config", {}) if current else {}
 
             await client.save_strategy_config(
@@ -832,6 +843,13 @@ async def handle_cli_tool(name: str, arguments: dict[str, Any]) -> str:
 
         if strategy_name not in STRATEGY_REGISTRY:
             return json.dumps({"error": f"Unknown strategy: {strategy_name}"})
+
+        if not shadow_enabled:
+            # Promoting a strategy to live trading is a human decision.
+            raise PermissionError(
+                "Agents may enable shadow mode but not disable it; a human must run "
+                f"'polybot strategy shadow {strategy_name} --disable'"
+            )
 
         client = StateClient()
         await client.connect()

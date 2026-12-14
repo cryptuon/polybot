@@ -407,7 +407,10 @@ def get_cli_tools() -> list[Tool]:
         ),
         Tool(
             name="strategy_set_shadow",
-            description="Enable or disable shadow mode for a strategy",
+            description=(
+                "Put a strategy into shadow (paper) mode. Agents can only enable "
+                "shadow mode; switching a strategy to live is reserved for a human."
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {

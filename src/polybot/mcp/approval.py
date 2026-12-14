@@ -45,6 +45,10 @@ async def submit_for_approval(
     Returns:
         Approval record with ID
     """
+    # Merge state written by other processes (e.g. the CLI) before saving,
+    # otherwise this process would overwrite their approvals/rejections.
+    _load_approvals()
+
     approval_id = str(uuid.uuid4())[:8]
 
     approval = {
@@ -80,6 +84,10 @@ async def approve_trade(approval_id: str, approved_by: str = "operator") -> dict
     Returns:
         Updated approval record
     """
+    # The approval was most likely created by another process (the MCP
+    # server); read the shared file first.
+    _load_approvals()
+
     if approval_id not in _pending_approvals:
         raise ValueError(f"Approval not found: {approval_id}")
 
@@ -124,6 +132,10 @@ async def reject_trade(
     Returns:
         Updated approval record
     """
+    # The approval was most likely created by another process (the MCP
+    # server); read the shared file first.
+    _load_approvals()
+
     if approval_id not in _pending_approvals:
         raise ValueError(f"Approval not found: {approval_id}")
 
