@@ -676,8 +676,10 @@ class SQLiteStore(StateStore):
         if not position or position.status != PositionStatus.OPEN:
             return None
 
-        # Calculate realized PnL
-        if position.side == "BUY":
+        # Calculate realized PnL. Live positions are recorded with side
+        # "YES"/"NO" (a long holding of that outcome token) and shadow
+        # positions with "BUY"/"SELL"; only "SELL" is a short.
+        if position.side != "SELL":
             realized_pnl = (exit_price - position.entry_price) * position.size
         else:
             realized_pnl = (position.entry_price - exit_price) * position.size

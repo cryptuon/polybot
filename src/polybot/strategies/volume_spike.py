@@ -283,7 +283,7 @@ class VolumeSpikeStrategy(BaseStrategy):
         """
 
         # Time-based exit
-        hold_hours = (update.timestamp / 1000 - position.entry_time.timestamp()) / 3600
+        hold_hours = (update.timestamp / 1000 - position.opened_at.timestamp()) / 3600
         if hold_hours > self.spike_config.max_hold_hours:
             self._logger.info("Volume spike exit: max hold time reached")
             return True

@@ -350,7 +350,7 @@ class PollDivergenceStrategy(BaseStrategy):
 
         if not poll_data:
             # No poll data - exit after some time
-            age = (datetime.utcnow() - position.entry_time).total_seconds() / 3600
+            age = (datetime.utcnow() - position.opened_at).total_seconds() / 3600
             if age > 24:  # Exit after 24 hours if no data
                 return True
             return False
