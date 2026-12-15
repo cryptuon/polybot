@@ -22,6 +22,7 @@ from polybot.db.state_client import StateClient, get_state_client
 from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate
 from polybot.services.base import BaseService
+from polybot.strategies.fees import FeeSchedule
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +213,8 @@ class ScannerService(BaseService):
                 except (ValueError, json.JSONDecodeError):
                     pass
 
+            fee = FeeSchedule.from_gamma(data.get("feeSchedule"), data.get("feesEnabled"))
+
             return Market(
                 id=data.get("conditionId", data.get("id", "")),
                 question=data.get("question", ""),
@@ -224,6 +227,8 @@ class ScannerService(BaseService):
                 volume=float(data.get("volumeNum", 0)) if data.get("volumeNum") else None,
                 volume_24h=float(data.get("volume24hr", 0)) if data.get("volume24hr") else None,
                 liquidity=float(data.get("liquidityNum", 0)) if data.get("liquidityNum") else None,
+                fee_rate=fee.rate if fee else None,
+                fee_exponent=fee.exponent if fee else None,
                 active=data.get("active", True),
                 closed=data.get("closed", False),
                 end_date=datetime.fromisoformat(data["endDateIso"].replace("Z", "+00:00"))

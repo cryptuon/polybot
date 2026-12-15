@@ -34,6 +34,10 @@ class Market(BaseModel):
     volume_24h: float | None = None
     liquidity: float | None = None
 
+    # Taker fee schedule from Gamma ``feeSchedule`` (None = unknown, 0.0 = no fees)
+    fee_rate: float | None = None
+    fee_exponent: float | None = None
+
     # Status
     active: bool = True
     closed: bool = False
