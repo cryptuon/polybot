@@ -9,6 +9,31 @@ Polymarket is the primary venue supported by PolyBot. It's the largest crypto-na
     the official `polymarket-client` SDK. See the
     [Polymarket changelog](https://docs.polymarket.com/changelog) and the PolyBot issue tracker.
 
+## Execution updates
+
+With wallet credentials configured, the executor subscribes to user updates for markets with open
+orders or positions. Before submitting an order it waits for the subscription frame to be sent,
+including during reconnects. If the stream is unavailable, submission fails locally. Sending the
+frame does not guarantee server acceptance. Read-only startup does not subscribe to the user channel.
+
+Position accounting applies **confirmed** trade executions. Earlier settlement states (`MATCHED`,
+`MINED`, `RETRYING`) and failed trades do not change positions. Consequently, order matched quantity
+can advance before a confirmed fill appears in the position. Maker executions use each owned order's
+matched quantity and price, not the counterparty's aggregate trade size.
+
+A partial sell reduces the position and risk exposure by the sold quantity. Realized PnL accumulates
+on that quantity; the position closes only when no shares remain. Explicit fee amounts are deducted
+when supplied. The executor does not interpret `fee_rate_bps` as a cash fee or infer a missing fee
+amount from it; actual fee reconciliation remains necessary when that amount is absent.
+
+Trade identities include the venue trade ID and owned order ID. The trade and resulting position
+are saved in one transaction, so duplicate notifications do not apply the fill again. Completed or
+cancelled orders remain in storage for strategy attribution on delayed trade updates. A cancellation
+can still receive a higher cumulative matched quantity without reopening the order.
+
+This does not resolve the SDK migration above. Reconnect subscriptions do not replay missed fills;
+REST recovery and provisional-fill accounting are not implemented by this change.
+
 ## Overview
 
 | Feature | Details |

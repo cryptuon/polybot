@@ -26,6 +26,16 @@ class StateStore(ABC):
         pass
 
     @abstractmethod
+    async def get_trade(self, trade_id: str) -> Trade | None:
+        """Look up an execution by its stable identity."""
+        pass
+
+    @abstractmethod
+    async def save_trade_and_position(self, trade: Trade, position: Position) -> int | None:
+        """Atomically apply a new execution, returning None if already stored."""
+        pass
+
+    @abstractmethod
     async def close(self) -> None:
         """Close the database connection."""
         pass

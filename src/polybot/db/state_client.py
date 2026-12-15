@@ -209,6 +209,21 @@ class StateClient:
         """Save a trade record."""
         await self._query("save_trade", {"trade": self._trade_to_dict(trade)})
 
+    async def get_trade(self, trade_id: str) -> Trade | None:
+        """Look up a previously applied execution."""
+        data = await self._query("get_trade", {"trade_id": trade_id})
+        return self._dict_to_trade(data) if data else None
+
+    async def save_trade_and_position(self, trade: Trade, position: Position) -> int | None:
+        """Atomically store an execution and its resulting position, once."""
+        result = await self._query(
+            "save_trade_and_position",
+            {"trade": self._trade_to_dict(trade), "position": self._position_to_dict(position)},
+        )
+        if result is not None and (type(result) is not int or result <= 0):
+            raise RuntimeError("Invalid position ID returned by state service")
+        return result
+
     # =========================================================================
     # Strategy Config
     # =========================================================================

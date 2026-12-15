@@ -410,18 +410,31 @@ class SQLiteStore(StateStore):
         """Save or update a position. Returns the position ID."""
         if not self._conn:
             raise RuntimeError("Database not connected")
+        try:
+            position_id = await self._write_position(position)
+            await self._conn.commit()
+            return position_id
+        except BaseException:
+            await self._conn.rollback()
+            raise
+
+    async def _write_position(self, position: Position) -> int:
+        """Write a position within the caller's transaction."""
+        if not self._conn:
+            raise RuntimeError("Database not connected")
 
         if position.id:
-            await self._conn.execute(
+            cursor = await self._conn.execute(
                 """
                 UPDATE positions SET
-                    size = ?, current_price = ?, status = ?,
+                    size = ?, entry_price = ?, current_price = ?, status = ?,
                     realized_pnl = ?, unrealized_pnl = ?,
                     closed_at = ?, exit_price = ?
-                WHERE id = ?
+                WHERE id = ? AND market_id = ? AND token_id = ?
                 """,
                 (
                     position.size,
+                    position.entry_price,
                     position.current_price,
                     position.status.value,
                     position.realized_pnl,
@@ -429,8 +442,12 @@ class SQLiteStore(StateStore):
                     position.closed_at.isoformat() if position.closed_at else None,
                     position.exit_price,
                     position.id,
+                    position.market_id,
+                    position.token_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError("No matching position to update")
         else:
             cursor = await self._conn.execute(
                 """
@@ -456,7 +473,6 @@ class SQLiteStore(StateStore):
             )
             position.id = cursor.lastrowid
 
-        await self._conn.commit()
         return position.id or 0
 
     async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
@@ -502,6 +518,56 @@ class SQLiteStore(StateStore):
         """Save a trade record."""
         if not self._conn:
             raise RuntimeError("Database not connected")
+        try:
+            await self._write_trade(trade)
+            await self._conn.commit()
+        except BaseException:
+            await self._conn.rollback()
+            raise
+
+    async def get_trade(self, trade_id: str) -> Trade | None:
+        """Look up an execution by its stable identity."""
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        async with self._conn.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)) as cursor:
+            row = await cursor.fetchone()
+            return self._row_to_trade(row) if row else None
+
+    async def save_trade_and_position(self, trade: Trade, position: Position) -> int | None:
+        """Commit a fill and position together; return None for an already stored fill.
+
+        The state service serializes requests on this connection. A failed write rolls
+        back both records, allowing the same execution to be retried safely.
+        """
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        if not trade.id:
+            raise ValueError("A stable trade ID is required")
+        if (trade.market_id, trade.token_id) != (position.market_id, position.token_id):
+            raise ValueError("Trade does not match the position")
+        original_id = position.id
+        try:
+            await self._conn.execute("BEGIN IMMEDIATE")
+            if await self.get_trade(trade.id):
+                await self._conn.rollback()
+                return None
+            if position.id is not None:
+                stored = await self.get_position(position.id)
+                if stored is None or stored.status != PositionStatus.OPEN:
+                    raise RuntimeError("Cannot apply fill to missing or closed position")
+            await self._write_trade(trade)
+            position_id = await self._write_position(position)
+            await self._conn.commit()
+            return position_id
+        except BaseException:
+            await self._conn.rollback()
+            position.id = original_id
+            raise
+
+    async def _write_trade(self, trade: Trade) -> None:
+        """Write a trade within the caller's transaction."""
+        if not self._conn:
+            raise RuntimeError("Database not connected")
 
         await self._conn.execute(
             """
@@ -525,7 +591,6 @@ class SQLiteStore(StateStore):
                 trade.timestamp.isoformat(),
             ),
         )
-        await self._conn.commit()
 
     async def get_trades(
         self,
@@ -700,13 +765,14 @@ class SQLiteStore(StateStore):
         else:
             realized_pnl = (position.entry_price - exit_price) * position.size
 
-        # Update position
+        # Preserve PnL already realized by partial sells and fees.
+        realized_pnl += position.realized_pnl
         now = datetime.utcnow()
         await self._conn.execute(
             """
             UPDATE positions SET
                 status = ?, exit_price = ?, realized_pnl = ?,
-                closed_at = ?
+                closed_at = ?, unrealized_pnl = 0
             WHERE id = ?
             """,
             (
