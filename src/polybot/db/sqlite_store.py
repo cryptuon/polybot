@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS markets (
     volume REAL,
     volume_24h REAL,
     liquidity REAL,
+    fee_rate REAL,
+    fee_exponent REAL,
     active INTEGER DEFAULT 1,
     closed INTEGER DEFAULT 0,
     resolved INTEGER DEFAULT 0,
@@ -191,6 +193,15 @@ class SQLiteStore(StateStore):
             )
             await self._conn.commit()
 
+        # Add taker fee schedule columns to markets if missing
+        async with self._conn.execute("PRAGMA table_info(markets)") as cursor:
+            market_columns = {col["name"] for col in await cursor.fetchall()}
+        for column in ("fee_rate", "fee_exponent"):
+            if column not in market_columns:
+                logger.info(f"Migrating markets: adding {column} column")
+                await self._conn.execute(f"ALTER TABLE markets ADD COLUMN {column} REAL")
+        await self._conn.commit()
+
     async def close(self) -> None:
         """Close database connection."""
         if self._conn:
@@ -219,9 +230,10 @@ class SQLiteStore(StateStore):
                 id, condition_id, question, slug, description,
                 outcome_yes_token, outcome_no_token,
                 yes_price, no_price, volume, volume_24h, liquidity,
+                fee_rate, fee_exponent,
                 active, closed, resolved, resolution,
                 end_date, event_id, tags, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 market.id,
@@ -236,6 +248,8 @@ class SQLiteStore(StateStore):
                 market.volume,
                 market.volume_24h,
                 market.liquidity,
+                market.fee_rate,
+                market.fee_exponent,
                 market.active,
                 market.closed,
                 market.resolved,
@@ -285,6 +299,8 @@ class SQLiteStore(StateStore):
             volume=row["volume"],
             volume_24h=row["volume_24h"],
             liquidity=row["liquidity"],
+            fee_rate=row["fee_rate"],
+            fee_exponent=row["fee_exponent"],
             active=bool(row["active"]),
             closed=bool(row["closed"]),
             resolved=bool(row["resolved"]),

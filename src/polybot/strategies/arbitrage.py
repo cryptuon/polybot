@@ -23,6 +23,7 @@ from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.strategies.fees import FeeSchedule, pair_taker_fee
 
 # =============================================================================
 # Configuration
@@ -41,7 +42,10 @@ class ArbitrageConfig(StrategyConfig):
         max_concurrent_arbs: Maximum number of simultaneous arb positions
         min_price: Minimum token price to consider (prevents extreme sizes)
         max_price: Maximum token price to consider
-        fee_bps: Estimated trading fees in basis points (for profit calculation)
+        fee_rate: Fallback Polymarket taker fee rate, used when a market's
+            ``feeSchedule`` is unknown. Fee per share is
+            ``rate * (P * (1 - P)) ** fee_exponent``.
+        fee_exponent: Fallback fee exponent (Polymarket currently uses 1).
     """
 
     min_profit_pct: float = 0.005  # 0.5% minimum profit after fees (covers 2-leg costs)
@@ -51,7 +55,8 @@ class ArbitrageConfig(StrategyConfig):
     max_concurrent_arbs: int = 5  # Max simultaneous arb positions
     min_price: float = 0.01  # Don't trade below 1 cent
     max_price: float = 0.99  # Don't trade above 99 cents
-    fee_bps: float = 50.0  # 0.5% estimated round-trip fees
+    fee_rate: float = 0.07  # Conservative fallback; live schedules are currently 0.01-0.05
+    fee_exponent: float = 1.0
 
 
 # =============================================================================
@@ -154,6 +159,17 @@ class ArbitrageStrategy(BaseStrategy):
         # Cooldown tracking: market_id -> last_signal_timestamp
         self._last_signal_time: dict[str, float] = {}
 
+        # Per-market taker fee schedules (market_id -> FeeSchedule). Markets
+        # without an entry use the configured fallback rate.
+        self._fee_schedules: dict[str, FeeSchedule] = {}
+
+    def set_fee_schedule(self, market_id: str, schedule: FeeSchedule | None) -> None:
+        """Record (or clear) a market's taker fee schedule."""
+        if schedule is None:
+            self._fee_schedules.pop(market_id, None)
+        else:
+            self._fee_schedules[market_id] = schedule
+
     def _get_config(self) -> StrategyConfig:
         """Load arbitrage configuration from settings."""
         arb_settings = self._settings.arbitrage
@@ -188,6 +204,13 @@ class ArbitrageStrategy(BaseStrategy):
             # Map both tokens to market ID for reverse lookup
             self._market_for_token[market.outcome_yes_token] = market.id
             self._market_for_token[market.outcome_no_token] = market.id
+
+            # Use the market's own taker fee schedule when we know it
+            if market.fee_rate is not None:
+                self.set_fee_schedule(
+                    market.id,
+                    FeeSchedule(rate=market.fee_rate, exponent=market.fee_exponent or 1.0),
+                )
 
         self._logger.info(f"Tracking {len(self._token_pairs)} market pairs for arbitrage")
 
@@ -282,9 +305,14 @@ class ArbitrageStrategy(BaseStrategy):
         if total_cost >= 1.0:
             return signals
 
-        # Calculate profit after estimated fees
+        # Calculate profit after taker fees. The pair is held to resolution, so
+        # only the two entry fills pay a fee. Fee is per-share and price-dependent.
+        schedule = self._fee_schedules.get(market_id) or FeeSchedule(
+            rate=self.arb_config.fee_rate, exponent=self.arb_config.fee_exponent
+        )
+        fee_per_pair = pair_taker_fee(yes_price.ask, no_price.ask, schedule)
         gross_profit_pct = (1.0 - total_cost) / total_cost
-        fee_cost = self.arb_config.fee_bps / 10000 * 2  # Round trip on both legs
+        fee_cost = fee_per_pair / total_cost  # as a fraction of capital deployed
         net_profit_pct = gross_profit_pct - fee_cost
 
         if net_profit_pct < self.arb_config.min_profit_pct:
