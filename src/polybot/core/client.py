@@ -13,6 +13,7 @@ from py_clob_client.clob_types import ApiCreds, OrderArgs
 from py_clob_client.http_helpers import helpers as clob_helpers
 
 from polybot.config import get_settings
+from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.rate_limiter import EndpointType, get_rate_limiter
 
 # Monkey-patch py_clob_client to use a more realistic User-Agent
@@ -111,6 +112,16 @@ class PolymarketClient:
     def has_credentials(self) -> bool:
         """Check if API credentials are set."""
         return self._clob is not None and self._clob.creds is not None
+
+    def get_ws_auth(self) -> L2Auth | None:
+        """Return user-channel auth using the currently installed API credentials."""
+        if self._address is None or not self._clob or not self._clob.creds:
+            return None
+        creds = self._clob.creds
+        return L2Auth(
+            ApiCredentials(creds.api_key, creds.api_secret, creds.api_passphrase),
+            self._address,
+        )
 
     async def close(self) -> None:
         """Close the HTTP client."""

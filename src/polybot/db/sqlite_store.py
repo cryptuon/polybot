@@ -392,6 +392,12 @@ class SQLiteStore(StateStore):
 
     async def save_position(self, position: Position) -> int:
         """Save or update a position. Returns the position ID."""
+        position_id = await self._write_position(position)
+        await self._conn.commit()
+        return position_id
+
+    async def _write_position(self, position: Position) -> int:
+        """Write a position within the caller's transaction."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
@@ -399,13 +405,14 @@ class SQLiteStore(StateStore):
             await self._conn.execute(
                 """
                 UPDATE positions SET
-                    size = ?, current_price = ?, status = ?,
+                    size = ?, entry_price = ?, current_price = ?, status = ?,
                     realized_pnl = ?, unrealized_pnl = ?,
                     closed_at = ?, exit_price = ?
                 WHERE id = ?
                 """,
                 (
                     position.size,
+                    position.entry_price,
                     position.current_price,
                     position.status.value,
                     position.realized_pnl,
@@ -440,7 +447,6 @@ class SQLiteStore(StateStore):
             )
             position.id = cursor.lastrowid
 
-        await self._conn.commit()
         return position.id or 0
 
     async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
@@ -484,6 +490,44 @@ class SQLiteStore(StateStore):
 
     async def save_trade(self, trade: Trade) -> None:
         """Save a trade record."""
+        await self._write_trade(trade)
+        await self._conn.commit()
+
+    async def get_trade(self, trade_id: str) -> Trade | None:
+        """Look up an execution by its stable identity."""
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        async with self._conn.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)) as cursor:
+            row = await cursor.fetchone()
+            return self._row_to_trade(row) if row else None
+
+    async def save_trade_and_position(self, trade: Trade, position: Position) -> int | None:
+        """Commit a fill and position together; return None for an already stored fill.
+
+        The state service serializes requests on this connection. A failed write rolls
+        back both records, allowing the same execution to be retried safely.
+        """
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        if not trade.id:
+            raise ValueError("A stable trade ID is required")
+        original_id = position.id
+        await self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            if await self.get_trade(trade.id):
+                await self._conn.rollback()
+                return None
+            await self._write_trade(trade)
+            position_id = await self._write_position(position)
+            await self._conn.commit()
+            return position_id
+        except BaseException:
+            await self._conn.rollback()
+            position.id = original_id
+            raise
+
+    async def _write_trade(self, trade: Trade) -> None:
+        """Write a trade within the caller's transaction."""
         if not self._conn:
             raise RuntimeError("Database not connected")
 
@@ -509,7 +553,6 @@ class SQLiteStore(StateStore):
                 trade.timestamp.isoformat(),
             ),
         )
-        await self._conn.commit()
 
     async def get_trades(
         self,

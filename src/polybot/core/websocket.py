@@ -81,6 +81,7 @@ class WebSocketManager:
         }
         self._running = False
         self._tasks: list[asyncio.Task[Any]] = []
+        self._subscription_lock = asyncio.Lock()
 
     def on_event(self, event_type: EventType, handler: MessageHandler) -> None:
         """Register a handler for an event type.
@@ -158,10 +159,18 @@ class WebSocketManager:
         if not self._l2_auth:
             raise ValueError("L2 auth required for user channel")
 
-        if ChannelType.USER not in self._subscriptions:
-            self._subscriptions[ChannelType.USER] = Subscription(channel=ChannelType.USER)
-
-        self._subscriptions[ChannelType.USER].asset_ids.update(market_ids)
+        async with self._subscription_lock:
+            new_channel = ChannelType.USER not in self._subscriptions
+            sub = self._subscriptions.setdefault(
+                ChannelType.USER, Subscription(channel=ChannelType.USER)
+            )
+            new_ids = set(market_ids) - sub.asset_ids
+            conn = self._connections.get(ChannelType.USER)
+            if conn and new_ids:
+                await conn.send(json.dumps({"markets": sorted(new_ids), "operation": "subscribe"}))
+            sub.asset_ids.update(market_ids)
+            if self._running and new_channel:
+                self._tasks.append(asyncio.create_task(self._listen(ChannelType.USER)))
 
     async def _connect(self, channel: ChannelType) -> WebSocketClientProtocol:
         """Establish WebSocket connection.
@@ -174,25 +183,26 @@ class WebSocketManager:
         """
         url = f"{self._ws_url}/{channel.value}"
 
-        # Build connection message
-        conn_msg: dict[str, Any] = {
-            "type": channel.value.upper(),
-        }
-
-        sub = self._subscriptions.get(channel)
-        if sub:
-            if channel == ChannelType.MARKET:
-                conn_msg["assets_ids"] = list(sub.asset_ids)
-            elif channel == ChannelType.USER:
-                conn_msg["markets"] = list(sub.asset_ids)
-                # Add auth for user channel
-                if self._l2_auth:
-                    conn_msg["auth"] = self._l2_auth.ws_auth_payload()
-
         conn = await websockets.connect(url)
-        await conn.send(json.dumps(conn_msg))
-
-        self._connections[channel] = conn
+        try:
+            async with self._subscription_lock:
+                # Build from the latest subscriptions after connecting, so additions made
+                # during the handshake are included in the initial frame.
+                conn_msg: dict[str, Any] = {"type": channel.value}
+                sub = self._subscriptions.get(channel)
+                if sub:
+                    if channel == ChannelType.MARKET:
+                        conn_msg["assets_ids"] = sorted(sub.asset_ids)
+                    elif channel == ChannelType.USER:
+                        if sub.asset_ids:
+                            conn_msg["markets"] = sorted(sub.asset_ids)
+                        if self._l2_auth:
+                            conn_msg["auth"] = self._l2_auth.ws_auth_payload()
+                await conn.send(json.dumps(conn_msg))
+                self._connections[channel] = conn
+        except BaseException:
+            await conn.close()
+            raise
         logger.info(f"Connected to {channel.value} channel")
 
         return conn
@@ -203,6 +213,8 @@ class WebSocketManager:
         Args:
             message: Raw message string
         """
+        if message == "PONG":
+            return
         try:
             data = json.loads(message)
             event_type_str = data.get("event_type", "")
@@ -231,10 +243,15 @@ class WebSocketManager:
             channel: Channel to listen on
         """
         while self._running:
+            heartbeat = None
+            conn = None
             try:
                 conn = self._connections.get(channel)
                 if not conn:
                     conn = await self._connect(channel)
+
+                if channel == ChannelType.USER:
+                    heartbeat = asyncio.create_task(self._heartbeat(conn))
 
                 async for message in conn:
                     if isinstance(message, bytes):
@@ -250,9 +267,28 @@ class WebSocketManager:
                 logger.error(f"{channel.value} error: {e}")
                 self._connections.pop(channel, None)
                 await asyncio.sleep(5)
+            finally:
+                if heartbeat:
+                    heartbeat.cancel()
+                    await asyncio.gather(heartbeat, return_exceptions=True)
+                if conn:
+                    await conn.close()
+                self._connections.pop(channel, None)
+
+    async def _heartbeat(self, conn: WebSocketClientProtocol) -> None:
+        """Send the user stream's application-level heartbeat."""
+        try:
+            while self._running:
+                await asyncio.sleep(10)
+                await conn.send("PING")
+        except Exception:
+            await conn.close()
+            raise
 
     async def start(self) -> None:
         """Start WebSocket connections."""
+        if self._running:
+            return
         self._running = True
 
         for channel in self._subscriptions:
@@ -268,6 +304,7 @@ class WebSocketManager:
         # Cancel tasks
         for task in self._tasks:
             task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
 
         # Close connections
         for conn in self._connections.values():

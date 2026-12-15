@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Authenticate and maintain executor user-channel subscriptions, including newly traded markets.
+- Apply confirmed fills once per order leg, preserve partial-sell positions and strategy attribution,
+  and update persisted positions and risk exposure without double-counting realized PnL.
+- Remove successfully cancelled stale orders from pending state while retaining their order history.
+
 ### Added
 - Initial public release
 - 10 trading strategies: Arbitrage, Statistical Arbitrage, AI Model, Spread Farming, Copy Trading, Resolution Arb, Calendar Spread, Momentum, Poll Divergence, Volume Spike
