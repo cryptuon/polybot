@@ -82,6 +82,7 @@ class WebSocketManager:
         self._running = False
         self._tasks: list[asyncio.Task[Any]] = []
         self._subscription_lock = asyncio.Lock()
+        self._user_ready = asyncio.Event()
 
     def on_event(self, event_type: EventType, handler: MessageHandler) -> None:
         """Register a handler for an event type.
@@ -150,11 +151,12 @@ class WebSocketManager:
                 )
             )
 
-    async def subscribe_user(self, market_ids: list[str]) -> None:
+    async def subscribe_user(self, market_ids: list[str], *, wait_connected: bool = False) -> None:
         """Subscribe to user channel for order/trade updates.
 
         Args:
             market_ids: List of market condition IDs
+            wait_connected: Require the subscription frame to be sent before returning.
         """
         if not self._l2_auth:
             raise ValueError("L2 auth required for user channel")
@@ -171,6 +173,14 @@ class WebSocketManager:
             sub.asset_ids.update(market_ids)
             if self._running and new_channel:
                 self._tasks.append(asyncio.create_task(self._listen(ChannelType.USER)))
+
+        # Never wait under the lock needed by _connect to send the initial frame.
+        if wait_connected:
+            if not self._running:
+                raise RuntimeError("User stream is not running")
+            await asyncio.wait_for(self._user_ready.wait(), timeout=10)
+            if ChannelType.USER not in self._connections:
+                raise ConnectionError("User stream disconnected during subscription")
 
     async def _connect(self, channel: ChannelType) -> WebSocketClientProtocol:
         """Establish WebSocket connection.
@@ -200,6 +210,8 @@ class WebSocketManager:
                             conn_msg["auth"] = self._l2_auth.ws_auth_payload()
                 await conn.send(json.dumps(conn_msg))
                 self._connections[channel] = conn
+                if channel == ChannelType.USER:
+                    self._user_ready.set()
         except BaseException:
             await conn.close()
             raise
@@ -217,6 +229,9 @@ class WebSocketManager:
             return
         try:
             data = json.loads(message)
+            if not isinstance(data, dict):
+                logger.warning("Ignoring unexpected WebSocket message shape")
+                return
             event_type_str = data.get("event_type", "")
 
             # Map to EventType
@@ -245,6 +260,7 @@ class WebSocketManager:
         while self._running:
             heartbeat = None
             conn = None
+            retry_delay = 1
             try:
                 conn = self._connections.get(channel)
                 if not conn:
@@ -260,20 +276,21 @@ class WebSocketManager:
 
             except websockets.ConnectionClosed:
                 logger.warning(f"{channel.value} connection closed, reconnecting...")
-                self._connections.pop(channel, None)
-                await asyncio.sleep(1)
 
             except Exception as e:
                 logger.error(f"{channel.value} error: {e}")
-                self._connections.pop(channel, None)
-                await asyncio.sleep(5)
+                retry_delay = 5
             finally:
+                self._connections.pop(channel, None)
+                if channel == ChannelType.USER:
+                    self._user_ready.clear()
                 if heartbeat:
                     heartbeat.cancel()
                     await asyncio.gather(heartbeat, return_exceptions=True)
                 if conn:
                     await conn.close()
-                self._connections.pop(channel, None)
+            if self._running:
+                await asyncio.sleep(retry_delay)
 
     async def _heartbeat(self, conn: WebSocketClientProtocol) -> None:
         """Send the user stream's application-level heartbeat."""
@@ -300,6 +317,7 @@ class WebSocketManager:
     async def stop(self) -> None:
         """Stop WebSocket connections."""
         self._running = False
+        self._user_ready.clear()
 
         # Cancel tasks
         for task in self._tasks:

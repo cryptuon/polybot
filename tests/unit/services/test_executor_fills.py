@@ -125,7 +125,9 @@ async def test_partial_sell_retains_position_and_records_net_pnl_once(
     assert remaining.realized_pnl == pytest.approx(0.39)
     assert executor._state_client.positions[1].size == 8
     risk = executor._risk_manager.get_risk_status()
-    assert risk["daily_pnl"] == pytest.approx(0.39)
+    assert risk["unrealized_pnl"] == pytest.approx(1.60)
+    # Daily PnL includes both the realized sale and the remaining eight shares.
+    assert risk["daily_pnl"] == pytest.approx(0.39 + 1.60)
     assert not any(
         call.args[0] == EventType.POSITION_CLOSED
         for call in executor._publish_event.await_args_list
@@ -376,7 +378,9 @@ async def test_new_market_is_subscribed_before_order_and_fast_fill_is_attributed
     fills = []
 
     async def place(**_: Any) -> dict[str, str]:
-        executor._ws_manager.subscribe_user.assert_awaited_once_with(["market"])
+        executor._ws_manager.subscribe_user.assert_awaited_once_with(
+            ["market"], wait_connected=True
+        )
         fills.append(asyncio.create_task(executor._process_trade_update(event())))
         await asyncio.sleep(0)
         assert not fills[0].done()
@@ -426,3 +430,138 @@ async def test_unrelated_account_order_is_not_imported(executor: ExecutorService
     await executor._process_trade_update(event(taker_order_id="unknown"))
     assert not executor._state_client.trades
     assert not executor._open_positions
+
+
+@pytest.mark.parametrize("rest_first", [True, False])
+async def test_cancellation_retains_final_matched_size(
+    executor: ExecutorService, rest_first: bool
+) -> None:
+    original = order()
+    executor._pending_orders["order-1"] = original
+    if rest_first:
+        executor._client = MagicMock()
+        executor._client.cancel_order = AsyncMock(return_value={"canceled": ["order-1"]})
+        assert await executor.cancel_order("order-1")
+    await executor._process_order_update(
+        {"id": "order-1", "type": "CANCELLATION", "size_matched": "2.5"}
+    )
+    await executor._process_order_update({"id": "order-1", "type": "UPDATE", "size_matched": "1"})
+    saved = executor._state_client.orders["order-1"]
+    assert saved.filled_size == 2.5
+    assert saved.status == OrderStatus.CANCELLED
+    assert not executor._pending_orders
+    executor._publish_event.assert_awaited_once()
+
+
+async def test_missing_role_matches_known_order_id(executor: ExecutorService) -> None:
+    await executor._state_client.save_order(order())
+    await executor._process_trade_update(event(trader_side=None))
+    assert executor._open_positions["market:token"].size == 2
+
+
+async def test_acknowledged_order_is_not_failed_when_publish_fails(
+    executor: ExecutorService,
+) -> None:
+    executor._client = MagicMock()
+    executor._client.place_order = AsyncMock(return_value={"orderID": "accepted"})
+    executor._publish_event.side_effect = RuntimeError("publisher disconnected")
+    result = await executor._place_order(
+        Signal(
+            strategy="momentum",
+            market_id="market",
+            token_id="token",
+            action=SignalAction.BUY,
+            price=0.5,
+            size=10,
+        )
+    )
+    assert result["success"]
+    assert executor._pending_orders["accepted"].status == OrderStatus.OPEN
+    assert executor._state_client.orders["accepted"].status == OrderStatus.OPEN
+
+
+async def test_rejected_order_does_not_create_pending_entry(executor: ExecutorService) -> None:
+    executor._client = MagicMock()
+    executor._client.place_order = AsyncMock(
+        return_value={"success": False, "errorMsg": "rejected"}
+    )
+    result = await executor._place_order(
+        Signal(
+            strategy="momentum",
+            market_id="market",
+            token_id="token",
+            action=SignalAction.BUY,
+            price=0.5,
+            size=10,
+        )
+    )
+    assert not result["success"]
+    assert not executor._pending_orders
+
+
+async def test_shutdown_drains_received_fill(executor: ExecutorService) -> None:
+    await executor._state_client.save_order(order())
+    executor._handle_trade_update(event())
+    await executor._on_stop()
+    assert executor._open_positions["market:token"].size == 2
+
+
+async def test_disconnected_subscription_prevents_submission(executor: ExecutorService) -> None:
+    executor._client = MagicMock(has_private_key=True)
+    executor._client.place_order = AsyncMock()
+    executor._ws_manager = MagicMock()
+    executor._ws_manager.subscribe_user = AsyncMock(side_effect=TimeoutError("disconnected"))
+    result = await executor._place_order(
+        Signal(
+            strategy="momentum",
+            market_id="market",
+            token_id="token",
+            action=SignalAction.BUY,
+            price=0.5,
+            size=10,
+        )
+    )
+    assert not result["success"]
+    executor._client.place_order.assert_not_awaited()
+    assert not executor._pending_orders
+
+
+async def test_failed_notification_does_not_skip_next_maker_leg(executor: ExecutorService) -> None:
+    for name in ("one", "two"):
+        await executor._state_client.save_order(order(name))
+    executor._publish_event.side_effect = RuntimeError("offline")
+    legs = [
+        {
+            "order_id": name,
+            "asset_id": "token",
+            "side": "BUY",
+            "price": "0.5",
+            "matched_amount": "1",
+        }
+        for name in ("one", "two")
+    ]
+    await executor._process_trade_update(
+        event(trader_side=None, taker_order_id="other", maker_orders=legs)
+    )
+    assert executor._open_positions["market:token"].size == 2
+    assert all(t.is_maker for t in executor._state_client.trades.values())
+
+
+async def test_partial_position_restores_mark_and_exposure(executor: ExecutorService) -> None:
+    position = Position(
+        id=1,
+        market_id="market",
+        token_id="token",
+        side="NO",
+        size=8,
+        entry_price=0.4,
+        current_price=0.6,
+        unrealized_pnl=1.6,
+        realized_pnl=0.39,
+    )
+    executor._state_client.get_open_positions = AsyncMock(return_value=[position])
+    await executor._load_positions()
+    risk = executor._risk_manager.get_risk_status()
+    assert risk["unrealized_pnl"] == pytest.approx(1.6)
+    assert risk["total_exposure_usd"] == pytest.approx(4.8)
+    assert risk["net_delta"] == 8

@@ -173,8 +173,8 @@ class StateService(BaseService):
             return True
 
         elif query_type == "get_trade":
-            trade = await self._sqlite.get_trade(params.get("trade_id", ""))
-            return self._trade_to_dict(trade) if trade else None
+            stored_trade = await self._sqlite.get_trade(params.get("trade_id", ""))
+            return self._trade_to_dict(stored_trade) if stored_trade else None
 
         elif query_type == "save_trade_and_position":
             trade = self._dict_to_trade(params.get("trade", {}))

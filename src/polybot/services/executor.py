@@ -127,7 +127,7 @@ class ExecutorService(BaseService):
         await self._load_positions()
         if auth:
             orders = await self._state_client.get_open_orders()
-            self._pending_orders = {order.id: order for order in orders}
+            self._pending_orders = {order.id: order for order in orders if order.id}
             markets = {order.market_id for order in orders}
             markets.update(position.market_id for position in self._open_positions.values())
             await self._ws_manager.subscribe_user(sorted(markets))
@@ -137,9 +137,16 @@ class ExecutorService(BaseService):
         if self._ws_manager:
             await self._ws_manager.stop()
 
-        for task in self._user_tasks:
-            task.cancel()
-        await asyncio.gather(*self._user_tasks, return_exceptions=True)
+        # Drain already received updates, but don't block shutdown on an offline state service.
+        if self._user_tasks:
+            _, pending = await asyncio.wait(self._user_tasks, timeout=10)
+            if pending:
+                self._logger.error(
+                    "Shutdown timed out with %d unfinished user updates", len(pending)
+                )
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
 
         if self._signal_puller:
             await self._signal_puller.close()
@@ -176,22 +183,29 @@ class ExecutorService(BaseService):
         for pos in positions:
             self._open_positions[f"{pos.market_id}:{pos.token_id}"] = pos
 
-            # Sync position to RiskManager
-            venue_position = VenuePosition(
-                venue="polymarket",
-                asset_class=AssetClass.PREDICTION,
-                symbol=pos.market_id,
-                token_id=pos.token_id,
-                side="long" if pos.side == "YES" else "short",
-                size=pos.size,
-                entry_price=pos.entry_price,
-                current_price=pos.entry_price,  # Will be updated by price feeds
-                notional_usd=pos.cost_basis,
-                delta=1.0,  # Prediction markets have delta of 1
-            )
-            self._risk_manager.update_position(venue_position)
+            self._sync_risk_position(pos)
 
         self._logger.info(f"Loaded {len(positions)} open positions")
+
+    def _sync_risk_position(self, position: Position) -> None:
+        mark = (
+            position.current_price if position.current_price is not None else position.entry_price
+        )
+        self._risk_manager.update_position(
+            VenuePosition(
+                venue="polymarket",
+                asset_class=AssetClass.PREDICTION,
+                symbol=position.market_id,
+                token_id=position.token_id,
+                side="short" if position.side == "SELL" else "long",
+                size=position.size,
+                entry_price=position.entry_price,
+                current_price=mark,
+                notional_usd=position.size * mark,
+                unrealized_pnl=position.unrealized_pnl or 0,
+                realized_pnl=position.realized_pnl,
+            )
+        )
 
     async def _process_signals(self) -> None:
         """Process incoming trading signals."""
@@ -489,18 +503,25 @@ class ExecutorService(BaseService):
             # Subscribe before submission, and retain the order before processing a fast fill.
             async with self._order_lock:
                 if self._ws_manager and self._client.has_private_key:
-                    await self._ws_manager.subscribe_user([order.market_id])
+                    await self._ws_manager.subscribe_user([order.market_id], wait_connected=True)
                 result = await self._client.place_order(
                     token_id=order.token_id,
                     side=order.side.value,
                     price=order.price,
                     size=order.size,
                 )
-                order.id = result.get("orderID", order.id)
+                venue_id = result.get("orderID")
+                if (
+                    result.get("success") is False
+                    or not isinstance(venue_id, str)
+                    or not venue_id.strip()
+                ):
+                    raise ValueError(result.get("errorMsg") or "Missing venue order ID")
+                order.id = venue_id
                 order.order_hash = result.get("orderHash")
                 order.status = OrderStatus.OPEN
                 order.updated_at = datetime.utcnow()
-                self._pending_orders[order.id] = order
+                self._pending_orders[venue_id] = order
                 await self._state_client.save_order(order)
 
             # Publish event
@@ -538,6 +559,11 @@ class ExecutorService(BaseService):
             return {"success": True, "order_id": order.id}
 
         except Exception as e:
+            # An accepted order is still live if a local save or notification fails.
+            # Reporting a rejection here could cause a caller to submit it twice.
+            if order.status == OrderStatus.OPEN:
+                self._logger.exception("Local tracking failed for accepted order %s", order.id)
+                return {"success": True, "order_id": order.id}
             import traceback
 
             error_msg = str(e)
@@ -620,41 +646,61 @@ class ExecutorService(BaseService):
         if not task.cancelled() and (error := task.exception()) is not None:
             self._logger.error("User update failed: %s", error)
 
+    async def _notify_committed(self, event: EventType, data: dict[str, Any]) -> None:
+        """A failed notification must not undo an update or skip the next maker leg."""
+        try:
+            await self._publish_event(event, data)
+        except Exception:
+            self._logger.exception("Could not publish committed %s update", event.value)
+
     async def _process_order_update(self, data: dict[str, Any]) -> None:
         """Process order status update."""
         if not self._state_client:
             return
         async with self._order_lock:
             order_id = data.get("id", "")
-            original = self._pending_orders.get(order_id)
-            if not original:
-                return
-            order = original.model_copy(deep=True)
             update_type = data.get("type", "")
-            notification = None
+            if not order_id or update_type not in ("CANCELLATION", "UPDATE", "PLACEMENT"):
+                return
+            original = self._pending_orders.get(order_id)
+            if original is None:
+                # The REST cancel response may have arrived before the final matched size.
+                if "size_matched" not in data:
+                    return
+                original = await self._state_client.get_order(order_id)
+                if not original or original.status != OrderStatus.CANCELLED:
+                    return
+            if (
+                data.get("market", original.market_id) != original.market_id
+                or data.get("asset_id", original.token_id) != original.token_id
+            ):
+                raise ValueError("Order update does not match the market and token")
+            order = original.model_copy(deep=True)
+            matched = float(data.get("size_matched", order.filled_size))
+            if not 0 <= matched <= order.size:
+                raise ValueError("Invalid cumulative filled quantity")
+            order.filled_size = max(order.filled_size, matched)
+            if original.status == OrderStatus.CANCELLED:
+                if order.filled_size > original.filled_size:
+                    order.updated_at = datetime.utcnow()
+                    await self._state_client.save_order(order)
+                return
             if update_type == "CANCELLATION":
-                order.status = OrderStatus.CANCELLED
-                order.cancelled_at = datetime.utcnow()
-                notification = EventType.ORDER_CANCELLED
-            elif update_type == "UPDATE":
-                matched = float(data["size_matched"])
-                if not 0 <= matched <= order.size:
-                    raise ValueError("Invalid cumulative filled quantity")
-                order.filled_size = max(order.filled_size, matched)
-                if order.filled_size >= order.size:
-                    order.status = OrderStatus.FILLED
-                    order.filled_at = datetime.utcnow()
-                    notification = EventType.ORDER_FILLED
-                elif order.filled_size:
-                    order.status = OrderStatus.MATCHED
+                await self._mark_cancelled(order_id, order.filled_size)
+                return
+            if order.filled_size >= order.size:
+                order.status = OrderStatus.FILLED
+                order.filled_at = datetime.utcnow()
+            elif order.filled_size:
+                order.status = OrderStatus.MATCHED
             else:
                 return
             order.updated_at = datetime.utcnow()
             await self._state_client.save_order(order)
-            if notification:
+            if order.status == OrderStatus.FILLED:
                 self._pending_orders.pop(order_id, None)
-                await self._publish_event(
-                    notification, {"order_id": order_id, "filled_size": order.filled_size}
+                await self._notify_committed(
+                    EventType.ORDER_FILLED, {"order_id": order_id, "filled_size": order.filled_size}
                 )
             else:
                 self._pending_orders[order_id] = order
@@ -674,15 +720,23 @@ class ExecutorService(BaseService):
         trade_id = data.get("id")
         if not trade_id:
             raise ValueError("Trade event has no stable ID")
-        if data.get("trader_side") == "MAKER":
-            legs = data.get("maker_orders", [])
-        elif data.get("trader_side") == "TAKER":
-            legs = [
-                dict(data, order_id=data.get("taker_order_id"), matched_amount=data.get("size"))
-            ]
-        else:
-            raise ValueError("Trade event has no maker/taker role")
-        for leg in legs:
+        role = data.get("trader_side")
+        if role not in (None, "MAKER", "TAKER"):
+            raise ValueError("Invalid trader side")
+        # trader_side can be absent. In that case resolve both types by known order ID.
+        legs = []
+        if role != "MAKER" and data.get("taker_order_id"):
+            legs.append(
+                (
+                    False,
+                    dict(data, order_id=data["taker_order_id"], matched_amount=data.get("size")),
+                )
+            )
+        if role != "TAKER":
+            legs.extend((True, leg) for leg in data.get("maker_orders") or [])
+        if not legs:
+            raise ValueError("Trade event has no order legs")
+        for is_maker, leg in legs:
             order_id = leg.get("order_id")
             if not order_id:
                 raise ValueError("Trade leg has no order ID")
@@ -710,7 +764,7 @@ class ExecutorService(BaseService):
                 # fee_rate_bps is a rate, not a fee amount. Only consume an explicit fee.
                 fee=float(leg.get("fee", 0)),
                 strategy=order.strategy,
-                is_maker=data.get("trader_side") == "MAKER",
+                is_maker=is_maker,
                 timestamp=datetime.utcnow(),
             )
             await self._update_position(trade)
@@ -770,11 +824,12 @@ class ExecutorService(BaseService):
                 return
             position.id = position_id
             # Publish in-memory effects only after both database writes have committed.
-            self._risk_manager.record_pnl("polymarket", float(pnl))
             if position.status == PositionStatus.CLOSED:
                 self._open_positions.pop(key, None)
-                self._risk_manager.close_position("polymarket", trade.market_id, trade.token_id)
-                await self._publish_event(
+                self._risk_manager.close_position(
+                    "polymarket", trade.market_id, trade.token_id, realized_pnl=float(pnl)
+                )
+                await self._notify_committed(
                     EventType.POSITION_CLOSED,
                     {
                         "market_id": trade.market_id,
@@ -784,22 +839,11 @@ class ExecutorService(BaseService):
                 )
             else:
                 self._open_positions[key] = position
-                self._risk_manager.update_position(
-                    VenuePosition(
-                        venue="polymarket",
-                        asset_class=AssetClass.PREDICTION,
-                        symbol=trade.market_id,
-                        token_id=trade.token_id,
-                        side="long" if position.side in ("YES", "NO", "BUY") else "short",
-                        size=position.size,
-                        entry_price=position.entry_price,
-                        current_price=trade.price,
-                        notional_usd=position.size * trade.price,
-                        delta=1.0,
-                    )
-                )
+                self._sync_risk_position(position)
+                if pnl:
+                    self._risk_manager.record_pnl("polymarket", float(pnl))
                 if previous is None:
-                    await self._publish_event(
+                    await self._notify_committed(
                         EventType.POSITION_OPENED,
                         {
                             "market_id": trade.market_id,
@@ -858,16 +902,18 @@ class ExecutorService(BaseService):
             self._logger.error(f"Cancel failed: {e}")
             return False
 
-    async def _mark_cancelled(self, order_id: str) -> None:
+    async def _mark_cancelled(self, order_id: str, filled_size: float | None = None) -> None:
         """Persist a confirmed cancellation before removing pending state (under order lock)."""
         original = self._pending_orders.get(order_id)
         if original and self._state_client:
             order = original.model_copy(deep=True)
+            if filled_size is not None:
+                order.filled_size = filled_size
             order.status = OrderStatus.CANCELLED
             order.cancelled_at = order.updated_at = datetime.utcnow()
             await self._state_client.save_order(order)
             self._pending_orders.pop(order_id, None)
-            await self._publish_event(EventType.ORDER_CANCELLED, {"order_id": order_id})
+            await self._notify_committed(EventType.ORDER_CANCELLED, {"order_id": order_id})
 
     async def cancel_all_orders(self) -> bool:
         """Cancel all open orders.

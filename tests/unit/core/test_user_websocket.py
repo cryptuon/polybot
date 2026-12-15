@@ -46,7 +46,7 @@ async def test_subscribe_during_handshake_is_in_initial_frame(
     ws = manager()
     conn = AsyncMock()
 
-    async def connect(_: Any) -> None:
+    async def connect(_: Any) -> AsyncMock:
         await ws.subscribe_user(["new"])
         return conn
 
@@ -106,6 +106,33 @@ async def test_user_heartbeat_and_pong(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_readonly_cannot_subscribe_user() -> None:
     with pytest.raises(ValueError, match="L2 auth"):
         await WebSocketManager().subscribe_user(["m"])
+
+
+async def test_running_subscription_waits_for_initial_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = manager()
+    conn = AsyncMock()
+    ready = asyncio.Event()
+    release = asyncio.Event()
+
+    async def connect(_: str) -> AsyncMock:
+        ready.set()
+        await release.wait()
+        return conn
+
+    monkeypatch.setattr("polybot.core.websocket.websockets.connect", connect)
+    await ws.subscribe_user(["old"])
+    ws._running = True
+    handshake = asyncio.create_task(ws._connect(ChannelType.USER))
+    await ready.wait()
+    subscription = asyncio.create_task(ws.subscribe_user(["new"], wait_connected=True))
+    await asyncio.sleep(0)
+    assert not subscription.done()
+    release.set()
+    await asyncio.wait_for(asyncio.gather(handshake, subscription), timeout=1)
+    assert json.loads(conn.send.await_args.args[0])["markets"] == ["new", "old"]
+    await ws.stop()
 
 
 @pytest.mark.parametrize(

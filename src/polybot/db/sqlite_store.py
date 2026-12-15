@@ -392,9 +392,15 @@ class SQLiteStore(StateStore):
 
     async def save_position(self, position: Position) -> int:
         """Save or update a position. Returns the position ID."""
-        position_id = await self._write_position(position)
-        await self._conn.commit()
-        return position_id
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        try:
+            position_id = await self._write_position(position)
+            await self._conn.commit()
+            return position_id
+        except BaseException:
+            await self._conn.rollback()
+            raise
 
     async def _write_position(self, position: Position) -> int:
         """Write a position within the caller's transaction."""
@@ -402,13 +408,13 @@ class SQLiteStore(StateStore):
             raise RuntimeError("Database not connected")
 
         if position.id:
-            await self._conn.execute(
+            cursor = await self._conn.execute(
                 """
                 UPDATE positions SET
                     size = ?, entry_price = ?, current_price = ?, status = ?,
                     realized_pnl = ?, unrealized_pnl = ?,
                     closed_at = ?, exit_price = ?
-                WHERE id = ?
+                WHERE id = ? AND market_id = ? AND token_id = ?
                 """,
                 (
                     position.size,
@@ -420,8 +426,12 @@ class SQLiteStore(StateStore):
                     position.closed_at.isoformat() if position.closed_at else None,
                     position.exit_price,
                     position.id,
+                    position.market_id,
+                    position.token_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError("No matching position to update")
         else:
             cursor = await self._conn.execute(
                 """
@@ -490,8 +500,14 @@ class SQLiteStore(StateStore):
 
     async def save_trade(self, trade: Trade) -> None:
         """Save a trade record."""
-        await self._write_trade(trade)
-        await self._conn.commit()
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+        try:
+            await self._write_trade(trade)
+            await self._conn.commit()
+        except BaseException:
+            await self._conn.rollback()
+            raise
 
     async def get_trade(self, trade_id: str) -> Trade | None:
         """Look up an execution by its stable identity."""
@@ -511,12 +527,18 @@ class SQLiteStore(StateStore):
             raise RuntimeError("Database not connected")
         if not trade.id:
             raise ValueError("A stable trade ID is required")
+        if (trade.market_id, trade.token_id) != (position.market_id, position.token_id):
+            raise ValueError("Trade does not match the position")
         original_id = position.id
-        await self._conn.execute("BEGIN IMMEDIATE")
         try:
+            await self._conn.execute("BEGIN IMMEDIATE")
             if await self.get_trade(trade.id):
                 await self._conn.rollback()
                 return None
+            if position.id is not None:
+                stored = await self.get_position(position.id)
+                if stored is None or stored.status != PositionStatus.OPEN:
+                    raise RuntimeError("Cannot apply fill to missing or closed position")
             await self._write_trade(trade)
             position_id = await self._write_position(position)
             await self._conn.commit()
@@ -727,13 +749,14 @@ class SQLiteStore(StateStore):
         else:
             realized_pnl = (position.entry_price - exit_price) * position.size
 
-        # Update position
+        # Preserve PnL already realized by partial sells and fees.
+        realized_pnl += position.realized_pnl
         now = datetime.utcnow()
         await self._conn.execute(
             """
             UPDATE positions SET
                 status = ?, exit_price = ?, realized_pnl = ?,
-                closed_at = ?
+                closed_at = ?, unrealized_pnl = 0
             WHERE id = ?
             """,
             (

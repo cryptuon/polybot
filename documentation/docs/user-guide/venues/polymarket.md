@@ -12,8 +12,9 @@ Polymarket is the primary venue supported by PolyBot. It's the largest crypto-na
 ## Execution updates
 
 With wallet credentials configured, the executor subscribes to user updates for markets with open
-orders or positions and subscribes to new markets before placing orders. Read-only startup does not
-authenticate or subscribe to the user channel.
+orders or positions. Before submitting an order it waits for the subscription frame to be sent,
+including during reconnects. If the stream is unavailable, submission fails locally. Sending the
+frame does not guarantee server acceptance. Read-only startup does not subscribe to the user channel.
 
 Position accounting applies **confirmed** trade executions. Earlier settlement states (`MATCHED`,
 `MINED`, `RETRYING`) and failed trades do not change positions. Consequently, order matched quantity
@@ -27,7 +28,8 @@ amount from it; actual fee reconciliation remains necessary when that amount is 
 
 Trade identities include the venue trade ID and owned order ID. The trade and resulting position
 are saved in one transaction, so duplicate notifications do not apply the fill again. Completed or
-cancelled orders remain in storage for strategy attribution on delayed trade updates.
+cancelled orders remain in storage for strategy attribution on delayed trade updates. A cancellation
+can still receive a higher cumulative matched quantity without reopening the order.
 
 This does not resolve the SDK migration above. Reconnect subscriptions do not replay missed fills;
 REST recovery and provisional-fill accounting are not implemented by this change.

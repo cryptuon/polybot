@@ -87,3 +87,34 @@ async def test_duplicate_remains_noop_after_reopening_database(tmp_path: Path) -
         pos.size = 99
         assert await store.save_trade_and_position(trade(), pos) is None
         assert (await store.get_position(pos.id)).size == 2
+
+
+async def test_missing_position_cannot_commit_trade_alone(tmp_path: Path) -> None:
+    async with SQLiteStore(tmp_path / "state.db") as store:
+        pos = position()
+        pos.id = 404
+        with pytest.raises(RuntimeError, match="position"):
+            await store.save_trade_and_position(trade(), pos)
+        assert await store.get_trade("trade:order") is None
+
+
+async def test_failed_standalone_save_does_not_poison_next_fill(tmp_path: Path) -> None:
+    async with SQLiteStore(tmp_path / "state.db") as store:
+        with pytest.raises(RuntimeError, match="position"):
+            await store.save_position(position().model_copy(update={"id": 404}))
+        assert await store.save_trade_and_position(trade(), position()) is not None
+
+
+async def test_late_fill_cannot_reopen_closed_position(tmp_path: Path) -> None:
+    async with SQLiteStore(tmp_path / "state.db") as store:
+        pos = position()
+        pos.realized_pnl = 0.39
+        pos.unrealized_pnl = 0.4
+        pos.id = await store.save_position(pos)
+        closed = await store.close_position(pos.id, 0.6)
+        assert closed.realized_pnl == pytest.approx(0.79)
+        assert closed.unrealized_pnl == 0
+        with pytest.raises(RuntimeError, match="closed position"):
+            await store.save_trade_and_position(trade(), pos)
+        assert not await store.get_open_positions()
+        assert await store.get_trade("trade:order") is None
