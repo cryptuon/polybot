@@ -58,6 +58,20 @@ def test_every_tool_has_annotations_and_live_tools_are_destructive(
         reload_settings()
 
 
+def test_cli_annotations_distinguish_mutating_tools() -> None:
+    tools = {tool.name: tool.annotations for tool in get_cli_tools()}
+    for name in ("run_cli", "strategy_enable", "strategy_disable", "strategy_set_shadow"):
+        assert _hint(tools[name], "read_only_hint", "readOnlyHint") is False
+        assert _hint(tools[name], "destructive_hint", "destructiveHint") is True
+
+    for name in ("run_cli", "strategy_enable"):
+        assert _hint(tools[name], "open_world_hint", "openWorldHint") is True
+
+    for name in ("get_config", "db_stats"):
+        assert _hint(tools[name], "read_only_hint", "readOnlyHint") is True
+        assert _hint(tools[name], "destructive_hint", "destructiveHint") is False
+
+
 @pytest.mark.asyncio
 async def test_execute_tool_call_sets_is_error_for_unknown_and_forbidden_tools(
     monkeypatch: pytest.MonkeyPatch,

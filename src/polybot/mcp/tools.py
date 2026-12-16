@@ -27,6 +27,12 @@ _SHADOW_ANNOTATIONS = ToolAnnotations(
     idempotentHint=False,
     openWorldHint=False,
 )
+_LOCAL_MUTATION_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=False,
+    openWorldHint=False,
+)
 _LIVE_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=False,
     destructiveHint=True,
@@ -423,7 +429,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["command"],
             },
-            annotations=_SHADOW_ANNOTATIONS,
+            annotations=_LIVE_ANNOTATIONS,
         ),
         Tool(
             name="strategy_enable",
@@ -435,7 +441,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name"],
             },
-            annotations=_SHADOW_ANNOTATIONS,
+            annotations=_LIVE_ANNOTATIONS,
         ),
         Tool(
             name="strategy_disable",
@@ -447,7 +453,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name"],
             },
-            annotations=_SHADOW_ANNOTATIONS,
+            annotations=_LOCAL_MUTATION_ANNOTATIONS,
         ),
         Tool(
             name="strategy_set_shadow",
@@ -463,7 +469,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name", "enabled"],
             },
-            annotations=_SHADOW_ANNOTATIONS,
+            annotations=_LOCAL_MUTATION_ANNOTATIONS,
         ),
         Tool(
             name="get_config",
@@ -475,7 +481,7 @@ def get_cli_tools() -> list[Tool]:
             name="db_stats",
             description="Get database statistics and performance summary",
             inputSchema={"type": "object", "properties": {}},
-            annotations=_SHADOW_ANNOTATIONS,
+            annotations=_READONLY_ANNOTATIONS,
         ),
     ]
 
