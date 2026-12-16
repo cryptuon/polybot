@@ -134,6 +134,14 @@ AI_MIN_CONFIDENCE=0.7
 # Minimum edge (predicted - market) to trade
 AI_MIN_EDGE=0.05
 
+# Optional LLM cost controls (can also be set inside AI_MODEL_CONFIG)
+# Daily UTC token budget; when exceeded, predict() returns a no-trade prediction
+# AI_MAX_TOKENS_PER_DAY=500000
+# Optional sliding-window hourly request limit
+# AI_MAX_REQUESTS_PER_HOUR=60
+# Optional JSON allow-list of permitted model names
+# AI_ALLOWED_MODELS=["claude-sonnet-4-20250514","gpt-4o"]
+
 # Maximum position per prediction
 AI_MAX_POSITION_USD=200
 

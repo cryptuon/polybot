@@ -25,7 +25,7 @@ The `llm` plugin uses Claude (Anthropic) or OpenAI to analyze market questions:
 
 ```env
 AI_MODEL_PLUGIN=llm
-AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-ant-...", "model": "claude-sonnet-4-20250514"}
+AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-ant-...", "model": "claude-sonnet-4-20250514", "max_tokens_per_day": 500000, "max_requests_per_hour": 60, "allowed_models": ["claude-sonnet-4-20250514", "gpt-4o"]}
 ```
 
 Configuration options:
@@ -34,6 +34,18 @@ Configuration options:
 - `model`: Model name (default: `claude-sonnet-4-20250514` for Anthropic, `gpt-4o` for OpenAI)
 - `temperature`: Sampling temperature (default: `0.3`)
 - `max_tokens`: Max response tokens (default: `1024`)
+- `max_tokens_per_day`: Optional daily UTC token budget (falls back to `AI_MAX_TOKENS_PER_DAY`; `null`/omitted = unlimited)
+- `max_requests_per_hour`: Optional sliding-window hourly request limit (falls back to `AI_MAX_REQUESTS_PER_HOUR`; `null`/omitted = unlimited)
+- `allowed_models`: Optional list of permitted model names (falls back to `AI_ALLOWED_MODELS`); initialization raises `ValueError` if `model` is not in the allow-list
+
+#### Cost Controls & Metrics
+
+- **Daily token budget (`max_tokens_per_day`)**: Tracks total tokens across Anthropic (`input_tokens + output_tokens`) and OpenAI (`total_tokens`) responses and resets automatically at **00:00 UTC**. When exhausted, `predict()` does not call the provider and does not raise — it returns a no-trade prediction (`yes_probability=0.5`, `confidence=0.0`) with a reason and logs one warning per UTC day.
+- **Hourly request cap (`max_requests_per_hour`)**: Enforces a sliding 1-hour request cap with the same no-trade return and single-warning behavior.
+- **Model allow-list (`allowed_models`)**: Enforced at `initialize()` time so shared deployments cannot silently invoke unapproved or expensive models.
+- **Prometheus metrics** (exposed on `/metrics` when `prometheus-client` is installed):
+  - `polybot_llm_tokens_total{provider,model}` — cumulative LLM tokens consumed
+  - `polybot_llm_budget_exhausted_total` — count of predictions skipped due to an exhausted token or request budget
 
 ---
 

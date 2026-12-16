@@ -61,6 +61,18 @@ class AIModelConfig(BaseSettings):
     model_config_json: str = Field(default="{}", alias="AI_MODEL_CONFIG")
     min_confidence: float = Field(default=0.7)
     min_edge: float = Field(default=0.05)
+    max_tokens_per_day: int | None = Field(
+        default=None,
+        description="Daily UTC token budget for the LLM plugin (None = unlimited)",
+    )
+    max_requests_per_hour: int | None = Field(
+        default=None,
+        description="Hourly request cap for the LLM plugin (None = unlimited)",
+    )
+    allowed_models: list[str] | None = Field(
+        default=None,
+        description="Allow-list of permitted LLM model names (None = any model)",
+    )
 
 
 class SpreadFarmConfig(BaseSettings):

@@ -164,6 +164,20 @@ if PROMETHEUS_AVAILABLE:
         ["result"],
     )
 
+    # ==========================================================================
+    # LLM / AI Plugin Metrics
+    # ==========================================================================
+    LLM_TOKENS_TOTAL = Counter(
+        "polybot_llm_tokens_total",
+        "Total LLM tokens consumed by the AI plugin",
+        ["provider", "model"],
+    )
+
+    LLM_BUDGET_EXHAUSTED_TOTAL = Counter(
+        "polybot_llm_budget_exhausted_total",
+        "Total LLM prediction requests skipped due to exhausted token or request budget",
+    )
+
 
 class MetricsMiddleware(BaseHTTPMiddleware):
     """Middleware to collect HTTP metrics."""
@@ -314,3 +328,15 @@ def update_markets_tracked(count: int) -> None:
     """Update markets tracked count."""
     if PROMETHEUS_AVAILABLE:
         MARKETS_TRACKED.set(count)
+
+
+def record_llm_tokens(provider: str, model: str, tokens: int) -> None:
+    """Record LLM token usage."""
+    if PROMETHEUS_AVAILABLE and tokens > 0:
+        LLM_TOKENS_TOTAL.labels(provider=provider, model=model).inc(tokens)
+
+
+def record_llm_budget_exhausted() -> None:
+    """Record an LLM prediction skipped due to exhausted budget."""
+    if PROMETHEUS_AVAILABLE:
+        LLM_BUDGET_EXHAUSTED_TOTAL.inc()

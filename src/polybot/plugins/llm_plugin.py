@@ -8,6 +8,8 @@ Optionally uses Perplexity for real-time news grounding before prediction.
 
 import json
 import logging
+from collections import deque
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -16,6 +18,26 @@ from polybot.config import get_settings
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
 
 logger = logging.getLogger(__name__)
+
+
+def record_llm_tokens(provider: str, model: str, tokens: int) -> None:
+    """Record LLM token usage to Prometheus metrics if the API metrics module is available."""
+    try:
+        from polybot.api.metrics import record_llm_tokens as _record_llm_tokens
+    except ImportError:
+        return
+    _record_llm_tokens(provider=provider, model=model, tokens=tokens)
+
+
+def record_llm_budget_exhausted() -> None:
+    """Record an LLM budget exhaustion event to Prometheus metrics if available."""
+    try:
+        from polybot.api.metrics import (
+            record_llm_budget_exhausted as _record_llm_budget_exhausted,
+        )
+    except ImportError:
+        return
+    _record_llm_budget_exhausted()
 
 
 class LLMPlugin(AIModelPlugin):
@@ -30,6 +52,10 @@ class LLMPlugin(AIModelPlugin):
         model: Model name (e.g., "claude-sonnet-4-20250514", "gpt-4o")
         temperature: Sampling temperature (default: 0.3)
         max_tokens: Max response tokens (default: 1024)
+        max_tokens_per_day: Daily UTC token budget (default: None / unlimited)
+        max_requests_per_hour: Sliding-window hourly request limit (default: None / unlimited)
+        allowed_models: Optional list of permitted model names; initialization fails if
+            model is not in this list
         use_perplexity_grounding: If True, fetch real-time news via Perplexity first
         perplexity_api_key: Perplexity API key (or uses PERPLEXITY_API_KEY env var)
     """
@@ -51,6 +77,16 @@ class LLMPlugin(AIModelPlugin):
         self._predictions_made: int = 0
         self._total_tokens_used: int = 0
 
+        # Cost controls
+        self._max_tokens_per_day: int | None = None
+        self._max_requests_per_hour: int | None = None
+        self._allowed_models: list[str] | None = None
+        self._daily_tokens_used: int = 0
+        self._budget_day: date = self._utc_now().date()
+        self._daily_budget_warned: bool = False
+        self._request_timestamps: deque[datetime] = deque()
+        self._hourly_limit_warned: bool = False
+
         # Perplexity grounding
         self._use_perplexity_grounding: bool = False
         self._perplexity_api_key: str = ""
@@ -69,6 +105,40 @@ class LLMPlugin(AIModelPlugin):
         self._model = config.get("model", self._default_model())
         self._temperature = config.get("temperature", 0.3)
         self._max_tokens = config.get("max_tokens", 1024)
+
+        # Cost controls (plugin config overrides AIModelConfig env defaults)
+        ai_settings = getattr(settings, "ai_model", None)
+        if "max_tokens_per_day" in config:
+            self._max_tokens_per_day = config["max_tokens_per_day"]
+        else:
+            self._max_tokens_per_day = getattr(ai_settings, "max_tokens_per_day", None)
+
+        if "max_requests_per_hour" in config:
+            self._max_requests_per_hour = config["max_requests_per_hour"]
+        else:
+            self._max_requests_per_hour = getattr(ai_settings, "max_requests_per_hour", None)
+
+        if "allowed_models" in config:
+            self._allowed_models = config["allowed_models"]
+        else:
+            self._allowed_models = getattr(ai_settings, "allowed_models", None)
+
+        if self._max_tokens_per_day is not None and self._max_tokens_per_day <= 0:
+            raise ValueError("max_tokens_per_day must be a positive integer")
+
+        if self._max_requests_per_hour is not None and self._max_requests_per_hour <= 0:
+            raise ValueError("max_requests_per_hour must be a positive integer")
+
+        if self._allowed_models is not None and self._model not in self._allowed_models:
+            raise ValueError(
+                f"Model '{self._model}' is not in allowed_models: {self._allowed_models}"
+            )
+
+        self._daily_tokens_used = 0
+        self._budget_day = self._utc_now().date()
+        self._daily_budget_warned = False
+        self._request_timestamps.clear()
+        self._hourly_limit_warned = False
 
         # Perplexity grounding configuration
         self._use_perplexity_grounding = config.get("use_perplexity_grounding", False)
@@ -104,6 +174,26 @@ class LLMPlugin(AIModelPlugin):
             return "gpt-4o"
         return "claude-sonnet-4-20250514"
 
+    def _utc_now(self) -> datetime:
+        """Return the current UTC timestamp (separated for deterministic testing)."""
+        return datetime.now(UTC)
+
+    def _maybe_reset_daily_budget(self, now: datetime) -> None:
+        """Reset daily token counter when UTC date rolls over."""
+        today = now.date()
+        if today != self._budget_day:
+            self._daily_tokens_used = 0
+            self._budget_day = today
+            self._daily_budget_warned = False
+
+    def _record_tokens(self, tokens: int) -> None:
+        """Record consumed tokens in plugin counters and Prometheus metrics."""
+        if tokens <= 0:
+            return
+        self._total_tokens_used += tokens
+        self._daily_tokens_used += tokens
+        record_llm_tokens(provider=self._provider, model=self._model, tokens=tokens)
+
     async def predict(self, context: MarketContext) -> Prediction:
         """Generate prediction using LLM.
 
@@ -115,6 +205,53 @@ class LLMPlugin(AIModelPlugin):
         """
         if not self._client:
             raise RuntimeError("LLM client not initialized")
+
+        now = self._utc_now()
+        self._maybe_reset_daily_budget(now)
+
+        # Check daily token budget
+        if (
+            self._max_tokens_per_day is not None
+            and self._daily_tokens_used >= self._max_tokens_per_day
+        ):
+            record_llm_budget_exhausted()
+            reason = (
+                f"Daily LLM token budget exhausted "
+                f"({self._daily_tokens_used}/{self._max_tokens_per_day} tokens used today UTC)"
+            )
+            if not self._daily_budget_warned:
+                logger.warning(reason)
+                self._daily_budget_warned = True
+            return Prediction(
+                yes_probability=0.5,
+                confidence=0.0,
+                reasoning=reason,
+                model_version=self._model,
+            )
+
+        # Check sliding-window hourly request limit
+        if self._max_requests_per_hour is not None:
+            cutoff = now - timedelta(hours=1)
+            while self._request_timestamps and self._request_timestamps[0] <= cutoff:
+                self._request_timestamps.popleft()
+
+            if len(self._request_timestamps) >= self._max_requests_per_hour:
+                record_llm_budget_exhausted()
+                reason = (
+                    f"Hourly LLM request limit reached "
+                    f"({len(self._request_timestamps)}/{self._max_requests_per_hour} requests in the last hour)"
+                )
+                if not self._hourly_limit_warned:
+                    logger.warning(reason)
+                    self._hourly_limit_warned = True
+                return Prediction(
+                    yes_probability=0.5,
+                    confidence=0.0,
+                    reasoning=reason,
+                    model_version=self._model,
+                )
+            self._hourly_limit_warned = False
+            self._request_timestamps.append(now)
 
         # Optionally fetch real-time news grounding from Perplexity
         news_context = ""
@@ -288,8 +425,8 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
 
         # Track token usage
         if "usage" in data:
-            self._total_tokens_used += data["usage"].get("input_tokens", 0)
-            self._total_tokens_used += data["usage"].get("output_tokens", 0)
+            tokens = data["usage"].get("input_tokens", 0) + data["usage"].get("output_tokens", 0)
+            self._record_tokens(tokens)
 
         # Extract text from response
         content = data["content"][0]["text"]
@@ -315,7 +452,7 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
 
         # Track token usage
         if "usage" in data:
-            self._total_tokens_used += data["usage"].get("total_tokens", 0)
+            self._record_tokens(data["usage"].get("total_tokens", 0))
 
         # Extract text from response
         content = data["choices"][0]["message"]["content"]
@@ -391,6 +528,10 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             "model": self._model,
             "predictions_made": self._predictions_made,
             "total_tokens_used": self._total_tokens_used,
+            "daily_tokens_used": self._daily_tokens_used,
+            "max_tokens_per_day": self._max_tokens_per_day,
+            "max_requests_per_hour": self._max_requests_per_hour,
+            "allowed_models": self._allowed_models,
             "perplexity_grounding_enabled": self._use_perplexity_grounding,
         }
 
