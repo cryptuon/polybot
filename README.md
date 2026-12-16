@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.cryptuon/polybot -->
+
 <div align="center">
 
 # PolyBot
@@ -27,7 +29,7 @@ PolyBot is an **agent-driven trading framework for prediction markets**. It give
 
 It is a Python CLI and framework — MIT-licensed, self-hosted, your keys and your data. Not a hosted service, not a signals newsletter, and not financial advice.
 
-> **AI Agent Integration** — PolyBot ships an MCP server for AI agents, a Claude Code skill (`/polybot`), and strategy-assessment tools. An agent can analyse markets and *propose* trades; a human approves them. Read-only and paper modes need no approval; live trading does.
+> **AI Agent Integration** — PolyBot ships an MCP server for AI agents, a Claude Code skill (`/polybot`), and strategy-assessment tools. An agent can analyse markets and *propose* trades; a human approves them. Read-only and paper modes need no approval; live trading does. See the [MCP client setup guide](documentation/docs/user-guide/mcp-clients.md) for Claude Code, Claude Desktop, Cursor, and VS Code snippets.
 
 > [!IMPORTANT]
 > **Project status (December 2026).** PolyBot is alpha software.

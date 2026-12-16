@@ -109,6 +109,7 @@ nav:
     - Dashboard: user-guide/dashboard.md
     - CLI Reference: user-guide/cli-reference.md
     - AI Agents: user-guide/ai-agents.md
+    - MCP Client Setup: user-guide/mcp-clients.md
     - Claude Code Skill: user-guide/claude-code-skill.md
   - Developer Guide:
     - developer-guide/index.md

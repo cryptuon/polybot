@@ -25,7 +25,7 @@ polybot mcp start
 
 ### 3. Connect AI Agent
 
-Configure your AI agent (Claude Code, etc.) to connect to the MCP server.
+Configure your AI agent (Claude Code, Claude Desktop, Cursor, VS Code, etc.) using the copy-paste setup snippets in [Use PolyBot from an MCP Client](mcp-clients.md).
 
 ## Trading Modes
 

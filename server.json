@@ -1,0 +1,70 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.cryptuon/polybot",
+  "title": "PolyBot",
+  "description": "Prediction-market data, strategy analysis, and approval-gated paper trading for Polymarket.",
+  "version": "0.1.0",
+  "websiteUrl": "https://polybot.cryptuon.com/",
+  "repository": {
+    "url": "https://github.com/cryptuon/polybot",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "polybot-trader",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--from",
+          "value": "polybot-trader",
+          "description": "Install and invoke the polybot CLI from the polybot-trader PyPI package"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "polybot"
+        },
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "value": "start"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "MCP_ENABLED",
+          "description": "Enable the PolyBot MCP server (required)",
+          "isRequired": true,
+          "default": "true"
+        },
+        {
+          "name": "MCP_AI_TRADING_MODE",
+          "description": "AI trading mode: disabled (read-only), shadow (paper trading), or live",
+          "isRequired": false,
+          "default": "shadow",
+          "choices": [
+            "disabled",
+            "shadow",
+            "live"
+          ]
+        },
+        {
+          "name": "MCP_REQUIRE_APPROVAL",
+          "description": "Require human CLI approval before executing live orders",
+          "isRequired": false,
+          "default": "true"
+        }
+      ]
+    }
+  ]
+}
