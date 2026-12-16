@@ -2,6 +2,8 @@
 
 Notes for coding agents (and humans) working on PolyBot, a Python framework for agent-driven trading on prediction markets (Polymarket today), with a FastAPI backend, NNG-connected services, an MCP server and a Vue dashboard.
 
+This file is for changing PolyBot. If you are an agent *using* PolyBot to analyse markets or paper-trade, read the skills in [`skills/`](skills/) (`polybot`, `polybot-strategy`, `polybot-review`) and [Coding Agents (Plugin)](documentation/docs/user-guide/agent-harnesses.md) instead.
+
 ## Commands
 
 These match `.github/workflows/ci.yml` (Python 3.11, `uv`). Dev tools are an optional extra, so use `--extra dev`, not `--dev`.
@@ -36,6 +38,7 @@ Tests must not need network access, a wallet, or API keys. Never put real keys i
 - `src/polybot/api/`: FastAPI app, routes, WebSocket, metrics. `src/polybot/db/`: SQLite (state) and DuckDB (analytics, strategy logs) stores plus NNG clients for them.
 - `tests/`: `tests/api/` (FastAPI TestClient) and `tests/unit/<area>/`. Shared fixtures in `tests/conftest.py`.
 - `frontend/`: Vue 3 + Vite dashboard; built assets are copied to `src/polybot/ui/dist` at release time.
+- `.claude-plugin/`, `.mcp.json`, `skills/`, `commands/`: the Claude Code / Codex plugin and its marketplace entry. `.mcp.json` starts `polybot mcp start` with `MCP_AI_TRADING_MODE=shadow` (or `$POLYBOT_MCP_MODE`) and `MCP_REQUIRE_APPROVAL=true`; keep those defaults. When you add, rename or change the gating of an MCP tool in `src/polybot/mcp/tools.py`, update the skills and `llms.txt` too. Check with `claude plugin validate .` if you have the `claude` CLI.
 - `documentation/`: mkdocs site published at https://docs.cryptuon.com/polybot/. `docs/`: older Markdown notes.
 
 ## Conventions

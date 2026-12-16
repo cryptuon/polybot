@@ -223,19 +223,17 @@ export MCP_AI_TRADING_MODE=shadow  # Start with paper trading (this is the defau
 polybot mcp start
 ```
 
-### Claude Code Skill
+### Claude Code and Codex plugin
 
-Install the skill for direct CLI access in Claude Code:
+The repository is its own plugin marketplace. The plugin starts the MCP server in shadow (paper) mode with human approval required, and adds three skills (`polybot`, `polybot-strategy`, `polybot-review`) plus `/polybot:doctor` and `/polybot:paper-trade`:
 
 ```bash
-cp -r .claude/skills ~/.claude/skills/
+claude plugin marketplace add cryptuon/polybot
+claude plugin install polybot@polybot
+# Codex: codex plugin marketplace add cryptuon/polybot && codex plugin add polybot@polybot
 ```
 
-Then use `/polybot` in Claude Code:
-```
-/polybot strategy list
-/polybot mcp status
-```
+Agents never approve trades, switch to live mode or handle private keys. See [Coding Agents (Plugin)](documentation/docs/user-guide/agent-harnesses.md).
 
 ### AI Capabilities
 
