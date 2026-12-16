@@ -40,16 +40,26 @@ def record_llm_budget_exhausted() -> None:
     _record_llm_budget_exhausted()
 
 
+DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_AZURE_API_VERSION = "2024-02-01"
+
+
 class LLMPlugin(AIModelPlugin):
     """LLM-powered prediction plugin.
 
-    Uses Claude (Anthropic) or OpenAI API to analyze market questions
+    Uses Claude (Anthropic), OpenAI, Azure OpenAI, or any OpenAI-compatible
+    endpoint (vLLM, Ollama, LiteLLM proxy, etc.) to analyze market questions
     and generate probability predictions.
 
     Configuration:
-        provider: "anthropic" or "openai"
-        api_key: API key for the provider
-        model: Model name (e.g., "claude-sonnet-4-20250514", "gpt-4o")
+        provider: "anthropic", "openai", "azure_openai", or "openai_compatible"
+        api_key: API key for the provider (optional for "openai_compatible")
+        model: Model or Azure deployment name (e.g., "claude-sonnet-4-20250514", "gpt-4o")
+        base_url: Custom API base URL (defaults to official provider URL;
+            required for "azure_openai" and "openai_compatible")
+        api_version: Azure OpenAI API version query parameter (e.g., "2024-06-01")
+        extra_headers: Optional dict of additional HTTP headers for gateways/proxies
         temperature: Sampling temperature (default: 0.3)
         max_tokens: Max response tokens (default: 1024)
         max_tokens_per_day: Daily UTC token budget (default: None / unlimited)
@@ -61,9 +71,10 @@ class LLMPlugin(AIModelPlugin):
     """
 
     name = "llm"
-    version = "1.1.0"
+    version = "1.2.0"
     description = (
-        "LLM-powered market prediction using Claude or OpenAI (with optional Perplexity grounding)"
+        "LLM-powered market prediction using Claude, OpenAI, Azure OpenAI, "
+        "or OpenAI-compatible endpoints (with optional Perplexity grounding)"
     )
     supports_batch = False
 
@@ -72,8 +83,11 @@ class LLMPlugin(AIModelPlugin):
         self._provider: str = "anthropic"
         self._api_key: str = ""
         self._model: str = "claude-sonnet-4-20250514"
-        self._temperature: float = 0.3
-        self._max_tokens: int = 1024
+        self._base_url: str = ""
+        self._api_version: str = ""
+        self._extra_headers: dict[str, str] = {}
+        self._temperature: float | None = 0.3
+        self._max_tokens: int | None = 1024
         self._predictions_made: int = 0
         self._total_tokens_used: int = 0
 
@@ -96,38 +110,39 @@ class LLMPlugin(AIModelPlugin):
         """Initialize the LLM client.
 
         Args:
-            config: Configuration with provider, api_key, model, etc.
+            config: Configuration with provider, api_key, model, base_url, etc.
         """
         settings = get_settings()
 
         self._provider = config.get("provider", "anthropic")
         self._api_key = config.get("api_key", "")
         self._model = config.get("model", self._default_model())
+        self._base_url = (config.get("base_url") or "").strip()
+        self._api_version = (config.get("api_version") or "").strip()
         self._temperature = config.get("temperature", 0.3)
         self._max_tokens = config.get("max_tokens", 1024)
 
-        # Cost controls (plugin config overrides AIModelConfig env defaults)
+        # Operator limits are ceilings; caller configuration can only narrow them.
         ai_settings = getattr(settings, "ai_model", None)
-        if "max_tokens_per_day" in config:
-            self._max_tokens_per_day = config["max_tokens_per_day"]
+        self._max_tokens_per_day = self._capped_budget("max_tokens_per_day", config, ai_settings)
+        self._max_requests_per_hour = self._capped_budget(
+            "max_requests_per_hour", config, ai_settings
+        )
+        operator_models = getattr(ai_settings, "allowed_models", None)
+        configured_models = config.get("allowed_models")
+        if configured_models is not None and (
+            not isinstance(configured_models, list)
+            or not all(isinstance(model, str) for model in configured_models)
+        ):
+            raise ValueError("allowed_models must be a list of model names")
+        if configured_models is None:
+            self._allowed_models = operator_models
+        elif operator_models is None:
+            self._allowed_models = configured_models
         else:
-            self._max_tokens_per_day = getattr(ai_settings, "max_tokens_per_day", None)
-
-        if "max_requests_per_hour" in config:
-            self._max_requests_per_hour = config["max_requests_per_hour"]
-        else:
-            self._max_requests_per_hour = getattr(ai_settings, "max_requests_per_hour", None)
-
-        if "allowed_models" in config:
-            self._allowed_models = config["allowed_models"]
-        else:
-            self._allowed_models = getattr(ai_settings, "allowed_models", None)
-
-        if self._max_tokens_per_day is not None and self._max_tokens_per_day <= 0:
-            raise ValueError("max_tokens_per_day must be a positive integer")
-
-        if self._max_requests_per_hour is not None and self._max_requests_per_hour <= 0:
-            raise ValueError("max_requests_per_hour must be a positive integer")
+            self._allowed_models = [
+                model for model in configured_models if model in operator_models
+            ]
 
         if self._allowed_models is not None and self._model not in self._allowed_models:
             raise ValueError(
@@ -140,15 +155,31 @@ class LLMPlugin(AIModelPlugin):
         self._request_timestamps.clear()
         self._hourly_limit_warned = False
 
+        extra_headers = config.get("extra_headers")
+        if extra_headers is None:
+            self._extra_headers = {}
+        elif isinstance(extra_headers, dict):
+            self._extra_headers = {str(k): str(v) for k, v in extra_headers.items()}
+        else:
+            raise ValueError("extra_headers must be a dict of header names to values")
+
         # Perplexity grounding configuration
         self._use_perplexity_grounding = config.get("use_perplexity_grounding", False)
         self._perplexity_api_key = config.get("perplexity_api_key") or getattr(
             settings, "perplexity_api_key", ""
         )
 
-        if not self._api_key:
+        if self._provider in ("openai_compatible", "azure_openai") and not self._base_url:
+            raise ValueError(f"base_url is required for {self._provider} provider")
+
+        if self._provider == "azure_openai" and not self._api_version:
+            self._api_version = DEFAULT_AZURE_API_VERSION
+
+        if self._provider != "openai_compatible" and not self._api_key:
             raise ValueError("API key is required for LLM plugin")
 
+        # httpx.AsyncClient respects HTTPS_PROXY, HTTP_PROXY, NO_PROXY, and
+        # SSL_CERT_FILE from the environment by default (trust_env=True).
         self._client = httpx.AsyncClient(timeout=60.0)
 
         # Initialize Perplexity client if grounding is enabled
@@ -170,9 +201,23 @@ class LLMPlugin(AIModelPlugin):
         """Get default model for provider."""
         if self._provider == "anthropic":
             return "claude-sonnet-4-20250514"
-        elif self._provider == "openai":
+        elif self._provider in ("openai", "azure_openai"):
             return "gpt-4o"
+        elif self._provider == "openai_compatible":
+            return ""
         return "claude-sonnet-4-20250514"
+
+    @staticmethod
+    def _capped_budget(name: str, config: dict[str, Any], settings: Any) -> int | None:
+        """Return the strictest non-null budget, rejecting invalid configuration."""
+        limits = [
+            value
+            for value in (getattr(settings, name, None), config.get(name))
+            if value is not None
+        ]
+        if any(type(value) is not int or value <= 0 for value in limits):
+            raise ValueError(f"{name} must be a positive integer")
+        return min(limits, default=None)
 
     def _utc_now(self) -> datetime:
         """Return the current UTC timestamp (separated for deterministic testing)."""
@@ -193,6 +238,30 @@ class LLMPlugin(AIModelPlugin):
         self._total_tokens_used += tokens
         self._daily_tokens_used += tokens
         record_llm_tokens(provider=self._provider, model=self._model, tokens=tokens)
+
+    def _is_azure(self) -> bool:
+        """Return True when configured to talk to Azure OpenAI."""
+        return self._provider == "azure_openai" or (
+            self._provider == "openai" and bool(self._api_version)
+        )
+
+    def _anthropic_endpoint(self) -> str:
+        """Build the Anthropic messages endpoint URL."""
+        base = (self._base_url or DEFAULT_ANTHROPIC_BASE_URL).rstrip("/")
+        if base.endswith("/messages"):
+            return base
+        if base.endswith("/v1"):
+            return f"{base}/messages"
+        return f"{base}/v1/messages"
+
+    def _openai_endpoint(self) -> str:
+        """Build the OpenAI / Azure OpenAI / OpenAI-compatible chat completions URL."""
+        base = (self._base_url or DEFAULT_OPENAI_BASE_URL).rstrip("/")
+        if base.endswith("/chat/completions"):
+            return base
+        if self._is_azure() and "/openai/deployments/" not in base:
+            return f"{base}/openai/deployments/{self._model}/chat/completions"
+        return f"{base}/chat/completions"
 
     async def predict(self, context: MarketContext) -> Prediction:
         """Generate prediction using LLM.
@@ -263,7 +332,7 @@ class LLMPlugin(AIModelPlugin):
         try:
             if self._provider == "anthropic":
                 result = await self._call_anthropic(prompt)
-            elif self._provider == "openai":
+            elif self._provider in ("openai", "azure_openai", "openai_compatible"):
                 result = await self._call_openai(prompt)
             else:
                 raise ValueError(f"Unknown provider: {self._provider}")
@@ -405,20 +474,26 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
         return prompt
 
     async def _call_anthropic(self, prompt: str) -> Prediction:
-        """Call Anthropic Claude API."""
+        """Call Anthropic Claude API (or configured Anthropic-compatible gateway)."""
+        assert self._client is not None
+        headers = {
+            "x-api-key": self._api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+            **self._extra_headers,
+        }
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "max_tokens": self._max_tokens,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if self._temperature is not None:
+            payload["temperature"] = self._temperature
+
         response = await self._client.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": self._api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json={
-                "model": self._model,
-                "max_tokens": self._max_tokens,
-                "temperature": self._temperature,
-                "messages": [{"role": "user", "content": prompt}],
-            },
+            self._anthropic_endpoint(),
+            headers=headers,
+            json=payload,
         )
         response.raise_for_status()
         data = response.json()
@@ -433,19 +508,33 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
         return self._parse_response(content)
 
     async def _call_openai(self, prompt: str) -> Prediction:
-        """Call OpenAI API."""
+        """Call OpenAI, Azure OpenAI, or OpenAI-compatible chat completions API."""
+        assert self._client is not None
+        is_azure = self._is_azure()
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if is_azure:
+            headers["api-key"] = self._api_key
+        elif self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        headers.update(self._extra_headers)
+
+        payload: dict[str, Any] = {
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if self._model and not is_azure:
+            payload["model"] = self._model
+        if self._temperature is not None:
+            payload["temperature"] = self._temperature
+        if self._max_tokens is not None:
+            payload["max_tokens"] = self._max_tokens
+
+        params = {"api-version": self._api_version} if is_azure else None
+
         response = await self._client.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {self._api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": self._model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": self._temperature,
-                "max_tokens": self._max_tokens,
-            },
+            self._openai_endpoint(),
+            headers=headers,
+            params=params,
+            json=payload,
         )
         response.raise_for_status()
         data = response.json()
@@ -526,6 +615,7 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             "description": self.description,
             "provider": self._provider,
             "model": self._model,
+            "base_url": self._base_url or None,
             "predictions_made": self._predictions_made,
             "total_tokens_used": self._total_tokens_used,
             "daily_tokens_used": self._daily_tokens_used,

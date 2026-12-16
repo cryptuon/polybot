@@ -27,7 +27,7 @@ PolyBot is an **agent-driven trading framework for prediction markets**. It give
 
 It is a Python CLI and framework — MIT-licensed, self-hosted, your keys and your data. Not a hosted service, not a signals newsletter, and not financial advice.
 
-> **AI Agent Integration** — PolyBot ships an MCP server for AI agents, a Claude Code skill (`/polybot`), and strategy-assessment tools. An agent can analyse markets and *propose* trades; a human approves them. Read-only and paper modes need no approval; live trading does.
+> **AI Agent Integration** — PolyBot ships an MCP server for AI agents, a [Claude Code and Codex plugin](#claude-code-and-codex-plugin) with three skills, and strategy-assessment tools. An agent can analyse markets and *propose* trades; a human approves them. Read-only and paper modes need no approval; live trading does.
 
 > [!IMPORTANT]
 > **Project status (December 2026).** PolyBot is alpha software.
@@ -223,19 +223,17 @@ export MCP_AI_TRADING_MODE=shadow  # Start with paper trading (this is the defau
 polybot mcp start
 ```
 
-### Claude Code Skill
+### Claude Code and Codex plugin
 
-Install the skill for direct CLI access in Claude Code:
+The repository is its own plugin marketplace. The plugin starts the MCP server in shadow (paper) mode with human approval required, and adds three skills (`polybot`, `polybot-strategy`, `polybot-review`) plus `/polybot:doctor` and `/polybot:paper-trade`:
 
 ```bash
-cp -r .claude/skills ~/.claude/skills/
+claude plugin marketplace add cryptuon/polybot
+claude plugin install polybot@polybot
+# Codex: codex plugin marketplace add cryptuon/polybot && codex plugin add polybot@polybot
 ```
 
-Then use `/polybot` in Claude Code:
-```
-/polybot strategy list
-/polybot mcp status
-```
+Agents never approve trades, switch to live mode or handle private keys. See [Coding Agents (Plugin)](documentation/docs/user-guide/agent-harnesses.md).
 
 ### AI Capabilities
 

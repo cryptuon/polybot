@@ -15,14 +15,18 @@ Production improvements:
 - Dynamic profit threshold based on fees
 """
 
+import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from polybot.config import Settings
+from polybot.core.client import PolymarketClient
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.strategies.depth import fill_pair, parse_levels
 from polybot.strategies.fees import FeeSchedule, pair_taker_fee
 
 # =============================================================================
@@ -46,6 +50,8 @@ class ArbitrageConfig(StrategyConfig):
             ``feeSchedule`` is unknown. Fee per share is
             ``rate * (P * (1 - P)) ** fee_exponent``.
         fee_exponent: Fallback fee exponent (Polymarket currently uses 1).
+        min_fill_shares: Skip opportunities whose profitable depth is below this many shares.
+        depth_recheck_sec: Minimum seconds between order-book fetches for one market.
     """
 
     min_profit_pct: float = 0.005  # 0.5% minimum profit after fees (covers 2-leg costs)
@@ -57,6 +63,8 @@ class ArbitrageConfig(StrategyConfig):
     max_price: float = 0.99  # Don't trade above 99 cents
     fee_rate: float = 0.07  # Conservative fallback; live schedules are currently 0.01-0.05
     fee_exponent: float = 1.0
+    min_fill_shares: float = 5.0  # Polymarket's minimum order size; smaller fills are skipped
+    depth_recheck_sec: float = 5.0  # Min time between order-book fetches for one market
 
 
 # =============================================================================
@@ -163,12 +171,24 @@ class ArbitrageStrategy(BaseStrategy):
         # without an entry use the configured fallback rate.
         self._fee_schedules: dict[str, FeeSchedule] = {}
 
+        # Async callable returning a CLOB book ({"bids": [...], "asks": [...]}) for a
+        # token ID. Without one, opportunities cannot be sized and no signal is emitted.
+        self._book_fetcher: Callable[[str], Awaitable[dict]] | None = None
+        self._client: PolymarketClient | None = None
+        self._last_depth_check: dict[str, float] = {}
+
     def set_fee_schedule(self, market_id: str, schedule: FeeSchedule | None) -> None:
         """Record (or clear) a market's taker fee schedule."""
         if schedule is None:
             self._fee_schedules.pop(market_id, None)
         else:
             self._fee_schedules[market_id] = schedule
+
+    async def _on_stop(self) -> None:
+        """Release the CLOB client if this strategy created it."""
+        if self._client:
+            await self._client.close()
+            self._client = None
 
     def _get_config(self) -> StrategyConfig:
         """Load arbitrage configuration from settings."""
@@ -190,6 +210,10 @@ class ArbitrageStrategy(BaseStrategy):
         Builds lookup tables for YES/NO token pairs to enable
         quick arbitrage opportunity detection.
         """
+        if self._book_fetcher is None:
+            self._client = PolymarketClient()
+            self._book_fetcher = self._client.get_orderbook
+
         if not self._sqlite:
             self._logger.warning("SQLite not available, cannot load markets")
             return
@@ -305,22 +329,34 @@ class ArbitrageStrategy(BaseStrategy):
         if total_cost >= 1.0:
             return signals
 
-        # Calculate profit after taker fees. The pair is held to resolution, so
-        # only the two entry fills pay a fee. Fee is per-share and price-dependent.
+        # Top of book is only a cheap prefilter: it is the best price either leg
+        # can have, so if it fails after fees nothing deeper can pass.
         schedule = self._fee_schedules.get(market_id) or FeeSchedule(
             rate=self.arb_config.fee_rate, exponent=self.arb_config.fee_exponent
         )
-        fee_per_pair = pair_taker_fee(yes_price.ask, no_price.ask, schedule)
-        gross_profit_pct = (1.0 - total_cost) / total_cost
-        fee_cost = fee_per_pair / total_cost  # as a fraction of capital deployed
-        net_profit_pct = gross_profit_pct - fee_cost
-
-        if net_profit_pct < self.arb_config.min_profit_pct:
+        top_fee = pair_taker_fee(yes_price.ask, no_price.ask, schedule)
+        top_net_pct = ((1.0 - total_cost) - top_fee) / total_cost
+        if top_net_pct < self.arb_config.min_profit_pct:
             return signals
 
         # =================================================================
-        # Step 8: Calculate position sizes
+        # Step 8: Size the fill by walking both order-book ladders
         # =================================================================
+
+        if self._book_fetcher is None:
+            return signals  # fail closed: cannot size without depth
+
+        if (now - self._last_depth_check.get(market_id, 0)) < self.arb_config.depth_recheck_sec:
+            return signals
+        self._last_depth_check[market_id] = now
+
+        try:
+            yes_book, no_book = await asyncio.gather(
+                self._book_fetcher(yes_token), self._book_fetcher(no_token)
+            )
+        except Exception as e:
+            self._logger.warning(f"Order book fetch failed for {market_id[:16]}...: {e}")
+            return signals
 
         # Limit by config and risk settings
         position_size_usd = min(
@@ -328,12 +364,21 @@ class ArbitrageStrategy(BaseStrategy):
             self._settings.risk.max_position_size_usd,
         )
 
-        # For true arbitrage, we need EQUAL SHARES of YES and NO
-        # Cost per share pair = yes_ask + no_ask (= total_cost)
-        # Total shares we can buy = budget / cost_per_pair
-        shares = position_size_usd / total_cost
-        yes_shares = shares
-        no_shares = shares
+        fill = fill_pair(
+            parse_levels(yes_book.get("asks")),
+            parse_levels(no_book.get("asks")),
+            schedule,
+            position_size_usd,
+            self.arb_config.min_profit_pct,
+        )
+        if fill is None or fill.shares < self.arb_config.min_fill_shares:
+            return signals
+
+        total_cost = fill.cost / fill.shares  # average pair price actually paid
+        gross_profit_pct = (fill.shares - fill.cost) / fill.cost
+        net_profit_pct = fill.net_profit_pct
+        yes_shares = no_shares = fill.shares
+        yes_limit, no_limit = fill.yes_limit, fill.no_limit
 
         # =================================================================
         # Step 9: Log opportunity and create signals
@@ -342,10 +387,12 @@ class ArbitrageStrategy(BaseStrategy):
         self._logger.info(
             f"Arb opportunity detected:\n"
             f"  Market: {market_id[:16]}...\n"
-            f"  YES @ {yes_price.ask:.4f} + NO @ {no_price.ask:.4f} = {total_cost:.4f}\n"
+            f"  Top of book: YES @ {yes_price.ask:.4f} + NO @ {no_price.ask:.4f}\n"
+            f"  Fill: {fill.shares:.2f} pairs, avg {total_cost:.4f}, "
+            f"limits YES {yes_limit:.4f} / NO {no_limit:.4f}\n"
             f"  Gross profit: {gross_profit_pct * 100:.2f}%\n"
             f"  Net profit (after fees): {net_profit_pct * 100:.2f}%\n"
-            f"  Position: ${position_size_usd:.2f} per side"
+            f"  Cost: ${fill.cost:.2f} + ${fill.fee:.2f} fees"
         )
 
         # Signal to buy YES
@@ -355,7 +402,7 @@ class ArbitrageStrategy(BaseStrategy):
                 market_id=market_id,
                 token_id=yes_token,
                 action=SignalAction.BUY,
-                price=yes_price.ask,
+                price=yes_limit,
                 size=yes_shares,
                 reason=f"Arb YES: sum={total_cost:.3f}, profit={net_profit_pct * 100:.2f}%",
                 confidence=1.0,  # Arb is mathematically risk-free
@@ -375,7 +422,7 @@ class ArbitrageStrategy(BaseStrategy):
                 market_id=market_id,
                 token_id=no_token,
                 action=SignalAction.BUY,
-                price=no_price.ask,
+                price=no_limit,
                 size=no_shares,
                 reason=f"Arb NO: sum={total_cost:.3f}, profit={net_profit_pct * 100:.2f}%",
                 confidence=1.0,

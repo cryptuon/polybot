@@ -1,0 +1,19 @@
+{
+  "name": "polybot",
+  "displayName": "PolyBot",
+  "version": "0.1.0",
+  "description": "Analyse Polymarket prediction markets and paper-trade through PolyBot's guarded MCP server: shadow mode by default, human approval for anything live, and an audit log of every agent action.",
+  "author": {
+    "name": "Cryptuon"
+  },
+  "homepage": "https://docs.cryptuon.com/polybot/",
+  "repository": "https://github.com/cryptuon/polybot",
+  "license": "MIT",
+  "keywords": [
+    "prediction-markets",
+    "polymarket",
+    "paper-trading",
+    "mcp",
+    "trading"
+  ]
+}

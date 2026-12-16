@@ -110,6 +110,7 @@ nav:
     - CLI Reference: user-guide/cli-reference.md
     - AI Agents: user-guide/ai-agents.md
     - Claude Code Skill: user-guide/claude-code-skill.md
+    - Coding Agents (Plugin): user-guide/agent-harnesses.md
   - Developer Guide:
     - developer-guide/index.md
     - Architecture: developer-guide/architecture.md

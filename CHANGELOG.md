@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Deliver WebSocket events in order when multiple events arrive in one JSON array.
 - Authenticate and maintain executor user-channel subscriptions, including newly traded markets.
 - Apply confirmed fills once per order leg, preserve partial-sell positions and strategy attribution,
   and update persisted positions and risk exposure without double-counting realized PnL.

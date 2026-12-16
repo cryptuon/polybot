@@ -4,7 +4,7 @@
 patterns:
   # Crypto price threshold patterns
   - pattern_id: "crypto_price_above"
-    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:above|over|reach|hit|exceed)\\s+\\$?([\\d,]+(?:\\.\\d+)?)"
+    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:above|over|reach|hit|exceed)\\s+\\$?([\\d,]+(?:\\.\\d+)?(?:\\s?(?:[kmb]|thousand|million|billion)\\b)?)"
     category: "crypto_price"
     confidence: "exact"
     asset_group: 1
@@ -13,7 +13,7 @@ patterns:
     description: "Matches 'Will BTC be above $100,000'"
 
   - pattern_id: "crypto_price_below"
-    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:below|under|fall\\s+below|drop\\s+below)\\s+\\$?([\\d,]+(?:\\.\\d+)?)"
+    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:below|under|fall\\s+below|drop\\s+below)\\s+\\$?([\\d,]+(?:\\.\\d+)?(?:\\s?(?:[kmb]|thousand|million|billion)\\b)?)"
     category: "crypto_price"
     confidence: "exact"
     asset_group: 1
@@ -22,7 +22,7 @@ patterns:
     description: "Matches 'Will BTC fall below $50,000'"
 
   - pattern_id: "crypto_price_between"
-    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:between)\\s+\\$?([\\d,]+(?:\\.\\d+)?)\\s+and\\s+\\$?([\\d,]+(?:\\.\\d+)?)"
+    regex: "(?i)(?:will\\s+)?([A-Za-z]+)\\s+(?:be\\s+)?(?:between)\\s+\\$?([\\d,]+(?:\\.\\d+)?(?:\\s?(?:[kmb]|thousand|million|billion)\\b)?)\\s+and\\s+\\$?([\\d,]+(?:\\.\\d+)?(?:\\s?(?:[kmb]|thousand|million|billion)\\b)?)"
     category: "crypto_price"
     confidence: "proxy"
     asset_group: 1
