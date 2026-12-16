@@ -113,8 +113,8 @@ Look for:
 
 ```bash
 # Set conservative limits
-MAX_POSITION_SIZE_USD=50
-MAX_TOTAL_EXPOSURE_USD=500
+RISK_MAX_POSITION_SIZE_USD=50
+RISK_MAX_TOTAL_EXPOSURE_USD=500
 ```
 
 ### 3. Disable Shadow Mode

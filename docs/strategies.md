@@ -34,7 +34,7 @@ Exploits pricing inefficiencies where YES + NO tokens sum to less than $1. In a 
 ```env
 ARB_MIN_PROFIT_PCT=0.01        # Minimum 1% profit to trigger
 ARB_POLL_INTERVAL_SEC=2        # Check prices every 2 seconds
-ARB_MAX_POSITION_USD=500       # Maximum per-trade size
+ARB_MAX_POSITION_SIZE=500       # Maximum per-trade size
 ARB_MARKET_FILTER=crypto       # Focus on specific categories
 ```
 
@@ -73,7 +73,6 @@ Identifies markets with high correlation (e.g., "Will Biden win?" and "Will Demo
 ### Configuration
 
 ```env
-STAT_ARB_ENABLED=true
 STAT_ARB_MIN_CORRELATION=0.7   # Minimum correlation to track
 STAT_ARB_SPREAD_THRESHOLD=0.04 # 4% spread triggers trade
 STAT_ARB_LOOKBACK_HOURS=48     # Historical window for correlation
@@ -161,7 +160,6 @@ Uses machine learning models to estimate the "true" probability of an event, the
 ### Configuration
 
 ```env
-AI_MODEL_ENABLED=true
 AI_MODEL_PLUGIN=llm               # Plugin name
 AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-..."}
 AI_MIN_CONFIDENCE=0.7             # Minimum model confidence
@@ -324,9 +322,9 @@ Strategies operate independently but share:
 ### Position Limits
 
 Global limits apply across all strategies:
-- `MAX_POSITION_SIZE_USD`: Per-market limit
-- `MAX_TOTAL_EXPOSURE_USD`: Total portfolio limit
-- `DAILY_LOSS_LIMIT_USD`: Stop-loss trigger
+- `RISK_MAX_POSITION_SIZE_USD`: Per-market limit
+- `RISK_MAX_TOTAL_EXPOSURE_USD`: Total portfolio limit
+- `RISK_DAILY_LOSS_LIMIT_USD`: Stop-loss trigger
 
 ### Conflict Resolution
 

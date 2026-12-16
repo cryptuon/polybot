@@ -204,7 +204,6 @@ Update `.env`:
 ```env
 AI_MODEL_PLUGIN=my_model
 AI_MODEL_CONFIG={"api_key": "your-key", "model": "gpt-4"}
-AI_MODEL_ENABLED=true
 ```
 
 ---

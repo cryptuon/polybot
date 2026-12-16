@@ -72,10 +72,10 @@ COPY_TRADE_PROPORTIONAL_SIZE=0.01     # Proportion of whale trade
 
 ```bash
 # Position limits
-MAX_POSITION_SIZE_USD=1000    # Max per position
-MAX_TOTAL_EXPOSURE_USD=10000  # Total capital at risk
-DAILY_LOSS_LIMIT_USD=500      # Stop after this loss
-MAX_OPEN_ORDERS=50            # Maximum concurrent orders
+RISK_MAX_POSITION_SIZE_USD=1000    # Max per position
+RISK_MAX_TOTAL_EXPOSURE_USD=10000  # Total capital at risk
+RISK_DAILY_LOSS_LIMIT_USD=500      # Stop after this loss
+RISK_MAX_OPEN_ORDERS=50            # Maximum concurrent orders
 
 # Multi-venue limits
 RISK_MAX_VENUE_EXPOSURE_USD=5000   # Max per venue
