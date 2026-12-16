@@ -415,6 +415,25 @@ class ExecutorService(BaseService):
                     "shadow_trades": shadow_stats.get("total_trades", 0) if shadow_stats else 0,
                 },
             )
+            # Record shadow order decision in unified audit log
+            from polybot.audit import log_order_decision
+
+            log_order_decision(
+                actor=signal.strategy,
+                actor_type="strategy",
+                venue="polymarket",
+                market_id=signal.market_id,
+                token_id=signal.token_id,
+                side=signal.action.value,
+                size=signal.size,
+                price=signal.price,
+                mode="shadow",
+                risk_outcome="skipped_shadow",
+                order_id=shadow_trade.id if shadow_trade else None,
+                result="simulated",
+                reason=signal.reason,
+            )
+
             return {
                 "success": True,
                 "shadow": True,
@@ -430,6 +449,23 @@ class ExecutorService(BaseService):
 
         # Validate risk limits
         if not self._validate_risk(signal):
+            from polybot.audit import log_order_decision
+
+            log_order_decision(
+                actor=signal.strategy,
+                actor_type="strategy",
+                venue="polymarket",
+                market_id=signal.market_id,
+                token_id=signal.token_id,
+                side=signal.action.value,
+                size=signal.size,
+                price=signal.price,
+                mode="live",
+                risk_outcome="rejected",
+                result="rejected",
+                reason=signal.reason,
+                error="Risk limit exceeded",
+            )
             return {"success": False, "error": "Risk limit exceeded"}
 
         # Execute based on action
@@ -509,6 +545,9 @@ class ExecutorService(BaseService):
                     side=order.side.value,
                     price=order.price,
                     size=order.size,
+                    actor=signal.strategy,
+                    market_id=order.market_id,
+                    audit=False,
                 )
                 venue_id = result.get("orderID")
                 if (
@@ -555,6 +594,24 @@ class ExecutorService(BaseService):
                 except Exception as log_err:
                     self._logger.warning(f"Failed to log execution: {log_err}")
 
+            from polybot.audit import log_order_decision
+
+            log_order_decision(
+                actor=signal.strategy,
+                actor_type="strategy",
+                venue="polymarket",
+                market_id=order.market_id,
+                token_id=order.token_id,
+                side=order.side.value,
+                size=order.size,
+                price=order.price,
+                mode="live",
+                risk_outcome="approved",
+                order_id=order.id,
+                result="placed",
+                reason=signal.reason,
+            )
+
             self._logger.info(f"Order placed: {order.id}")
             return {"success": True, "order_id": order.id}
 
@@ -567,6 +624,24 @@ class ExecutorService(BaseService):
             import traceback
 
             error_msg = str(e)
+            from polybot.audit import log_order_decision
+
+            log_order_decision(
+                actor=signal.strategy,
+                actor_type="strategy",
+                venue="polymarket",
+                market_id=order.market_id,
+                token_id=order.token_id,
+                side=order.side.value,
+                size=order.size,
+                price=order.price,
+                mode="live",
+                risk_outcome="approved",
+                order_id=order.id,
+                result="failed",
+                reason=signal.reason,
+                error=error_msg,
+            )
             self._logger.error(f"Order failed: {e}\n{traceback.format_exc()}")
 
             order.status = OrderStatus.FAILED

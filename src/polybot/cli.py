@@ -1243,6 +1243,59 @@ def mcp_audit(tail: int, agent: str | None) -> None:
 
 
 # =============================================================================
+# Audit Log Commands
+# =============================================================================
+
+
+@cli.group()
+def audit() -> None:
+    """Inspect unified order-decision and agent audit logs."""
+    pass
+
+
+@audit.command("tail")
+@click.option("--lines", "-n", default=20, show_default=True, help="Number of recent entries")
+@click.option("--json", "as_json", is_flag=True, help="Output raw JSONL entries")
+@click.option("--actor", "-a", default=None, help="Filter by strategy name or agent ID")
+@click.option("--action", default=None, help="Filter by action type (e.g. order_decision)")
+def audit_tail(lines: int, as_json: bool, actor: str | None, action: str | None) -> None:
+    """Show the most recent entries from the unified audit log."""
+    import json
+
+    from polybot.audit import read_audit_logs
+
+    entries = read_audit_logs(tail=lines, actor=actor, action=action)
+
+    if as_json:
+        for entry in entries:
+            click.echo(json.dumps(entry))
+        return
+
+    if not entries:
+        console.print("[dim]No audit log entries found[/]")
+        return
+
+    table = Table(title=f"Audit Log (last {lines})")
+    table.add_column("Time", style="dim")
+    table.add_column("Action", style="cyan")
+    table.add_column("Actor")
+    table.add_column("Mode")
+    table.add_column("Target")
+    table.add_column("Outcome")
+
+    for entry in entries:
+        ts = str(entry.get("timestamp", "?"))[:19]
+        entry_action = str(entry.get("action", "?"))
+        entry_actor = str(entry.get("actor") or entry.get("agent_id") or "?")
+        mode = str(entry.get("mode") or entry.get("ai_trading_mode") or "-")
+        target = str(entry.get("market_id") or entry.get("tool") or "-")[:24]
+        outcome = str(entry.get("result") or entry.get("risk_outcome") or entry.get("error") or "-")
+        table.add_row(ts, entry_action, entry_actor, mode, target, outcome[:32])
+
+    console.print(table)
+
+
+# =============================================================================
 # Main Entry Point
 # =============================================================================
 

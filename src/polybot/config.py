@@ -324,6 +324,33 @@ class MCPConfig(BaseSettings):
     )
 
 
+class AuditConfig(BaseSettings):
+    """Unified audit log configuration."""
+
+    model_config = SettingsConfigDict(env_prefix="AUDIT_", env_file=".env", extra="ignore")
+
+    enabled: bool = Field(default=True, description="Enable unified JSONL audit logging")
+    log_path: Path | None = Field(
+        default=None,
+        description="Audit log JSONL file path (default: <data_dir>/audit.jsonl)",
+    )
+    max_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        description="Rotate audit log when size reaches this many bytes (0 = no rotation)",
+    )
+    retention_days: int = Field(
+        default=30,
+        description="Days to keep rotated audit log files (0 = keep forever)",
+    )
+
+    @field_validator("log_path", mode="before")
+    @classmethod
+    def ensure_log_path(cls, v: str | Path | None) -> Path | None:
+        if v is None or v == "":
+            return None
+        return Path(v)
+
+
 class CORSConfig(BaseSettings):
     """CORS configuration."""
 
@@ -367,6 +394,7 @@ class Settings(BaseSettings):
     auth: AuthConfig = Field(default_factory=AuthConfig)
     cors: CORSConfig = Field(default_factory=CORSConfig)
     mcp: MCPConfig = Field(default_factory=MCPConfig)
+    audit: AuditConfig = Field(default_factory=AuditConfig)
 
     # Multi-venue configurations
     venues: VenuesConfig = Field(default_factory=VenuesConfig)

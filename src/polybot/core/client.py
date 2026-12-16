@@ -235,6 +235,10 @@ class PolymarketClient:
         side: str,
         price: float,
         size: float,
+        *,
+        actor: str = "client",
+        market_id: str | None = None,
+        audit: bool = True,
     ) -> dict[str, Any]:
         """Place a limit order.
 
@@ -243,6 +247,9 @@ class PolymarketClient:
             side: "BUY" or "SELL"
             price: Order price (0-1)
             size: Order size in shares
+            actor: Strategy name, agent ID, or caller label for audit logging
+            market_id: Optional market condition ID for audit logging
+            audit: Whether to emit an audit entry (set False when caller already logs)
 
         Returns:
             Order response
@@ -271,7 +278,50 @@ class PolymarketClient:
             signed_order = self._clob.create_order(order_args)
             return self._clob.post_order(signed_order)
 
-        return await loop.run_in_executor(None, build_and_post)
+        try:
+            response = await loop.run_in_executor(None, build_and_post)
+        except Exception as e:
+            if audit:
+                from polybot.audit import log_order_decision
+
+                log_order_decision(
+                    actor=actor,
+                    actor_type="client",
+                    venue="polymarket",
+                    market_id=market_id,
+                    token_id=token_id,
+                    side=side.upper(),
+                    size=size,
+                    price=price,
+                    mode="live",
+                    risk_outcome="bypassed",
+                    result="failed",
+                    error=str(e),
+                )
+            raise
+
+        if audit:
+            from polybot.audit import log_order_decision
+
+            order_id = response.get("orderID") if isinstance(response, dict) else None
+            success = response.get("success", True) if isinstance(response, dict) else True
+            log_order_decision(
+                actor=actor,
+                actor_type="client",
+                venue="polymarket",
+                market_id=market_id,
+                token_id=token_id,
+                side=side.upper(),
+                size=size,
+                price=price,
+                mode="live",
+                risk_outcome="bypassed",
+                order_id=order_id,
+                result="placed" if success else "rejected",
+                error=response.get("errorMsg") if isinstance(response, dict) else None,
+            )
+
+        return response
 
     async def cancel_order(self, order_id: str) -> dict[str, Any]:
         """Cancel an order."""

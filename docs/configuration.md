@@ -61,6 +61,26 @@ SQLITE_PATH=./data/polybot.db
 DUCKDB_PATH=./data/analytics.duckdb
 ```
 
+### Audit Log
+
+Every order decision (strategy, CLI, shadow, and live) and MCP agent tool call is written to a unified, secret-redacted JSONL audit log.
+
+```env
+# Enable unified audit logging (default: true)
+AUDIT_ENABLED=true
+
+# Path to JSONL audit log (default: <configured data dir>/audit.jsonl)
+# AUDIT_LOG_PATH=/var/lib/polybot/audit.jsonl
+
+# Rotate audit log when size reaches this many bytes (default: 10MB, 0 = disabled)
+AUDIT_MAX_BYTES=10485760
+
+# Days to retain rotated audit log archives (default: 30, 0 = keep forever)
+AUDIT_RETENTION_DAYS=30
+```
+
+Inspect entries from the CLI with `polybot audit tail` or `polybot audit tail --json`.
+
 ### API Server
 
 ```env
