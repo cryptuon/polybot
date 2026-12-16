@@ -21,7 +21,7 @@ PolyBot includes several ready-to-use plugins:
 
 ### Using the LLM Plugin
 
-The `llm` plugin uses Claude (Anthropic) or OpenAI to analyze market questions:
+The `llm` plugin supports Claude (Anthropic), OpenAI, Azure OpenAI, and any OpenAI-compatible endpoint (Ollama, vLLM, LiteLLM proxy, corporate gateways):
 
 ```env
 AI_MODEL_PLUGIN=llm
@@ -29,11 +29,51 @@ AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-ant-...", "model": "cla
 ```
 
 Configuration options:
-- `provider`: `"anthropic"` or `"openai"`
-- `api_key`: Your API key
-- `model`: Model name (default: `claude-sonnet-4-20250514` for Anthropic, `gpt-4o` for OpenAI)
+- `provider`: `"anthropic"`, `"openai"`, `"azure_openai"`, or `"openai_compatible"`
+- `api_key`: Your API key (optional for `"openai_compatible"` endpoints such as local Ollama)
+- `model`: Model or Azure deployment name (default: `claude-sonnet-4-20250514` for Anthropic, `gpt-4o` for OpenAI/Azure OpenAI)
+- `base_url`: Custom API base URL (optional for Anthropic/OpenAI; required for `"azure_openai"` and `"openai_compatible"`)
+- `api_version`: Azure OpenAI `api-version` query parameter (e.g., `"2024-06-01"`; defaults to `"2024-02-01"` for `"azure_openai"`)
+- `extra_headers`: Optional JSON object of additional HTTP headers sent on every request (e.g., corporate gateway auth or tenant routing headers)
 - `temperature`: Sampling temperature (default: `0.3`)
 - `max_tokens`: Max response tokens (default: `1024`)
+
+#### Enterprise & Self-Hosted Endpoint Examples
+
+**Azure OpenAI** (uses the `api-key` header and `api-version` query parameter):
+
+```env
+AI_MODEL_PLUGIN=llm
+AI_MODEL_CONFIG={"provider": "azure_openai", "base_url": "https://my-resource.openai.azure.com", "model": "gpt-4o", "api_version": "2024-06-01", "api_key": "your-azure-key"}
+```
+
+You can also pass the full deployment URL in `base_url` (`https://my-resource.openai.azure.com/openai/deployments/gpt-4o`) with either `"provider": "azure_openai"` or `"provider": "openai"` plus `"api_version"`.
+
+**Ollama (local, no API key required)**:
+
+```env
+AI_MODEL_PLUGIN=llm
+AI_MODEL_CONFIG={"provider": "openai_compatible", "base_url": "http://localhost:11434/v1", "model": "llama3.1"}
+```
+
+**vLLM / LiteLLM Proxy (with optional custom gateway headers)**:
+
+```env
+AI_MODEL_PLUGIN=llm
+AI_MODEL_CONFIG={"provider": "openai_compatible", "base_url": "https://vllm.internal.corp/v1", "model": "Qwen/Qwen2.5-72B-Instruct", "api_key": "your-gateway-token", "extra_headers": {"X-Tenant-ID": "quant-desk"}}
+```
+
+**Corporate Proxy & Custom CA Certificates**:
+
+The plugin uses `httpx.AsyncClient` with environment trust enabled (`trust_env=True`), so standard environment variables such as `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, and `SSL_CERT_FILE` are respected automatically.
+
+#### What Data Leaves Your Machine
+
+When using the `llm` plugin, **only** the public market prompt is sent to your configured endpoint:
+- Market question, description, tags, current YES/NO prices, spread, 24h volume, and time remaining
+- Recent news snippets (only if `use_perplexity_grounding` is explicitly enabled)
+
+Nothing else is transmitted — wallet private keys, exchange API credentials, order history, positions, and account balances never leave your machine.
 
 ---
 

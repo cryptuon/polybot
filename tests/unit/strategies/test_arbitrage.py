@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from polybot.models.messages import PriceUpdate, SignalAction
+from polybot.models.messages import PriceUpdate
 from polybot.strategies.arbitrage import ArbitrageStrategy
 
 
@@ -25,6 +25,11 @@ def _strategy(yes: float, no: float) -> ArbitrageStrategy:
     strategy._token_pairs = {"yes": "no"}
     strategy._market_for_token = {"yes": "market", "no": "market"}
     strategy._prices = {"yes": _price("yes", yes), "no": _price("no", no)}
+
+    async def fetch_book(token: str) -> dict:
+        return {"asks": [{"price": strategy._prices[token].ask, "size": 12.0}]}
+
+    strategy._book_fetcher = fetch_book
     return strategy
 
 
@@ -35,17 +40,14 @@ async def test_scan_rejects_pairs_without_net_profit(yes: float, no: float) -> N
     assert strategy._arb_positions == {}
 
 
-async def test_scan_emits_equal_share_signals_for_profitable_pair() -> None:
+async def test_scan_does_not_repeat_signals_for_an_already_tracked_pair() -> None:
     strategy = _strategy(0.40, 0.50)
-    signals = await strategy.scan(strategy._prices["no"])
+    first_signals = await strategy.scan(strategy._prices["no"])
 
-    assert len(signals) == 2
-    assert [signal.token_id for signal in signals] == ["yes", "no"]
-    assert all(signal.action == SignalAction.BUY for signal in signals)
-    assert signals[0].size == pytest.approx(signals[1].size)
-    assert signals[0].size == pytest.approx(strategy.arb_config.max_position_size / 0.90)
-    assert all(signal.metadata["profit_pct"] > 0 for signal in signals)
-    assert await strategy.scan(strategy._prices["yes"]) == []  # already tracking this pair
+    # The depth suite checks exact shares and limit prices. Here the first scan
+    # must produce a pair so an empty second scan actually proves suppression.
+    assert [signal.token_id for signal in first_signals] == ["yes", "no"]
+    assert await strategy.scan(strategy._prices["yes"]) == []
 
 
 @pytest.mark.parametrize("yes,no", [(0.009, 0.50), (0.40, 0.995)])

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "polybot": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "if ! command -v \"${POLYBOT_BIN:-polybot}\" >/dev/null 2>&1; then echo \"polybot plugin: the polybot command was not found on PATH. Install it with: uv tool install polybot-trader --with 'mcp<2' (or pip install polybot-trader 'mcp<2'), or set POLYBOT_BIN to its full path, then restart your agent. Setup guide: https://github.com/cryptuon/polybot/blob/main/documentation/docs/user-guide/agent-harnesses.md\" >&2; exit 127; fi; cd \"${CLAUDE_PROJECT_DIR:-$PWD}\" || exit 1; export MCP_ENABLED=true MCP_REQUIRE_APPROVAL=true MCP_AI_TRADING_MODE=\"${POLYBOT_MCP_MODE:-shadow}\"; exec \"${POLYBOT_BIN:-polybot}\" mcp start"
+      ]
+    }
+  }
+}
