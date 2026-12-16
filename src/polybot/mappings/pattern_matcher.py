@@ -17,11 +17,21 @@ from polybot.mappings.models import (
 logger = logging.getLogger(__name__)
 
 
+_MAGNITUDE_SUFFIXES: dict[str, float] = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "m": 1e6,
+    "million": 1e6,
+    "b": 1e9,
+    "billion": 1e9,
+}
+_NUMBER_WITH_SUFFIX_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(k|thousand|m|million|b|billion)?")
+
 # Default patterns if no config file provided
 DEFAULT_PATTERNS = [
     {
         "pattern_id": "crypto_price_above",
-        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:be\s+)?(?:above|over|reach|hit|exceed)\s+\$?([\d,]+(?:\.\d+)?)",
+        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:be\s+)?(?:above|over|reach|hit|exceed)\s+\$?([\d,]+(?:\.\d+)?(?:\s?(?:[kmb]|thousand|million|billion)\b)?)",
         "category": "crypto_price",
         "confidence": "exact",
         "asset_group": 1,
@@ -30,7 +40,7 @@ DEFAULT_PATTERNS = [
     },
     {
         "pattern_id": "crypto_price_below",
-        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:be\s+)?(?:below|under|fall\s+below|drop\s+below)\s+\$?([\d,]+(?:\.\d+)?)",
+        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:be\s+)?(?:below|under|fall\s+below|drop\s+below)\s+\$?([\d,]+(?:\.\d+)?(?:\s?(?:[kmb]|thousand|million|billion)\b)?)",
         "category": "crypto_price",
         "confidence": "exact",
         "asset_group": 1,
@@ -39,7 +49,7 @@ DEFAULT_PATTERNS = [
     },
     {
         "pattern_id": "crypto_price_at",
-        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:price|be)\s+(?:at|around|near)\s+\$?([\d,]+(?:\.\d+)?)",
+        "regex": r"(?i)(?:will\s+)?(\w+)\s+(?:price|be)\s+(?:at|around|near)\s+\$?([\d,]+(?:\.\d+)?(?:\s?(?:[kmb]|thousand|million|billion)\b)?)",
         "category": "crypto_price",
         "confidence": "proxy",
         "asset_group": 1,
@@ -188,18 +198,27 @@ class PatternMatcher:
         return self._asset_aliases.get(asset.lower(), asset.upper())
 
     def parse_number(self, text: str) -> float | None:
-        """Parse number from text, handling commas.
+        """Parse number from text, handling commas and magnitude suffixes.
+
+        Supports ``k``/``thousand`` (1e3), ``m``/``million`` (1e6) and
+        ``b``/``billion`` (1e9), case-insensitive, with optional whitespace.
 
         Args:
-            text: Number text (e.g., "100,000.50")
+            text: Number text (e.g., "100,000.50", "150k", "3.5K", "1.2 million")
 
         Returns:
             Parsed float or None
         """
         try:
-            # Remove commas
-            clean = text.replace(",", "")
-            return float(clean)
+            clean = text.replace(",", "").strip().lower()
+            match = _NUMBER_WITH_SUFFIX_RE.fullmatch(clean)
+            if match is None:
+                return float(clean)
+            value = float(match.group(1))
+            suffix = match.group(2)
+            if suffix:
+                value *= _MAGNITUDE_SUFFIXES[suffix]
+            return value
         except (ValueError, AttributeError):
             return None
 
