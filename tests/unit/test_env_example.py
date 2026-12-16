@@ -9,14 +9,21 @@ from polybot.config import RiskConfig, Settings
 
 def test_every_sample_key_is_a_setting() -> None:
     sample = Path(__file__).resolve().parents[2] / ".env.example"
-    keys = [line.split("=", 1)[0] for line in sample.read_text().splitlines() if line and not line.startswith("#") and "=" in line]
+    keys = [
+        line.split("=", 1)[0]
+        for line in sample.read_text().splitlines()
+        if line and not line.startswith("#") and "=" in line
+    ]
 
     recognized: set[str] = set()
     for name, field in Settings.model_fields.items():
         nested = field.annotation
         if isinstance(nested, type) and issubclass(nested, BaseSettings):
             prefix = nested.model_config.get("env_prefix", "")
-            recognized.update(child_field.alias or f"{prefix}{child_name.upper()}" for child_name, child_field in nested.model_fields.items())
+            recognized.update(
+                child_field.alias or f"{prefix}{child_name.upper()}"
+                for child_name, child_field in nested.model_fields.items()
+            )
         else:
             recognized.add(field.alias or name.upper())
 
