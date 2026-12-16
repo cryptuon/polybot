@@ -13,6 +13,7 @@ from polybot import __version__
 from polybot.config import get_settings
 
 console = Console()
+error_console = Console(stderr=True)
 
 
 def setup_logging(level: str) -> None:
@@ -20,7 +21,7 @@ def setup_logging(level: str) -> None:
     logging.basicConfig(
         level=getattr(logging, level.upper()),
         format="%(message)s",
-        handlers=[RichHandler(console=console, rich_tracebacks=True)],
+        handlers=[RichHandler(console=error_console, rich_tracebacks=True)],
     )
 
 
@@ -1052,21 +1053,19 @@ def mcp() -> None:
 
 
 @mcp.command("start")
-@click.option("--host", default=None, help="Host to bind to")
-@click.option("--port", default=None, type=int, help="Port to bind to")
-def mcp_start(host: str | None, port: int | None) -> None:
+def mcp_start() -> None:
     """Start the MCP server."""
     from polybot.mcp.server import run_mcp_server
 
     settings = get_settings()
 
     if not settings.mcp.enabled:
-        console.print("[red]MCP server is disabled. Set MCP_ENABLED=true to enable.[/]")
+        error_console.print("[red]MCP server is disabled. Set MCP_ENABLED=true to enable.[/]")
         sys.exit(1)
 
-    console.print("[bold green]Starting MCP server...[/]")
-    console.print(f"[dim]Mode: {settings.mcp.ai_trading_mode}[/]")
-    console.print(f"[dim]Approval required: {settings.mcp.require_approval}[/]")
+    error_console.print("[bold green]Starting MCP server...[/]")
+    error_console.print(f"[dim]Mode: {settings.mcp.ai_trading_mode}[/]")
+    error_console.print(f"[dim]Approval required: {settings.mcp.require_approval}[/]")
 
     asyncio.run(run_mcp_server())
 
