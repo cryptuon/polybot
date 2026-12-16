@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from polybot.audit import (
     log_order_decision,
     read_audit_logs,
     sanitize_audit_value,
+    write_audit_entry,
 )
 from polybot.mcp.audit import audit_log as mcp_audit_log
 from polybot.models.messages import Signal, SignalAction
@@ -132,6 +134,49 @@ class TestSecretRedaction:
             _configured_secrets=[],
         )
         assert cleaned == {"token_id": "123", "max_tokens": 1024, "api_token": REDACTED}
+
+    def test_public_identifiers_survive_but_configured_secrets_do_not(self) -> None:
+        market_id = "0x" + "ab" * 32
+        order_id = "0x" + "cd" * 32
+        token_id = "0x" + "ef" * 32
+        secret = "99" * 32
+        assert sanitize_audit_value(
+            {
+                "market_id": market_id,
+                "order_id": order_id,
+                "token_id": token_id,
+                "tokens": 42,
+                "nested": {"market_id": "0x" + secret},
+                "note": f"key {secret} and {market_id}",
+            },
+            _configured_secrets=[secret],
+        ) == {
+            "market_id": market_id,
+            "order_id": order_id,
+            "token_id": token_id,
+            "tokens": 42,
+            "nested": {"market_id": "0x" + REDACTED},
+            "note": f"key {REDACTED} and {REDACTED}",
+        }
+
+
+def test_audit_write_does_not_raise_when_parent_is_a_file(tmp_path: Path, caplog) -> None:
+    parent = tmp_path / "not-a-directory"
+    parent.touch()
+    settings = _fake_settings(tmp_path, log_path=parent / "audit.jsonl")
+    with patch("polybot.audit.get_settings", return_value=settings):
+        write_audit_entry({"action": "test"})
+    assert "Failed to write audit log" in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_audit_directory_and_file_are_private(tmp_path: Path) -> None:
+    path = tmp_path / "private" / "audit.jsonl"
+    settings = _fake_settings(tmp_path, log_path=path)
+    with patch("polybot.audit.get_settings", return_value=settings):
+        write_audit_entry({"action": "test"})
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 class TestMCPAndStrategyAuditEntries:

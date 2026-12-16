@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and update persisted positions and risk exposure without double-counting realized PnL.
 - Remove successfully cancelled stale orders from pending state while retaining their order history.
 
+### Changed
+- New MCP audit entries use the shared audit log; the old `data/mcp_audit.jsonl` is not migrated or read by the audit commands.
+
 ### Added
 - Initial public release
 - 10 trading strategies: Arbitrage, Statistical Arbitrage, AI Model, Spread Farming, Copy Trading, Resolution Arb, Calendar Spread, Momentum, Poll Divergence, Volume Spike

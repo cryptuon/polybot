@@ -61,8 +61,10 @@ _SECRET_VALUE_PATTERNS = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"(?i)bearer\s+[A-Za-z0-9\-._~+/]+=*"),
     re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
-    re.compile(r"\b(?:0x)?[0-9a-fA-F]{64}\b"),
 )
+_HEX_SECRET_PATTERN = re.compile(r"\b(?:0x)?[0-9a-fA-F]{64}\b")
+_PUBLIC_ID_PATTERN = re.compile(r"0x[0-9a-fA-F]{64}")
+_PUBLIC_ID_KEYS = frozenset({"market_id", "order_id", "token_id"})
 
 
 def _is_sensitive_key(key: str) -> bool:
@@ -98,7 +100,7 @@ def _configured_secret_values() -> list[str]:
     return [v for v in candidates if isinstance(v, str) and len(v) >= 8]
 
 
-def _redact_string(value: str, configured_secrets: list[str]) -> str:
+def _redact_string(value: str, configured_secrets: list[str], *, public_id: bool = False) -> str:
     """Scrub secret patterns and configured secret values from a string."""
     result = value
     for secret in configured_secrets:
@@ -106,6 +108,9 @@ def _redact_string(value: str, configured_secrets: list[str]) -> str:
             result = result.replace(secret, REDACTED)
     for pattern in _SECRET_VALUE_PATTERNS:
         result = pattern.sub(REDACTED, result)
+    # Keep generic hexadecimal secret detection for free-form text.
+    if not public_id:
+        result = _HEX_SECRET_PATTERN.sub(REDACTED, result)
     return result
 
 
@@ -119,8 +124,16 @@ def sanitize_audit_value(value: Any, _configured_secrets: list[str] | None = Non
         sanitized: dict[str, Any] = {}
         for k, v in value.items():
             key_str = str(k)
-            if _is_sensitive_key(key_str):
+            if key_str == "tokens" and type(v) is int:
+                sanitized[key_str] = v
+            elif _is_sensitive_key(key_str):
                 sanitized[key_str] = REDACTED
+            elif (
+                key_str in _PUBLIC_ID_KEYS
+                and isinstance(v, str)
+                and _PUBLIC_ID_PATTERN.fullmatch(v)
+            ):
+                sanitized[key_str] = _redact_string(v, secrets, public_id=True)
             else:
                 sanitized[key_str] = sanitize_audit_value(v, secrets)
         return sanitized
@@ -177,30 +190,35 @@ def _rotate_and_prune(audit_file: Path, max_bytes: int, retention_days: int) -> 
                 logger.warning(f"Failed to prune rotated audit log {archive}: {e}")
 
 
+def _open_private_audit(path: str, flags: int) -> int:
+    """Create new audit files without granting access to group or others."""
+    return os.open(path, flags, 0o600)
+
+
 def write_audit_entry(entry: dict[str, Any]) -> None:
-    """Sanitize and append a single JSONL entry to the audit log."""
-    settings = get_settings()
-    audit_cfg = getattr(settings, "audit", None)
-    if audit_cfg is not None and not audit_cfg.enabled:
-        return
-
-    audit_file = get_audit_log_path()
-    audit_file.parent.mkdir(parents=True, exist_ok=True)
-
-    max_bytes = getattr(audit_cfg, "max_bytes", 0) if audit_cfg is not None else 0
-    retention_days = getattr(audit_cfg, "retention_days", 0) if audit_cfg is not None else 0
-    _rotate_and_prune(audit_file, max_bytes=max_bytes, retention_days=retention_days)
-
-    if "timestamp" not in entry:
-        entry = {"timestamp": datetime.now(UTC).isoformat(), **entry}
-
-    sanitized = sanitize_audit_value(entry)
-
+    """Sanitize and append a JSONL entry without masking the caller's result."""
     try:
-        with open(audit_file, "a", encoding="utf-8") as f:
+        settings = get_settings()
+        audit_cfg = getattr(settings, "audit", None)
+        if audit_cfg is not None and not audit_cfg.enabled:
+            return
+
+        audit_file = get_audit_log_path()
+        audit_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+        max_bytes = getattr(audit_cfg, "max_bytes", 0) if audit_cfg is not None else 0
+        retention_days = getattr(audit_cfg, "retention_days", 0) if audit_cfg is not None else 0
+        _rotate_and_prune(audit_file, max_bytes=max_bytes, retention_days=retention_days)
+
+        if "timestamp" not in entry:
+            entry = {"timestamp": datetime.now(UTC).isoformat(), **entry}
+
+        sanitized = sanitize_audit_value(entry)
+        with open(audit_file, "a", encoding="utf-8", opener=_open_private_audit) as f:
             f.write(json.dumps(sanitized, default=str) + "\n")
     except Exception as e:
-        logger.error(f"Failed to write audit log: {e}")
+        # Exception details can themselves contain a path or sensitive value.
+        logger.error("Failed to write audit log (%s)", type(e).__name__)
 
 
 def log_order_decision(
