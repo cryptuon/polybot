@@ -228,10 +228,15 @@ class WebSocketManager:
         if message == "PONG":
             return
         try:
-            data = json.loads(message)
+            payload = json.loads(message)
+        except json.JSONDecodeError:
+            logger.debug("Ignoring non-JSON WebSocket frame")
+            return
+
+        events = payload if isinstance(payload, list) else [payload]
+        for data in events:
             if not isinstance(data, dict):
-                logger.warning("Ignoring unexpected WebSocket message shape")
-                return
+                continue
             event_type_str = data.get("event_type", "")
 
             # Map to EventType
@@ -239,7 +244,7 @@ class WebSocketManager:
                 event_type = EventType(event_type_str)
             except ValueError:
                 logger.debug(f"Unknown event type: {event_type_str}")
-                return
+                continue
 
             # Call handlers
             for handler in self._handlers[event_type]:
@@ -247,9 +252,6 @@ class WebSocketManager:
                     handler(data)
                 except Exception as e:
                     logger.error(f"Handler error: {e}")
-
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse message: {e}")
 
     async def _listen(self, channel: ChannelType) -> None:
         """Listen for messages on a channel.
