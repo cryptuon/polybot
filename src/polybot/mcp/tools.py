@@ -11,9 +11,28 @@ Tools are organized into categories:
 import logging
 from typing import Any
 
-from mcp.types import Tool
+from mcp.types import Tool, ToolAnnotations
 
 from polybot.config import get_settings
+
+_READONLY_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+_SHADOW_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+_LIVE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=False,
+    openWorldHint=True,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +68,7 @@ def get_readonly_tools() -> list[Tool]:
                     },
                 },
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_market",
@@ -60,6 +80,7 @@ def get_readonly_tools() -> list[Tool]:
                 },
                 "required": ["market_id"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_positions",
@@ -75,6 +96,7 @@ def get_readonly_tools() -> list[Tool]:
                     "strategy": {"type": "string", "description": "Filter by strategy name"},
                 },
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_orders",
@@ -90,16 +112,19 @@ def get_readonly_tools() -> list[Tool]:
                     "limit": {"type": "integer", "default": 50},
                 },
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_strategies",
             description="List all trading strategies with their enabled/shadow status",
             inputSchema={"type": "object", "properties": {}},
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_risk_status",
             description="Get current risk metrics, exposure, and limit utilization",
             inputSchema={"type": "object", "properties": {}},
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_shadow_performance",
@@ -114,6 +139,7 @@ def get_readonly_tools() -> list[Tool]:
                     },
                 },
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="analyze_market",
@@ -126,6 +152,7 @@ def get_readonly_tools() -> list[Tool]:
                 },
                 "required": ["market_id"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
     ]
 
@@ -149,6 +176,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_strategy_performance",
@@ -161,6 +189,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_strategy_config",
@@ -172,6 +201,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="analyze_strategy",
@@ -188,6 +218,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_strategy_signals",
@@ -200,6 +231,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="compare_strategies",
@@ -210,6 +242,7 @@ def get_assessment_tools() -> list[Tool]:
                     "days": {"type": "integer", "default": 30, "description": "Lookback period"},
                 },
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="get_strategy_code",
@@ -221,6 +254,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="suggest_strategy_improvements",
@@ -238,6 +272,7 @@ def get_assessment_tools() -> list[Tool]:
                 },
                 "required": ["strategy"],
             },
+            annotations=_READONLY_ANNOTATIONS,
         ),
     ]
 
@@ -262,6 +297,7 @@ def get_shadow_tools() -> list[Tool]:
                 },
                 "required": ["market_id", "side", "size", "reason"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="shadow_sell",
@@ -280,6 +316,7 @@ def get_shadow_tools() -> list[Tool]:
                 },
                 "required": ["market_id", "side", "size", "reason"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="shadow_close_position",
@@ -291,6 +328,7 @@ def get_shadow_tools() -> list[Tool]:
                 },
                 "required": ["position_id"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
     ]
 
@@ -330,6 +368,7 @@ def get_live_tools() -> list[Tool]:
                 },
                 "required": ["market_id", "side", "action", "size", "reason", "confidence"],
             },
+            annotations=_LIVE_ANNOTATIONS,
         ),
         Tool(
             name="cancel_order",
@@ -341,6 +380,7 @@ def get_live_tools() -> list[Tool]:
                 },
                 "required": ["order_id"],
             },
+            annotations=_LIVE_ANNOTATIONS,
         ),
         Tool(
             name="close_position",
@@ -353,6 +393,7 @@ def get_live_tools() -> list[Tool]:
                 },
                 "required": ["position_id", "reason"],
             },
+            annotations=_LIVE_ANNOTATIONS,
         ),
     ]
 
@@ -382,6 +423,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["command"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="strategy_enable",
@@ -393,6 +435,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="strategy_disable",
@@ -404,6 +447,7 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="strategy_set_shadow",
@@ -419,16 +463,19 @@ def get_cli_tools() -> list[Tool]:
                 },
                 "required": ["name", "enabled"],
             },
+            annotations=_SHADOW_ANNOTATIONS,
         ),
         Tool(
             name="get_config",
             description="Get current PolyBot configuration",
             inputSchema={"type": "object", "properties": {}},
+            annotations=_READONLY_ANNOTATIONS,
         ),
         Tool(
             name="db_stats",
             description="Get database statistics and performance summary",
             inputSchema={"type": "object", "properties": {}},
+            annotations=_SHADOW_ANNOTATIONS,
         ),
     ]
 
