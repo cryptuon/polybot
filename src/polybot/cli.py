@@ -66,8 +66,7 @@ def start(services: tuple, no_api: bool) -> None:
 
 
 @cli.command()
-@click.argument("service")
-def scanner(service: str = "") -> None:
+def scanner() -> None:
     """Run the scanner service."""
     from polybot.services.scanner import ScannerService
 
