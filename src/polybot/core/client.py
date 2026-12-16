@@ -10,30 +10,10 @@ from typing import Any
 import httpx
 from py_clob_client.client import ClobClient
 from py_clob_client.clob_types import ApiCreds, OrderArgs
-from py_clob_client.http_helpers import helpers as clob_helpers
 
 from polybot.config import get_settings
 from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.rate_limiter import EndpointType, get_rate_limiter
-
-# Monkey-patch py_clob_client to use a more realistic User-Agent
-# This helps avoid Cloudflare bot detection
-_original_overload_headers = clob_helpers.overloadHeaders
-
-
-def _patched_overload_headers(method: str, headers: dict) -> dict:
-    """Patched version with realistic User-Agent."""
-    headers = _original_overload_headers(method, headers)
-    # Use a realistic browser-like User-Agent
-    headers["User-Agent"] = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/120.0.0.0 Safari/537.36"
-    )
-    return headers
-
-
-clob_helpers.overloadHeaders = _patched_overload_headers
 
 
 class PolymarketClient:
