@@ -1,0 +1,41 @@
+# PolyBot
+
+> PolyBot is a Python framework (package `polybot-trader`, command `polybot`) for agent-driven trading on prediction markets, Polymarket today. It has a CLI, NNG-connected services (scanner, executor, analytics, state), a FastAPI backend, a Vue dashboard and a guarded MCP server (`polybot mcp start`). Strategies start in shadow (paper) mode, and live orders from agents wait for human approval. PolyBot is alpha software and nothing it produces is financial advice.
+
+## Rules for agents using PolyBot
+
+- PolyBot can place real orders with real money. Work in shadow (paper) mode: start the MCP server with `MCP_ENABLED=true`, `MCP_AI_TRADING_MODE=shadow` and `MCP_REQUIRE_APPROVAL=true`. Call `get_config` first to see the mode.
+- Never place, approve or enable a real trade on your own. Before proposing any live order, show the user market, side, size and price and wait for explicit confirmation. Never run `polybot mcp approve`, `polybot mcp mode live`, `polybot strategy shadow <name> --disable` or `polybot auth`; show the command and let the user run it.
+- Never ask for, read, print or write private keys or API secrets (`POLYMARKET_PRIVATE_KEY` and the CLOB API credentials). Do not open `.env`.
+- Most tools need the services running (`polybot start`, started by the user). If calls hang, say so; do not start long-running services yourself.
+- Label every result as paper or live, and report sizes inside `MCP_MAX_POSITION_USD`. Rate, daily-trade and daily-loss limits are not enforced in code yet; stay well inside them.
+
+## Start here
+
+- [Coding agents](https://github.com/cryptuon/polybot/blob/main/documentation/docs/user-guide/agent-harnesses.md): install the Claude Code / Codex plugin, or configure another MCP client
+- [AI agent integration](https://github.com/cryptuon/polybot/blob/main/documentation/docs/user-guide/ai-agents.md): trading modes, approvals, audit log
+- [MCP server (developer guide)](https://github.com/cryptuon/polybot/blob/main/documentation/docs/developer-guide/mcp-server.md)
+- [Operate skill](https://github.com/cryptuon/polybot/blob/main/skills/polybot/SKILL.md), [strategy skill](https://github.com/cryptuon/polybot/blob/main/skills/polybot-strategy/SKILL.md), [review skill](https://github.com/cryptuon/polybot/blob/main/skills/polybot-review/SKILL.md)
+- [Shadow mode](https://github.com/cryptuon/polybot/blob/main/documentation/docs/user-guide/shadow-mode.md), [risk management](https://github.com/cryptuon/polybot/blob/main/documentation/docs/user-guide/risk-management.md)
+- [Custom strategies](https://github.com/cryptuon/polybot/blob/main/documentation/docs/developer-guide/extending/custom-strategy.md)
+
+## MCP tools
+
+- Read-only: `list_markets`, `get_market`, `get_positions`, `get_orders`, `get_strategies`, `get_risk_status`, `get_shadow_performance`, `analyze_market`
+- Strategy assessment: `get_strategy_config`, `get_strategy_code`, `get_strategy_logs`, `get_strategy_performance`, `get_strategy_signals`, `analyze_strategy`, `compare_strategies`, `suggest_strategy_improvements`
+- Management (guarded): `run_cli` (whitelisted subcommands), `strategy_enable`, `strategy_disable`, `strategy_set_shadow` (agents can only turn shadow on), `get_config`, `db_stats`
+- Shadow mode adds `shadow_buy`, `shadow_sell`, `shadow_close_position`. Live mode adds `submit_order`, `cancel_order`, `close_position`; with approval required these only queue an order for a human.
+
+## Known limits
+
+- MCP shadow and live order tools call client methods that do not exist yet: https://github.com/cryptuon/polybot/issues/9
+- Several strategy-assessment tools fail with an `AttributeError` on `DuckDBStore`: https://github.com/cryptuon/polybot/issues/74
+- `MCP_RATE_LIMIT_PER_MIN`, `MCP_MAX_DAILY_TRADES` and `MCP_DAILY_LOSS_LIMIT_USD` are not enforced yet: https://github.com/cryptuon/polybot/issues/36, https://github.com/cryptuon/polybot/issues/11
+- Approvals are stored in a cwd-relative JSON file: https://github.com/cryptuon/polybot/issues/22
+- The current release needs `mcp<2`, and writes startup text to stdout: https://github.com/cryptuon/polybot/pull/67
+- Kalshi and Opinion venues are stubs.
+
+## Optional
+
+- [AGENTS.md](https://github.com/cryptuon/polybot/blob/main/AGENTS.md): for agents working on the PolyBot codebase itself
+- [CONTRIBUTING.md](https://github.com/cryptuon/polybot/blob/main/CONTRIBUTING.md), [SECURITY.md](https://github.com/cryptuon/polybot/blob/main/SECURITY.md), [ROADMAP.md](https://github.com/cryptuon/polybot/blob/main/ROADMAP.md)

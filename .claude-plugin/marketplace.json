@@ -1,0 +1,20 @@
+{
+  "name": "polybot",
+  "description": "The PolyBot plugin for Claude Code and Codex, served from the polybot repository itself.",
+  "owner": {
+    "name": "Cryptuon"
+  },
+  "plugins": [
+    {
+      "name": "polybot",
+      "source": "./",
+      "description": "Analyse prediction markets, write strategies and paper-trade them through PolyBot's MCP server. Shadow (paper) mode by default; live orders need human approval.",
+      "category": "finance",
+      "tags": [
+        "prediction-markets",
+        "paper-trading",
+        "mcp"
+      ]
+    }
+  ]
+}
