@@ -4,6 +4,9 @@ from unittest.mock import Mock
 
 from py_clob_client.http_helpers import helpers
 
+# Load the integration before exercising the helper it previously patched.
+import polybot.core.client  # noqa: F401
+
 
 def test_clob_request_does_not_impersonate_browser(monkeypatch):
     response = Mock(status_code=200)
