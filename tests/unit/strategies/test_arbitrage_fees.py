@@ -21,8 +21,22 @@ def _update(token: str, ask: float) -> PriceUpdate:
     )
 
 
+def _deep_books(yes_ask: float, no_ask: float):
+    """Fetcher returning one deep level per token at the given asks."""
+    books = {
+        "yes": {"asks": [{"price": str(yes_ask), "size": "1000"}]},
+        "no": {"asks": [{"price": str(no_ask), "size": "1000"}]},
+    }
+
+    async def fetch(token: str) -> dict:
+        return books[token]
+
+    return fetch
+
+
 def _strategy(rate: float = 0.07) -> ArbitrageStrategy:
     s = ArbitrageStrategy()
+    s._book_fetcher = _deep_books(0.0, 0.0)  # replaced per scan in _scan
     s.arb_config.fee_rate = rate
     s.arb_config.min_profit_pct = 0.0
     s._token_pairs = {"yes": "no"}
@@ -31,6 +45,8 @@ def _strategy(rate: float = 0.07) -> ArbitrageStrategy:
 
 
 async def _scan(s: ArbitrageStrategy, yes_ask: float, no_ask: float):
+    s._book_fetcher = _deep_books(yes_ask, no_ask)
+    s._last_depth_check.clear()
     s._prices["yes"] = _update("yes", yes_ask)
     s._prices["no"] = _update("no", no_ask)
     return await s.scan(s._prices["no"])
@@ -82,6 +98,7 @@ async def test_extreme_price_gap_still_fires() -> None:
     assert signals[0].metadata["profit_pct"] == pytest.approx(
         (0.05 / 0.95) - pair_taker_fee(0.05, 0.90, FeeSchedule(rate=0.07)) / 0.95
     )
+    assert signals[0].size == pytest.approx(signals[1].size)
 
 
 async def test_per_market_schedule_overrides_fallback() -> None:
