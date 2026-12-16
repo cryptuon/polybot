@@ -1249,6 +1249,9 @@ def mcp_audit(tail: int, agent: str | None) -> None:
 
 def main() -> None:
     """Main entry point."""
+    from polybot.telemetry import configure_tracing
+
+    configure_tracing()
     cli()
 
 

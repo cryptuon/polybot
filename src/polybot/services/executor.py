@@ -36,6 +36,7 @@ from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
 from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manager
 from polybot.services.base import BaseService
+from polybot.telemetry import set_span_error, start_span
 
 logger = logging.getLogger(__name__)
 
@@ -339,104 +340,125 @@ class ExecutorService(BaseService):
         Returns:
             Execution result dict
         """
-        # Check if strategy is in shadow mode
-        is_shadow = await self._is_shadow_mode(signal.strategy)
+        with start_span(
+            "polybot.executor.execute_signal",
+            attributes={
+                "polybot.strategy": signal.strategy,
+                "polybot.market_id": signal.market_id,
+                "polybot.token_id": signal.token_id,
+                "polybot.action": signal.action.value,
+            },
+        ) as span:
+            # Check if strategy is in shadow mode
+            is_shadow = await self._is_shadow_mode(signal.strategy)
+            span.set_attribute("polybot.shadow", is_shadow)
 
-        if is_shadow:
+            if is_shadow:
+                self._logger.info(
+                    f"[SHADOW] Signal from {signal.strategy}: {signal.action.value} "
+                    f"{signal.size}@{signal.price} for {signal.market_id} "
+                    f"(reason: {signal.reason})"
+                )
+
+                # Simulate the trade using shadow tracker
+                shadow_trade = self._shadow_tracker.simulate_signal(
+                    strategy=signal.strategy,
+                    market_id=signal.market_id,
+                    token_id=signal.token_id,
+                    action=signal.action.value,
+                    signal_price=signal.price,
+                    size=signal.size,
+                    reason=signal.reason,
+                    confidence=signal.confidence,
+                    bid=signal.bid,
+                    ask=signal.ask,
+                )
+
+                # Get current shadow stats for this strategy
+                shadow_stats = self._shadow_tracker.get_stats(signal.strategy)
+
+                # Log shadow signal to strategy logs
+                if self._logs_client:
+                    try:
+                        await self._logs_client.log(
+                            strategy=signal.strategy,
+                            log_type="signal",
+                            level="INFO",
+                            message=f"[SHADOW] {signal.action.value} {signal.size:.4f}@{signal.price:.4f} - {signal.reason}",
+                            market_id=signal.market_id,
+                            token_id=signal.token_id,
+                            price=signal.price,
+                            size=signal.size,
+                            action=signal.action.value,
+                            reason=signal.reason,
+                            confidence=signal.confidence,
+                            metadata={
+                                "shadow": True,
+                                "shadow_trade_id": shadow_trade.id if shadow_trade else None,
+                                "shadow_fill_price": shadow_trade.simulated_fill_price
+                                if shadow_trade
+                                else None,
+                                "shadow_total_pnl": shadow_stats.get("total_realized_pnl", 0)
+                                + shadow_stats.get("total_unrealized_pnl", 0)
+                                if shadow_stats
+                                else 0,
+                            },
+                        )
+                    except Exception as log_err:
+                        self._logger.warning(f"Failed to log shadow signal: {log_err}")
+
+                # Publish shadow event for monitoring (with PnL info)
+                await self._publish_event(
+                    EventType.ALERT,
+                    {
+                        "type": "shadow_signal",
+                        "strategy": signal.strategy,
+                        "action": signal.action.value,
+                        "market_id": signal.market_id,
+                        "token_id": signal.token_id,
+                        "price": signal.price,
+                        "size": signal.size,
+                        "reason": signal.reason,
+                        "shadow_pnl": shadow_stats.get("total_realized_pnl", 0)
+                        + shadow_stats.get("total_unrealized_pnl", 0)
+                        if shadow_stats
+                        else 0,
+                        "shadow_trades": shadow_stats.get("total_trades", 0) if shadow_stats else 0,
+                    },
+                )
+                span.set_attribute("polybot.order.result", "simulated")
+                if shadow_trade is not None:
+                    span.set_attribute("polybot.order.id", shadow_trade.id)
+                return {
+                    "success": True,
+                    "shadow": True,
+                    "message": "Shadow mode - trade simulated",
+                    "shadow_trade_id": shadow_trade.id if shadow_trade else None,
+                    "shadow_stats": shadow_stats,
+                }
+
             self._logger.info(
-                f"[SHADOW] Signal from {signal.strategy}: {signal.action.value} "
-                f"{signal.size}@{signal.price} for {signal.market_id} "
-                f"(reason: {signal.reason})"
+                f"Executing signal: {signal.strategy} {signal.action.value} "
+                f"{signal.size}@{signal.price} for {signal.market_id}"
             )
 
-            # Simulate the trade using shadow tracker
-            shadow_trade = self._shadow_tracker.simulate_signal(
-                strategy=signal.strategy,
-                market_id=signal.market_id,
-                token_id=signal.token_id,
-                action=signal.action.value,
-                signal_price=signal.price,
-                size=signal.size,
-                reason=signal.reason,
-                confidence=signal.confidence,
-                bid=signal.bid,
-                ask=signal.ask,
+            # Validate risk limits
+            risk_approved = self._validate_risk(signal)
+            span.set_attribute("polybot.risk.approved", risk_approved)
+            if not risk_approved:
+                span.set_attribute("polybot.order.result", "risk_rejected")
+                return {"success": False, "error": "Risk limit exceeded"}
+
+            # Execute based on action
+            if signal.action == SignalAction.CLOSE:
+                res = await self._close_position(signal)
+            else:
+                res = await self._place_order(signal)
+            span.set_attribute(
+                "polybot.order.result",
+                "placed" if res.get("success") else "failed",
             )
-
-            # Get current shadow stats for this strategy
-            shadow_stats = self._shadow_tracker.get_stats(signal.strategy)
-
-            # Log shadow signal to strategy logs
-            if self._logs_client:
-                try:
-                    await self._logs_client.log(
-                        strategy=signal.strategy,
-                        log_type="signal",
-                        level="INFO",
-                        message=f"[SHADOW] {signal.action.value} {signal.size:.4f}@{signal.price:.4f} - {signal.reason}",
-                        market_id=signal.market_id,
-                        token_id=signal.token_id,
-                        price=signal.price,
-                        size=signal.size,
-                        action=signal.action.value,
-                        reason=signal.reason,
-                        confidence=signal.confidence,
-                        metadata={
-                            "shadow": True,
-                            "shadow_trade_id": shadow_trade.id if shadow_trade else None,
-                            "shadow_fill_price": shadow_trade.simulated_fill_price
-                            if shadow_trade
-                            else None,
-                            "shadow_total_pnl": shadow_stats.get("total_realized_pnl", 0)
-                            + shadow_stats.get("total_unrealized_pnl", 0)
-                            if shadow_stats
-                            else 0,
-                        },
-                    )
-                except Exception as log_err:
-                    self._logger.warning(f"Failed to log shadow signal: {log_err}")
-
-            # Publish shadow event for monitoring (with PnL info)
-            await self._publish_event(
-                EventType.ALERT,
-                {
-                    "type": "shadow_signal",
-                    "strategy": signal.strategy,
-                    "action": signal.action.value,
-                    "market_id": signal.market_id,
-                    "token_id": signal.token_id,
-                    "price": signal.price,
-                    "size": signal.size,
-                    "reason": signal.reason,
-                    "shadow_pnl": shadow_stats.get("total_realized_pnl", 0)
-                    + shadow_stats.get("total_unrealized_pnl", 0)
-                    if shadow_stats
-                    else 0,
-                    "shadow_trades": shadow_stats.get("total_trades", 0) if shadow_stats else 0,
-                },
-            )
-            return {
-                "success": True,
-                "shadow": True,
-                "message": "Shadow mode - trade simulated",
-                "shadow_trade_id": shadow_trade.id if shadow_trade else None,
-                "shadow_stats": shadow_stats,
-            }
-
-        self._logger.info(
-            f"Executing signal: {signal.strategy} {signal.action.value} "
-            f"{signal.size}@{signal.price} for {signal.market_id}"
-        )
-
-        # Validate risk limits
-        if not self._validate_risk(signal):
-            return {"success": False, "error": "Risk limit exceeded"}
-
-        # Execute based on action
-        if signal.action == SignalAction.CLOSE:
-            return await self._close_position(signal)
-        else:
-            return await self._place_order(signal)
+            return res
 
     def _validate_risk(self, signal: Signal) -> bool:
         """Validate signal against risk limits using RiskManager.
@@ -447,32 +469,42 @@ class ExecutorService(BaseService):
         Returns:
             True if signal passes risk checks
         """
-        # Use unified risk manager for pre-trade checks
-        result = self._risk_manager.check_pre_trade(
-            venue="polymarket",
-            symbol=signal.market_id,
-            side=signal.action.value.lower(),
-            size=signal.size,
-            price=signal.price,
-            strategy=signal.strategy,
-        )
-
-        if not result.approved:
-            self._logger.warning(f"Risk check failed: {result.reason}")
-            return False
-
-        # Log any warnings
-        for warning in result.warnings:
-            self._logger.warning(f"Risk warning: {warning}")
-
-        # Update signal size if adjusted by risk manager
-        if result.adjusted_size is not None:
-            self._logger.info(
-                f"Size adjusted by risk manager: {signal.size} -> {result.adjusted_size}"
+        with start_span(
+            "polybot.executor.validate_risk",
+            attributes={
+                "polybot.strategy": signal.strategy,
+                "polybot.market_id": signal.market_id,
+            },
+        ) as span:
+            # Use unified risk manager for pre-trade checks
+            result = self._risk_manager.check_pre_trade(
+                venue="polymarket",
+                symbol=signal.market_id,
+                side=signal.action.value.lower(),
+                size=signal.size,
+                price=signal.price,
+                strategy=signal.strategy,
             )
-            signal.size = result.adjusted_size
 
-        return True
+            span.set_attribute("polybot.risk.approved", result.approved)
+            if not result.approved:
+                if result.reason:
+                    span.set_attribute("polybot.risk.reason", result.reason)
+                self._logger.warning(f"Risk check failed: {result.reason}")
+                return False
+
+            # Log any warnings
+            for warning in result.warnings:
+                self._logger.warning(f"Risk warning: {warning}")
+
+            # Update signal size if adjusted by risk manager
+            if result.adjusted_size is not None:
+                self._logger.info(
+                    f"Size adjusted by risk manager: {signal.size} -> {result.adjusted_size}"
+                )
+                signal.size = result.adjusted_size
+
+            return True
 
     async def _place_order(self, signal: Signal) -> dict[str, Any]:
         """Place an order via CLOB API.
@@ -483,124 +515,148 @@ class ExecutorService(BaseService):
         Returns:
             Execution result
         """
-        if not self._client or not self._state_client:
-            return {"success": False, "error": "Client not initialized"}
+        with start_span(
+            "polybot.executor.place_order",
+            attributes={
+                "polybot.strategy": signal.strategy,
+                "polybot.market_id": signal.market_id,
+                "polybot.token_id": signal.token_id,
+                "polybot.order.side": OrderSide.BUY.value
+                if signal.action == SignalAction.BUY
+                else OrderSide.SELL.value,
+                "polybot.order.size": signal.size,
+                "polybot.order.price": signal.price,
+            },
+        ) as span:
+            if not self._client or not self._state_client:
+                span.set_attribute("polybot.order.outcome", "failed")
+                set_span_error(span, "Client not initialized")
+                return {"success": False, "error": "Client not initialized"}
 
-        # Create order
-        order = Order(
-            id=str(uuid.uuid4()),
-            market_id=signal.market_id,
-            token_id=signal.token_id,
-            side=OrderSide.BUY if signal.action == SignalAction.BUY else OrderSide.SELL,
-            price=signal.price,
-            size=signal.size,
-            order_type=OrderType.GTC,
-            status=OrderStatus.PENDING,
-            strategy=signal.strategy,
-        )
-
-        try:
-            # Subscribe before submission, and retain the order before processing a fast fill.
-            async with self._order_lock:
-                if self._ws_manager and self._client.has_private_key:
-                    await self._ws_manager.subscribe_user([order.market_id], wait_connected=True)
-                result = await self._client.place_order(
-                    token_id=order.token_id,
-                    side=order.side.value,
-                    price=order.price,
-                    size=order.size,
-                )
-                venue_id = result.get("orderID")
-                if (
-                    result.get("success") is False
-                    or not isinstance(venue_id, str)
-                    or not venue_id.strip()
-                ):
-                    raise ValueError(result.get("errorMsg") or "Missing venue order ID")
-                order.id = venue_id
-                order.order_hash = result.get("orderHash")
-                order.status = OrderStatus.OPEN
-                order.updated_at = datetime.utcnow()
-                self._pending_orders[venue_id] = order
-                await self._state_client.save_order(order)
-
-            # Publish event
-            await self._publish_event(
-                EventType.ORDER_PLACED,
-                {
-                    "order_id": order.id,
-                    "market_id": order.market_id,
-                    "strategy": order.strategy,
-                    "side": order.side.value,
-                    "price": order.price,
-                    "size": order.size,
-                },
+            # Create order
+            order = Order(
+                id=str(uuid.uuid4()),
+                market_id=signal.market_id,
+                token_id=signal.token_id,
+                side=OrderSide.BUY if signal.action == SignalAction.BUY else OrderSide.SELL,
+                price=signal.price,
+                size=signal.size,
+                order_type=OrderType.GTC,
+                status=OrderStatus.PENDING,
+                strategy=signal.strategy,
             )
-
-            # Log successful execution to strategy logs
-            if self._logs_client and signal.strategy:
-                try:
-                    await self._logs_client.log(
-                        strategy=signal.strategy,
-                        log_type="entry",
-                        level="INFO",
-                        message=f"Order placed: {order.side.value} {order.size:.4f}@{order.price:.4f}",
-                        market_id=order.market_id,
-                        token_id=order.token_id,
-                        price=order.price,
-                        size=order.size,
-                        action=order.side.value,
-                        metadata={"order_id": order.id, "order_hash": order.order_hash},
-                    )
-                except Exception as log_err:
-                    self._logger.warning(f"Failed to log execution: {log_err}")
-
-            self._logger.info(f"Order placed: {order.id}")
-            return {"success": True, "order_id": order.id}
-
-        except Exception as e:
-            # An accepted order is still live if a local save or notification fails.
-            # Reporting a rejection here could cause a caller to submit it twice.
-            if order.status == OrderStatus.OPEN:
-                self._logger.exception("Local tracking failed for accepted order %s", order.id)
-                return {"success": True, "order_id": order.id}
-            import traceback
-
-            error_msg = str(e)
-            self._logger.error(f"Order failed: {e}\n{traceback.format_exc()}")
-
-            order.status = OrderStatus.FAILED
-            order.error_message = error_msg
 
             try:
-                await self._state_client.save_order(order)
-            except Exception as save_err:
-                self._logger.error(f"Failed to save failed order: {save_err}")
-
-            # Log failed execution to strategy logs
-            if self._logs_client and signal.strategy:
-                try:
-                    await self._logs_client.log(
-                        strategy=signal.strategy,
-                        log_type="error",
-                        level="ERROR",
-                        message=f"Order failed: {error_msg}",
-                        market_id=order.market_id,
+                # Subscribe before submission, and retain the order before processing a fast fill.
+                async with self._order_lock:
+                    if self._ws_manager and self._client.has_private_key:
+                        await self._ws_manager.subscribe_user(
+                            [order.market_id], wait_connected=True
+                        )
+                    result = await self._client.place_order(
                         token_id=order.token_id,
+                        side=order.side.value,
                         price=order.price,
                         size=order.size,
-                        action=order.side.value,
-                        metadata={"error": error_msg, "order_id": order.id},
                     )
-                except Exception as log_err:
-                    self._logger.warning(f"Failed to log error: {log_err}")
+                    venue_id = result.get("orderID")
+                    if (
+                        result.get("success") is False
+                        or not isinstance(venue_id, str)
+                        or not venue_id.strip()
+                    ):
+                        raise ValueError(result.get("errorMsg") or "Missing venue order ID")
+                    order.id = venue_id
+                    order.order_hash = result.get("orderHash")
+                    order.status = OrderStatus.OPEN
+                    order.updated_at = datetime.utcnow()
+                    self._pending_orders[venue_id] = order
+                    await self._state_client.save_order(order)
 
-            await self._publish_event(
-                EventType.ORDER_FAILED,
-                {"order_id": order.id, "error": error_msg},
-            )
+                # Publish event
+                await self._publish_event(
+                    EventType.ORDER_PLACED,
+                    {
+                        "order_id": order.id,
+                        "market_id": order.market_id,
+                        "strategy": order.strategy,
+                        "side": order.side.value,
+                        "price": order.price,
+                        "size": order.size,
+                    },
+                )
 
-            return {"success": False, "error": error_msg}
+                # Log successful execution to strategy logs
+                if self._logs_client and signal.strategy:
+                    try:
+                        await self._logs_client.log(
+                            strategy=signal.strategy,
+                            log_type="entry",
+                            level="INFO",
+                            message=f"Order placed: {order.side.value} {order.size:.4f}@{order.price:.4f}",
+                            market_id=order.market_id,
+                            token_id=order.token_id,
+                            price=order.price,
+                            size=order.size,
+                            action=order.side.value,
+                            metadata={"order_id": order.id, "order_hash": order.order_hash},
+                        )
+                    except Exception as log_err:
+                        self._logger.warning(f"Failed to log execution: {log_err}")
+
+                span.set_attribute("polybot.order.id", order.id)
+                span.set_attribute("polybot.order.outcome", "placed")
+                self._logger.info(f"Order placed: {order.id}")
+                return {"success": True, "order_id": order.id}
+
+            except Exception as e:
+                # An accepted order is still live if a local save or notification fails.
+                # Reporting a rejection here could cause a caller to submit it twice.
+                if order.status == OrderStatus.OPEN:
+                    span.set_attribute("polybot.order.id", order.id)
+                    span.set_attribute("polybot.order.outcome", "placed")
+                    self._logger.exception("Local tracking failed for accepted order %s", order.id)
+                    return {"success": True, "order_id": order.id}
+                import traceback
+
+                error_msg = str(e)
+                span.set_attribute("polybot.order.outcome", "failed")
+                span.record_exception(e)
+                set_span_error(span, error_msg)
+                self._logger.error(f"Order failed: {e}\n{traceback.format_exc()}")
+
+                order.status = OrderStatus.FAILED
+                order.error_message = error_msg
+
+                try:
+                    await self._state_client.save_order(order)
+                except Exception as save_err:
+                    self._logger.error(f"Failed to save failed order: {save_err}")
+
+                # Log failed execution to strategy logs
+                if self._logs_client and signal.strategy:
+                    try:
+                        await self._logs_client.log(
+                            strategy=signal.strategy,
+                            log_type="error",
+                            level="ERROR",
+                            message=f"Order failed: {error_msg}",
+                            market_id=order.market_id,
+                            token_id=order.token_id,
+                            price=order.price,
+                            size=order.size,
+                            action=order.side.value,
+                            metadata={"error": error_msg, "order_id": order.id},
+                        )
+                    except Exception as log_err:
+                        self._logger.warning(f"Failed to log error: {log_err}")
+
+                await self._publish_event(
+                    EventType.ORDER_FAILED,
+                    {"order_id": order.id, "error": error_msg},
+                )
+
+                return {"success": False, "error": error_msg}
 
     async def _close_position(self, signal: Signal) -> dict[str, Any]:
         """Close an existing position.

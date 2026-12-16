@@ -12,6 +12,26 @@ Access:
 - Prometheus: http://localhost:9090
 - Grafana: http://localhost:3000 (admin/polybot123)
 
+## OpenTelemetry Tracing (Optional)
+
+Install the optional OpenTelemetry extra and start Jaeger with the `tracing` Docker Compose profile:
+
+```bash
+pip install 'polybot-trader[otel]'
+docker compose --profile tracing up -d
+```
+
+Run a shadow-mode strategy with OTLP export enabled:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+export OTEL_SERVICE_NAME=polybot
+polybot strategy enable arbitrage
+polybot start
+```
+
+Open the Jaeger UI at **http://localhost:16686**, select the `polybot` service, and click **Find Traces** to inspect `polybot.executor.execute_signal` shadow trade traces (with `polybot.shadow=true`, `polybot.strategy`, and `polybot.market_id`), MCP tool call spans (`polybot.mcp.call_tool`), and LLM GenAI spans (`chat <model>`).
+
 ## Metrics
 
 PolyBot exposes Prometheus metrics at `/metrics`:

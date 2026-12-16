@@ -22,6 +22,7 @@ from polybot.mcp.tools import (
     get_shadow_tools,
     handle_tool_call,
 )
+from polybot.telemetry import set_span_error, start_span
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ def create_mcp_server() -> Server:
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
-        """Handle tool calls with rate limiting and audit logging."""
+        """Handle tool calls with rate limiting, tracing, and audit logging."""
         settings = get_settings()
 
         # Audit log the call
@@ -70,21 +71,36 @@ def create_mcp_server() -> Server:
                 timestamp=datetime.utcnow(),
             )
 
-        try:
-            result = await handle_tool_call(name, arguments)
-            return [TextContent(type="text", text=result)]
-        except PermissionError as e:
-            error_msg = f"Permission denied: {e}"
-            logger.warning(f"Tool {name} permission denied: {e}")
-            return [TextContent(type="text", text=error_msg)]
-        except ValueError as e:
-            error_msg = f"Invalid arguments: {e}"
-            logger.warning(f"Tool {name} invalid arguments: {e}")
-            return [TextContent(type="text", text=error_msg)]
-        except Exception as e:
-            error_msg = f"Error executing {name}: {e}"
-            logger.exception(f"Tool {name} failed")
-            return [TextContent(type="text", text=error_msg)]
+        with start_span(
+            "polybot.mcp.call_tool",
+            attributes={
+                "mcp.tool.name": name,
+                "mcp.trading_mode": settings.mcp.ai_trading_mode,
+            },
+        ) as span:
+            try:
+                result = await handle_tool_call(name, arguments)
+                span.set_attribute("mcp.tool.outcome", "ok")
+                return [TextContent(type="text", text=result)]
+            except PermissionError as e:
+                error_msg = f"Permission denied: {e}"
+                span.set_attribute("mcp.tool.outcome", "permission_denied")
+                set_span_error(span, error_msg)
+                logger.warning(f"Tool {name} permission denied: {e}")
+                return [TextContent(type="text", text=error_msg)]
+            except ValueError as e:
+                error_msg = f"Invalid arguments: {e}"
+                span.set_attribute("mcp.tool.outcome", "invalid_arguments")
+                set_span_error(span, error_msg)
+                logger.warning(f"Tool {name} invalid arguments: {e}")
+                return [TextContent(type="text", text=error_msg)]
+            except Exception as e:
+                error_msg = f"Error executing {name}: {e}"
+                span.set_attribute("mcp.tool.outcome", "error")
+                span.record_exception(e)
+                set_span_error(span, error_msg)
+                logger.exception(f"Tool {name} failed")
+                return [TextContent(type="text", text=error_msg)]
 
     return server
 

@@ -14,6 +14,7 @@ import httpx
 
 from polybot.config import get_settings
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
+from polybot.telemetry import start_span
 
 logger = logging.getLogger(__name__)
 
@@ -269,57 +270,85 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
 
     async def _call_anthropic(self, prompt: str) -> Prediction:
         """Call Anthropic Claude API."""
-        response = await self._client.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": self._api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
+        with start_span(
+            f"chat {self._model}",
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.system": "anthropic",
+                "gen_ai.request.model": self._model,
+                "gen_ai.request.max_tokens": self._max_tokens,
+                "gen_ai.request.temperature": self._temperature,
             },
-            json={
-                "model": self._model,
-                "max_tokens": self._max_tokens,
-                "temperature": self._temperature,
-                "messages": [{"role": "user", "content": prompt}],
-            },
-        )
-        response.raise_for_status()
-        data = response.json()
+        ) as span:
+            response = await self._client.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={
+                    "x-api-key": self._api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": self._model,
+                    "max_tokens": self._max_tokens,
+                    "temperature": self._temperature,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
 
-        # Track token usage
-        if "usage" in data:
-            self._total_tokens_used += data["usage"].get("input_tokens", 0)
-            self._total_tokens_used += data["usage"].get("output_tokens", 0)
+            # Track token usage
+            if "usage" in data:
+                input_tokens = data["usage"].get("input_tokens", 0)
+                output_tokens = data["usage"].get("output_tokens", 0)
+                self._total_tokens_used += input_tokens + output_tokens
+                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
 
-        # Extract text from response
-        content = data["content"][0]["text"]
-        return self._parse_response(content)
+            # Extract text from response
+            content = data["content"][0]["text"]
+            return self._parse_response(content)
 
     async def _call_openai(self, prompt: str) -> Prediction:
         """Call OpenAI API."""
-        response = await self._client.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {self._api_key}",
-                "Content-Type": "application/json",
+        with start_span(
+            f"chat {self._model}",
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.system": "openai",
+                "gen_ai.request.model": self._model,
+                "gen_ai.request.max_tokens": self._max_tokens,
+                "gen_ai.request.temperature": self._temperature,
             },
-            json={
-                "model": self._model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": self._temperature,
-                "max_tokens": self._max_tokens,
-            },
-        )
-        response.raise_for_status()
-        data = response.json()
+        ) as span:
+            response = await self._client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self._model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": self._temperature,
+                    "max_tokens": self._max_tokens,
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
 
-        # Track token usage
-        if "usage" in data:
-            self._total_tokens_used += data["usage"].get("total_tokens", 0)
+            # Track token usage
+            if "usage" in data:
+                usage = data["usage"]
+                self._total_tokens_used += usage.get("total_tokens", 0)
+                if "prompt_tokens" in usage:
+                    span.set_attribute("gen_ai.usage.input_tokens", usage["prompt_tokens"])
+                if "completion_tokens" in usage:
+                    span.set_attribute("gen_ai.usage.output_tokens", usage["completion_tokens"])
 
-        # Extract text from response
-        content = data["choices"][0]["message"]["content"]
-        return self._parse_response(content)
+            # Extract text from response
+            content = data["choices"][0]["message"]["content"]
+            return self._parse_response(content)
 
     def _parse_response(self, content: str) -> Prediction:
         """Parse LLM response into Prediction."""

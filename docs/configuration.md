@@ -80,6 +80,20 @@ NNG_SIGNALS_ADDRESS=ipc:///tmp/polybot/signals.push
 NNG_EXECUTOR_ADDRESS=ipc:///tmp/polybot/executor.req
 ```
 
+### OpenTelemetry Tracing (Optional)
+
+Tracing is off by default and requires the `otel` extra (`pip install 'polybot-trader[otel]'`). When enabled, PolyBot emits spans for the signal-to-order path (`polybot.executor.execute_signal`, `polybot.executor.validate_risk`, `polybot.executor.place_order`), MCP tool calls (`polybot.mcp.call_tool`), and LLM plugin calls (`chat <model>` following OpenTelemetry GenAI semantic conventions; prompts are not recorded).
+
+```env
+# OTLP HTTP trace endpoint (leave unset to keep tracing disabled)
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+
+# Service name reported to Jaeger / Grafana Tempo (default: polybot)
+OTEL_SERVICE_NAME=polybot
+```
+
+Start a local Jaeger instance with `docker compose --profile tracing up -d` and view traces at `http://localhost:16686`.
+
 ---
 
 ## Strategy Configuration
