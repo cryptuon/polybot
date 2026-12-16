@@ -34,6 +34,12 @@ class Market(BaseModel):
     volume_24h: float | None = None
     liquidity: float | None = None
 
+    # Order book & contract constraints from Gamma
+    tick_size: float | None = None
+    min_order_size: float | None = None
+    neg_risk: bool = False
+    neg_risk_market_id: str | None = None
+
     # Taker fee schedule from Gamma ``feeSchedule`` (None = unknown, 0.0 = no fees)
     fee_rate: float | None = None
     fee_exponent: float | None = None

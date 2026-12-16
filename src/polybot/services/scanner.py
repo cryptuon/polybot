@@ -215,6 +215,19 @@ class ScannerService(BaseService):
 
             fee = FeeSchedule.from_gamma(data.get("feeSchedule"), data.get("feesEnabled"))
 
+            raw_tick = data.get("orderPriceMinTickSize")
+            tick_size = float(raw_tick) if raw_tick is not None else None
+            raw_min_size = data.get("orderMinSize")
+            min_order_size = float(raw_min_size) if raw_min_size is not None else None
+            neg_risk = bool(data.get("negRisk", False))
+            neg_risk_market_id = data.get("negRiskMarketID") or None
+
+            events = data.get("events")
+            event_id = data.get("eventId")
+            if not event_id and isinstance(events, list) and events and isinstance(events[0], dict):
+                raw_eid = events[0].get("id")
+                event_id = str(raw_eid) if raw_eid is not None else None
+
             return Market(
                 id=data.get("conditionId", data.get("id", "")),
                 question=data.get("question", ""),
@@ -227,6 +240,10 @@ class ScannerService(BaseService):
                 volume=float(data.get("volumeNum", 0)) if data.get("volumeNum") else None,
                 volume_24h=float(data.get("volume24hr", 0)) if data.get("volume24hr") else None,
                 liquidity=float(data.get("liquidityNum", 0)) if data.get("liquidityNum") else None,
+                tick_size=tick_size,
+                min_order_size=min_order_size,
+                neg_risk=neg_risk,
+                neg_risk_market_id=neg_risk_market_id,
                 fee_rate=fee.rate if fee else None,
                 fee_exponent=fee.exponent if fee else None,
                 active=data.get("active", True),
@@ -234,6 +251,7 @@ class ScannerService(BaseService):
                 end_date=datetime.fromisoformat(data["endDateIso"].replace("Z", "+00:00"))
                 if data.get("endDateIso")
                 else None,
+                event_id=str(event_id) if event_id is not None else None,
             )
         except Exception as e:
             self._logger.warning(f"Failed to parse market: {e}")
