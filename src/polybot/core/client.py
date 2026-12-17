@@ -6,13 +6,14 @@ additional methods for Gamma and Data APIs.
 
 import asyncio
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from py_clob_client.client import ClobClient
 from py_clob_client.clob_types import ApiCreds, OrderArgs
 from py_clob_client.http_helpers import helpers as clob_helpers
 
-from polybot.config import get_settings
+from polybot.config import PolymarketCredentials, get_settings
 from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.rate_limiter import EndpointType, get_rate_limiter
 
@@ -34,6 +35,67 @@ def _patched_overload_headers(method: str, headers: dict) -> dict:
 
 
 clob_helpers.overloadHeaders = _patched_overload_headers
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _validate_builder_signing_url(raw_url: str) -> str:
+    """Validate an opt-in remote Builder signing URL (HTTPS or loopback HTTP only)."""
+    url = raw_url.strip()
+    parsed = urlparse(url)
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("POLYMARKET_BUILDER_SIGNING_URL must not contain embedded credentials")
+    if not parsed.netloc or not parsed.hostname:
+        raise ValueError("POLYMARKET_BUILDER_SIGNING_URL must include a valid host")
+    scheme = parsed.scheme.lower()
+    host = parsed.hostname.lower()
+    if scheme == "https" or (scheme == "http" and host in _LOOPBACK_HOSTS):
+        return url
+    raise ValueError(
+        "POLYMARKET_BUILDER_SIGNING_URL must use https:// (or http:// only for localhost/loopback)"
+    )
+
+
+def build_optional_builder_config(polymarket: PolymarketCredentials) -> Any:
+    """Build an optional py-clob-client BuilderConfig from settings, or None if unset."""
+    signing_url = polymarket.builder_signing_url.strip()
+    signing_token = polymarket.builder_signing_token.strip()
+    api_key = polymarket.builder_api_key.strip()
+    api_secret = polymarket.builder_api_secret.strip()
+    api_passphrase = polymarket.builder_api_passphrase.strip()
+
+    if not any((signing_url, signing_token, api_key, api_secret, api_passphrase)):
+        return None
+
+    if signing_url:
+        validated_url = _validate_builder_signing_url(signing_url)
+        from py_builder_signing_sdk.config import BuilderConfig, RemoteBuilderConfig
+
+        return BuilderConfig(
+            remote_builder_config=RemoteBuilderConfig(
+                url=validated_url,
+                token=signing_token or None,
+            )
+        )
+
+    if signing_token:
+        raise ValueError("POLYMARKET_BUILDER_SIGNING_TOKEN requires POLYMARKET_BUILDER_SIGNING_URL")
+
+    if not (api_key and api_secret and api_passphrase):
+        raise ValueError(
+            "Local Polymarket Builder credentials require POLYMARKET_BUILDER_API_KEY, "
+            "POLYMARKET_BUILDER_API_SECRET, and POLYMARKET_BUILDER_API_PASSPHRASE"
+        )
+
+    from py_builder_signing_sdk.config import BuilderApiKeyCreds, BuilderConfig
+
+    return BuilderConfig(
+        local_builder_creds=BuilderApiKeyCreds(
+            key=api_key,
+            secret=api_secret,
+            passphrase=api_passphrase,
+        )
+    )
 
 
 class PolymarketClient:
@@ -72,24 +134,21 @@ class PolymarketClient:
                 )
 
             # Initialize with appropriate parameters based on signature type
-            if sig_type == 0:
-                # EOA direct trading - no funder needed
-                self._clob = ClobClient(
-                    host=settings.clob_base_url,
-                    chain_id=settings.chain_id,
-                    key=pk,
-                    creds=creds,
-                )
-            else:
+            builder_config = build_optional_builder_config(settings.polymarket)
+            clob_kwargs: dict[str, Any] = {
+                "host": settings.clob_base_url,
+                "chain_id": settings.chain_id,
+                "key": pk,
+                "creds": creds,
+            }
+            if sig_type != 0:
                 # Browser wallet or Magic (sig_type 1 or 2) - needs funder
-                self._clob = ClobClient(
-                    host=settings.clob_base_url,
-                    chain_id=settings.chain_id,
-                    key=pk,
-                    creds=creds,
-                    signature_type=sig_type,
-                    funder=funder,
-                )
+                clob_kwargs["signature_type"] = sig_type
+                clob_kwargs["funder"] = funder
+            if builder_config is not None:
+                clob_kwargs["builder_config"] = builder_config
+
+            self._clob = ClobClient(**clob_kwargs)
 
             self._address = self._clob.get_address()
         else:
