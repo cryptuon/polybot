@@ -21,6 +21,26 @@ class PolymarketCredentials(BaseSettings):
     api_secret: str = Field(default="", description="L2 API secret")
     api_passphrase: str = Field(default="", description="L2 API passphrase")
     signature_type: int = Field(default=2, description="0=EOA, 1=POLY_PROXY, 2=GNOSIS_SAFE")
+    builder_signing_url: str = Field(
+        default="",
+        description="Optional remote Polymarket Builder signing endpoint (HTTPS or loopback HTTP)",
+    )
+    builder_signing_token: str = Field(
+        default="",
+        description="Optional bearer token for remote Polymarket Builder signing",
+    )
+    builder_api_key: str = Field(
+        default="",
+        description="Optional local Polymarket Builder API key",
+    )
+    builder_api_secret: str = Field(
+        default="",
+        description="Optional local Polymarket Builder API secret",
+    )
+    builder_api_passphrase: str = Field(
+        default="",
+        description="Optional local Polymarket Builder API passphrase",
+    )
 
 
 class ArbitrageConfig(BaseSettings):
