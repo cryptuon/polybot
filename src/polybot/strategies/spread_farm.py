@@ -88,7 +88,9 @@ class SpreadFarmStrategy(BaseStrategy):
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._quotes: dict[str, QuoteState] = {}  # market_id -> QuoteState
+        # token_id -> QuoteState. YES and NO are separate books with separate
+        # inventory, so quote state is kept per outcome token.
+        self._quotes: dict[str, QuoteState] = {}
         self._active_markets: set[str] = set()
 
         # Track market volumes (would be populated from market data)
@@ -164,13 +166,13 @@ class SpreadFarmStrategy(BaseStrategy):
             pass
 
         # === Get or Create Quote State ===
-        if update.market_id not in self._quotes:
-            self._quotes[update.market_id] = QuoteState(
+        if update.token_id not in self._quotes:
+            self._quotes[update.token_id] = QuoteState(
                 market_id=update.market_id,
                 token_id=update.token_id,
             )
 
-        quote = self._quotes[update.market_id]
+        quote = self._quotes[update.token_id]
 
         # Update spread history for stability calculation
         self._update_spread_history(quote, spread)
@@ -369,7 +371,7 @@ class SpreadFarmStrategy(BaseStrategy):
 
         # Exit if spread collapsed significantly (less than half our minimum)
         if spread < self.spread_config.min_spread * 0.5:
-            quote = self._quotes.get(position.market_id)
+            quote = self._quotes.get(position.token_id)
             if quote and abs(quote.inventory) > 0:
                 self._logger.info(f"Spread farm exit: spread collapsed to {spread * 100:.2f}%")
                 return True
@@ -381,16 +383,16 @@ class SpreadFarmStrategy(BaseStrategy):
 
         return False
 
-    def handle_fill(self, market_id: str, side: str, size: float, price: float) -> None:
+    def handle_fill(self, token_id: str, side: str, size: float, price: float) -> None:
         """Handle order fill - update inventory and reset pending state.
 
         Args:
-            market_id: Market ID
+            token_id: Outcome token the order was for
             side: BUY or SELL
             size: Filled size
             price: Fill price
         """
-        quote = self._quotes.get(market_id)
+        quote = self._quotes.get(token_id)
         if not quote:
             return
 
@@ -411,14 +413,14 @@ class SpreadFarmStrategy(BaseStrategy):
                 f"inventory=${quote.inventory:.2f}"
             )
 
-    def handle_cancel(self, market_id: str, side: str) -> None:
+    def handle_cancel(self, token_id: str, side: str) -> None:
         """Handle order cancellation - reset pending state.
 
         Args:
-            market_id: Market ID
+            token_id: Outcome token the order was for
             side: BUY or SELL
         """
-        quote = self._quotes.get(market_id)
+        quote = self._quotes.get(token_id)
         if not quote:
             return
 
@@ -427,15 +429,15 @@ class SpreadFarmStrategy(BaseStrategy):
         else:
             quote.ask_pending = False
 
-    def handle_reject(self, market_id: str, side: str, reason: str) -> None:
+    def handle_reject(self, token_id: str, side: str, reason: str) -> None:
         """Handle order rejection - reset pending state.
 
         Args:
-            market_id: Market ID
+            token_id: Outcome token the order was for
             side: BUY or SELL
             reason: Rejection reason
         """
-        quote = self._quotes.get(market_id)
+        quote = self._quotes.get(token_id)
         if not quote:
             return
 
@@ -444,16 +446,17 @@ class SpreadFarmStrategy(BaseStrategy):
         else:
             quote.ask_pending = False
 
-        self._logger.warning(f"Order rejected for {market_id}: {reason}")
+        self._logger.warning(f"Order rejected for {token_id}: {reason}")
 
     def get_active_markets(self) -> list[str]:
         """Get list of actively quoted markets."""
         return list(self._active_markets)
 
     def get_quotes(self) -> dict[str, dict]:
-        """Get current quote states."""
+        """Get current quote states, keyed by outcome token."""
         return {
-            market_id: {
+            token_id: {
+                "market_id": q.market_id,
                 "token_id": q.token_id,
                 "inventory": q.inventory,
                 "bid_pending": q.bid_pending,
@@ -463,7 +466,7 @@ class SpreadFarmStrategy(BaseStrategy):
                 "fills_count": q.fills_count,
                 "spread_stability": self._calculate_confidence(q, q.last_spread),
             }
-            for market_id, q in self._quotes.items()
+            for token_id, q in self._quotes.items()
         }
 
     def get_stats(self) -> dict:
