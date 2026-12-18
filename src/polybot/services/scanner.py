@@ -122,6 +122,7 @@ class ScannerService(BaseService):
 
         try:
             # Fetch active markets directly from /markets endpoint
+            loaded: dict[str, Market] = {}
             market_count = 0
             skipped_low_liquidity = 0
             skipped_not_accepting = 0
@@ -153,9 +154,7 @@ class ScannerService(BaseService):
 
                     market = self._parse_market(market_data)
                     if market:
-                        self._markets[market.id] = market
-                        self._token_to_market[market.outcome_yes_token] = market.id
-                        self._token_to_market[market.outcome_no_token] = market.id
+                        loaded[market.id] = market
 
                         # Save to database via state service
                         await self._state_client.save_market(market)
@@ -170,6 +169,8 @@ class ScannerService(BaseService):
                     break
                 offset += limit
 
+            await self._apply_markets(loaded)
+
             self._logger.info(
                 f"Loaded {market_count} markets | "
                 f"Skipped: {skipped_low_liquidity} low liquidity, "
@@ -179,6 +180,45 @@ class ScannerService(BaseService):
 
         except Exception as e:
             self._logger.error(f"Failed to load markets: {e}")
+
+    async def _apply_markets(self, loaded: dict[str, Market]) -> None:
+        """Replace the tracked markets with a freshly loaded set.
+
+        Markets missing from ``loaded`` (closed, no longer accepting orders, or
+        below the liquidity floor) are dropped together with their cached prices
+        and unsubscribed. Tokens of newly loaded markets are subscribed.
+        """
+        if not loaded and self._markets:
+            self._logger.warning("Market load returned no markets; keeping the current set")
+            return
+
+        token_to_market: dict[str, str] = {}
+        for market in loaded.values():
+            token_to_market[market.outcome_yes_token] = market.id
+            token_to_market[market.outcome_no_token] = market.id
+
+        added = [t for t in token_to_market if t not in self._token_to_market]
+        removed = [t for t in self._token_to_market if t not in token_to_market]
+
+        self._markets = dict(loaded)
+        self._token_to_market = token_to_market
+        for token_id in removed:
+            self._prices.pop(token_id, None)
+
+        if self._ws_manager:
+            if removed:
+                await self._ws_manager.unsubscribe_market(removed)
+            if added:
+                await self._ws_manager.subscribe_market(added)
+                if self._running:
+                    # No-op when already started; starts the market channel when
+                    # the first load had nothing to subscribe.
+                    await self._ws_manager.start()
+
+        if added or removed:
+            self._logger.info(
+                f"Market set changed: {len(added)} tokens added, {len(removed)} removed"
+            )
 
     def _parse_market(self, data: dict[str, Any]) -> Market | None:
         """Parse market data from API response."""
@@ -284,8 +324,8 @@ class ScannerService(BaseService):
         if not self._client:
             return
 
-        # Get all YES token IDs
-        token_ids = [m.outcome_yes_token for m in self._markets.values()]
+        # Poll both outcome tokens of every tracked market
+        token_ids = list(self._token_to_market)
 
         if not token_ids:
             self._logger.debug("No token IDs to poll")
@@ -342,59 +382,32 @@ class ScannerService(BaseService):
         if not market_id:
             return False
 
-        bids = book.get("bids", [])
-        asks = book.get("asks", [])
-
-        if not bids and not asks:
+        quote = self._best_quote(book.get("bids", []), book.get("asks", []))
+        if quote is None:
+            self._prices.pop(token_id, None)
             return False
 
-        # IMPORTANT: CLOB API does NOT return bids/asks sorted by price!
-        # We must find the actual best bid (highest) and best ask (lowest)
-        best_bid = max((float(b["price"]) for b in bids), default=0) if bids else 0
-        best_ask = min((float(a["price"]) for a in asks), default=1) if asks else 1
-        mid = (best_bid + best_ask) / 2
-        spread = best_ask - best_bid
-
-        # Update cache
-        self._prices[token_id] = {
-            "bid": best_bid,
-            "ask": best_ask,
-            "mid": mid,
-        }
-
-        # Publish price update
-        if self._price_publisher:
-            update = PriceUpdate(
-                market_id=market_id,
-                token_id=token_id,
-                bid=best_bid,
-                ask=best_ask,
-                mid=mid,
-                spread=spread,
-            )
-            await self._price_publisher.publish(update.to_dict())
-
+        await self._publish_quote(market_id, token_id, *quote)
         return True
 
-    def _handle_book_update(self, data: dict[str, Any]) -> None:
-        """Handle WebSocket book update."""
-        asyncio.create_task(self._process_ws_book(data))
-
-    async def _process_ws_book(self, data: dict[str, Any]) -> None:
-        """Process WebSocket book update."""
-        token_id = data.get("asset_id", "")
-        market_id = self._token_to_market.get(token_id)
-
-        if not market_id:
-            return
-
-        bids = data.get("bids", [])
-        asks = data.get("asks", [])
+    @staticmethod
+    def _best_quote(
+        bids: list[dict[str, Any]], asks: list[dict[str, Any]]
+    ) -> tuple[float, float] | None:
+        """Return (best_bid, best_ask), or None unless both sides have orders."""
+        if not bids or not asks:
+            return None
 
         # IMPORTANT: CLOB API does NOT return bids/asks sorted by price!
         # We must find the actual best bid (highest) and best ask (lowest)
-        best_bid = max((float(b["price"]) for b in bids), default=0) if bids else 0
-        best_ask = min((float(a["price"]) for a in asks), default=1) if asks else 1
+        best_bid = max(float(b["price"]) for b in bids)
+        best_ask = min(float(a["price"]) for a in asks)
+        return best_bid, best_ask
+
+    async def _publish_quote(
+        self, market_id: str, token_id: str, best_bid: float, best_ask: float
+    ) -> None:
+        """Cache a two-sided quote and publish it as a PriceUpdate."""
         mid = (best_bid + best_ask) / 2
         spread = best_ask - best_bid
 
@@ -411,10 +424,57 @@ class ScannerService(BaseService):
             )
             await self._price_publisher.publish(update.to_dict())
 
+    def _handle_book_update(self, data: dict[str, Any]) -> None:
+        """Handle WebSocket book update."""
+        asyncio.create_task(self._process_ws_book(data))
+
+    async def _process_ws_book(self, data: dict[str, Any]) -> None:
+        """Process WebSocket book update."""
+        token_id = data.get("asset_id", "")
+        market_id = self._token_to_market.get(token_id)
+
+        if not market_id:
+            return
+
+        quote = self._best_quote(data.get("bids", []), data.get("asks", []))
+        if quote is None:
+            self._prices.pop(token_id, None)
+            return
+
+        await self._publish_quote(market_id, token_id, *quote)
+
     def _handle_price_change(self, data: dict[str, Any]) -> None:
         """Handle WebSocket price change."""
-        # Price changes are incremental - handled in book updates
-        pass
+        asyncio.create_task(self._process_price_change(data))
+
+    async def _process_price_change(self, data: dict[str, Any]) -> None:
+        """Publish the quotes carried by a market-channel ``price_change`` event.
+
+        Each ``price_changes`` entry names one asset and carries that asset's
+        ``best_bid`` and ``best_ask`` after the change, as decimal strings.
+        """
+        for change in data.get("price_changes") or []:
+            if not isinstance(change, dict):
+                continue
+
+            token_id = change.get("asset_id", "")
+            market_id = self._token_to_market.get(token_id)
+            if not market_id:
+                continue
+
+            try:
+                best_bid = float(change["best_bid"])
+                best_ask = float(change["best_ask"])
+            except (KeyError, TypeError, ValueError):
+                continue
+
+            # Prices trade strictly between 0 and 1, so a bid at 0 or an ask at 1
+            # stands for an empty side of the book.
+            if best_bid <= 0 or best_ask >= 1 or best_bid >= best_ask:
+                self._prices.pop(token_id, None)
+                continue
+
+            await self._publish_quote(market_id, token_id, best_bid, best_ask)
 
     def _handle_trade(self, data: dict[str, Any]) -> None:
         """Handle WebSocket trade event."""

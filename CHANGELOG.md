@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Scanner polls and streams both outcome tokens, publishes quotes from `price_change` events,
+  subscribes markets added on refresh and drops closed ones, and no longer publishes one-sided books.
 - Deliver WebSocket events in order when multiple events arrive in one JSON array.
 - Authenticate and maintain executor user-channel subscriptions, including newly traded markets.
 - Apply confirmed fills once per order leg, preserve partial-sell positions and strategy attribution,
