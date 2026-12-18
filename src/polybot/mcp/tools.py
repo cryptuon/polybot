@@ -103,7 +103,10 @@ def get_readonly_tools() -> list[Tool]:
         ),
         Tool(
             name="get_shadow_performance",
-            description="Get shadow trading performance statistics",
+            description=(
+                "Get trading performance from the daily strategy stats, summed over all "
+                "strategies. Shadow and live trades are not separated."
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {
