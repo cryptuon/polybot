@@ -12,6 +12,14 @@ Key Features:
 - Caches results to avoid excessive API calls
 - High confidence threshold to avoid false positives
 - Rate-limited to prevent spam
+- Buys only the winning outcome token (YES token for a YES resolution,
+  NO token for a NO resolution); updates for the other token are ignored
+
+Resolution caveat: Polymarket resolves through UMA, which now restricts
+who may propose a resolution (managed proposers), and a disputed market
+can take days to settle. A position can therefore stay open well after
+the event itself is known; ``should_exit`` only closes it once the market
+price has caught up.
 """
 
 import asyncio
@@ -21,6 +29,7 @@ from datetime import datetime
 
 from polybot.config import Settings
 from polybot.core.perplexity_client import PerplexityClient, get_perplexity_client
+from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
@@ -80,6 +89,7 @@ class ResolutionArbStrategy(BaseStrategy):
 
         self._perplexity: PerplexityClient | None = None
         self._check_cache: dict[str, MarketCheckResult] = {}
+        self._markets: dict[str, Market] = {}
         self._last_check_times: dict[str, float] = {}
         self._checks_this_hour: int = 0
         self._hour_start: float = time.time()
@@ -146,6 +156,7 @@ class ResolutionArbStrategy(BaseStrategy):
         market = await self._sqlite.get_market(market_id)
         if not market:
             return signals
+        self._markets[market_id] = market
 
         # Filter: must be resolving soon
         if market.end_date:
@@ -153,7 +164,9 @@ class ResolutionArbStrategy(BaseStrategy):
             if hours_remaining < 0 or hours_remaining > self.res_config.max_hours_to_resolution:
                 return signals
 
-        # Check if there's edge (price significantly below 1.0)
+        # Check if there's edge on this token (price significantly below 1.0).
+        # Which token wins is not known yet; signals are only generated for
+        # the winning token, at that token's own price.
         current_price = update.mid
         if current_price > (1.0 - self.res_config.min_edge):
             # No edge - price already near 1.0
@@ -221,6 +234,25 @@ class ResolutionArbStrategy(BaseStrategy):
         finally:
             self._pending_checks.discard(market_id)
 
+    def _winning_token(self, cached: MarketCheckResult) -> str | None:
+        """Token ID that pays out for the cached outcome, if known.
+
+        Args:
+            cached: Cached check result
+
+        Returns:
+            The YES token for a YES resolution, the NO token for a NO
+            resolution, or None if the outcome or market is unknown.
+        """
+        market = self._markets.get(cached.market_id)
+        if market is None:
+            return None
+        if cached.outcome == "YES":
+            return market.outcome_yes_token
+        if cached.outcome == "NO":
+            return market.outcome_no_token
+        return None
+
     def _generate_signal_from_cache(
         self,
         cached: MarketCheckResult,
@@ -241,33 +273,30 @@ class ResolutionArbStrategy(BaseStrategy):
         if cached.confidence < self.res_config.min_resolution_confidence:
             return []
 
-        # Determine action based on outcome
-        if cached.outcome == "YES":
-            # Event happened - buy YES if price is low
-            if update.ask and update.ask < (1.0 - self.res_config.min_edge):
-                edge = 1.0 - update.ask
-                size = self.res_config.order_size / update.ask
+        # Only buy the token that pays out for the resolved outcome,
+        # and only if that token is still cheap.
+        winning_token = self._winning_token(cached)
+        if winning_token is None or update.token_id != winning_token:
+            return []
 
-                return [
-                    Signal(
-                        strategy=self.name,
-                        market_id=update.market_id,
-                        token_id=update.token_id,
-                        action=SignalAction.BUY,
-                        price=update.ask,
-                        size=size,
-                        reason=f"Resolution arb: {cached.outcome} resolved, edge={edge * 100:.1f}%, evidence={cached.evidence[:50]}...",
-                        confidence=min(cached.confidence, self.res_config.min_signal_confidence),
-                        bid=update.bid,
-                        ask=update.ask,
-                    )
-                ]
+        if update.ask and update.ask < (1.0 - self.res_config.min_edge):
+            edge = 1.0 - update.ask
+            size = self.res_config.order_size / update.ask
 
-        elif cached.outcome == "NO":
-            # Event didn't happen - sell YES (or buy NO) if YES price is high
-            # For simplicity, we signal to sell if we have a position
-            # In practice, you'd buy NO token
-            pass
+            return [
+                Signal(
+                    strategy=self.name,
+                    market_id=update.market_id,
+                    token_id=update.token_id,
+                    action=SignalAction.BUY,
+                    price=update.ask,
+                    size=size,
+                    reason=f"Resolution arb: {cached.outcome} resolved, edge={edge * 100:.1f}%, evidence={cached.evidence[:50]}...",
+                    confidence=min(cached.confidence, self.res_config.min_signal_confidence),
+                    bid=update.bid,
+                    ask=update.ask,
+                )
+            ]
 
         return []
 
