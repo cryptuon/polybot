@@ -57,9 +57,14 @@ class PricePoint:
 
 @dataclass
 class MarketMomentum:
-    """Momentum state for a market."""
+    """Momentum state for one outcome token.
+
+    Keyed by token, not market: the scanner sends YES and NO prices for the
+    same market, and mixing them makes a flat market look like a big move.
+    """
 
     market_id: str
+    token_id: str
     price_history: deque[PricePoint] = field(default_factory=lambda: deque(maxlen=1000))
     last_signal_time: float = 0.0
 
@@ -81,7 +86,7 @@ class MomentumStrategy(BaseStrategy):
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._momentum: dict[str, MarketMomentum] = {}
+        self._momentum: dict[str, MarketMomentum] = {}  # token_id -> state
         self._long_positions: int = 0
         self._short_positions: int = 0
 
@@ -106,11 +111,13 @@ class MomentumStrategy(BaseStrategy):
         signals: list[Signal] = []
         now = time.time()
 
-        # Get or create momentum tracker
-        if update.market_id not in self._momentum:
-            self._momentum[update.market_id] = MarketMomentum(market_id=update.market_id)
+        # Get or create momentum tracker for this outcome token
+        if update.token_id not in self._momentum:
+            self._momentum[update.token_id] = MarketMomentum(
+                market_id=update.market_id, token_id=update.token_id
+            )
 
-        mom = self._momentum[update.market_id]
+        mom = self._momentum[update.token_id]
 
         # Add price point
         mom.price_history.append(
@@ -259,7 +266,7 @@ class MomentumStrategy(BaseStrategy):
         Returns:
             True if should exit
         """
-        mom = self._momentum.get(position.market_id)
+        mom = self._momentum.get(position.token_id)
         if not mom:
             return False
 
