@@ -187,7 +187,9 @@ class StatArbStrategy(BaseStrategy):
         """
         super().__init__(settings)
 
-        # Price cache with timestamps: market_id -> MarketPrice
+        # YES-token price cache with timestamps: market_id -> MarketPrice.
+        # Only YES updates are stored; NO updates for the same market would
+        # otherwise overwrite it with the complementary price.
         self._market_prices: dict[str, MarketPrice] = {}
 
         # Market info cache: market_id -> Market
@@ -349,7 +351,8 @@ class StatArbStrategy(BaseStrategy):
         if not self._is_valid_price(update):
             return signals
 
-        self._update_price(update)
+        if not self._update_price(update):
+            return signals
 
         # =================================================================
         # Step 2: Periodically refresh correlation pairs (every 30 min)
@@ -549,12 +552,27 @@ class StatArbStrategy(BaseStrategy):
 
         return True
 
-    def _update_price(self, update: PriceUpdate) -> None:
-        """Update price cache from NNG update.
+    def _is_yes_update(self, update: PriceUpdate) -> bool:
+        """Return True if the update is for the market's YES token.
+
+        Pairs compare YES prices, so updates for the NO token, or for a market
+        we have no metadata for, are not cached.
+        """
+        market = self._markets.get(update.market_id)
+        return market is not None and update.token_id == market.outcome_yes_token
+
+    def _update_price(self, update: PriceUpdate) -> bool:
+        """Update the YES price cache from an NNG update.
 
         Args:
             update: Price update to cache
+
+        Returns:
+            True if the update was a YES-token price and was cached
         """
+        if not self._is_yes_update(update):
+            return False
+
         self._market_prices[update.market_id] = MarketPrice(
             market_id=update.market_id,
             token_id=update.token_id,
@@ -564,6 +582,7 @@ class StatArbStrategy(BaseStrategy):
             spread=update.spread,
             updated_at=datetime.utcnow(),
         )
+        return True
 
     def _should_refresh_pairs(self) -> bool:
         """Check if we should refresh correlation pairs.

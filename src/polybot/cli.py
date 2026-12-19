@@ -1104,26 +1104,23 @@ def mcp_status() -> None:
 @mcp.command("mode")
 @click.argument("mode", type=click.Choice(["disabled", "shadow", "live"]))
 def mcp_set_mode(mode: str) -> None:
-    """Set AI trading mode (disabled, shadow, or live).
+    """Show how to configure the MCP server's AI trading mode.
 
-    Note: This updates the runtime setting. For persistent change,
-    set MCP_AI_TRADING_MODE in your .env file.
+    The MCP server reads this setting when it starts in a separate process,
+    so this command cannot update an already-running server.
     """
-    console.print(f"[yellow]Setting AI trading mode to: {mode}[/]")
+    console.print(f"[yellow]MCP AI trading mode requested: {mode}[/]")
     console.print(
-        "[dim]Note: This is a runtime change. Update MCP_AI_TRADING_MODE in .env for persistence.[/]"
+        "[dim]The MCP server reads this setting at startup; an already-running server is unchanged.[/]"
+    )
+    console.print(
+        f"[dim]Set MCP_AI_TRADING_MODE={mode} in your environment or .env, then restart the MCP server.[/]"
     )
 
-    # Update runtime setting
-    settings = get_settings()
-    settings.mcp.ai_trading_mode = mode  # type: ignore
-
     if mode == "live":
-        console.print("[bold red]WARNING: Live trading mode enabled![/]")
-        if settings.mcp.require_approval:
-            console.print("[dim]Trades will require approval.[/]")
-        else:
-            console.print("[bold red]Approval is DISABLED - trades will execute immediately![/]")
+        console.print(
+            "[bold red]WARNING: Live trading mode will be enabled after the server restarts![/]"
+        )
 
 
 @mcp.command("approve")
