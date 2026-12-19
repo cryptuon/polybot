@@ -1,7 +1,8 @@
 """Central risk management orchestrator."""
 
 import logging
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from polybot.config import Settings, get_settings
@@ -53,13 +54,20 @@ class RiskManager:
             print(f"Rejected: {result.reason}")
     """
 
-    def __init__(self, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
         """Initialize risk manager.
 
         Args:
             settings: Application settings (loaded from env if not provided)
+            now: Clock returning the current UTC time (``datetime.utcnow`` by
+                default; tests pass their own to move across a day boundary)
         """
         self._settings = settings or get_settings()
+        self._now = now or datetime.utcnow
         risk_config = self._settings.risk
 
         # Configuration from settings
@@ -84,6 +92,7 @@ class RiskManager:
         self._open_orders_count = 0
         self._last_snapshot_time: datetime | None = None
         self._snapshot_interval = timedelta(seconds=risk_config.snapshot_interval_sec)
+        self._last_reset_date: date = self._now().date()
 
         # Shadow mode flag
         self._shadow_mode = False
@@ -148,6 +157,8 @@ class RiskManager:
         Returns:
             RiskCheckResult with approval status and any adjustments
         """
+        self._maybe_daily_reset()
+
         warnings: list[str] = []
         notional = size * price
 
@@ -329,9 +340,15 @@ class RiskManager:
     # Monitoring
     # =========================================================================
 
+    def _maybe_daily_reset(self) -> None:
+        """Reset daily counters once the UTC date has changed."""
+        if self._now().date() != self._last_reset_date:
+            self.daily_reset()
+
     def _maybe_take_snapshot(self) -> None:
         """Take portfolio snapshot if interval elapsed."""
-        now = datetime.utcnow()
+        self._maybe_daily_reset()
+        now = self._now()
         if (
             self._last_snapshot_time is None
             or (now - self._last_snapshot_time) > self._snapshot_interval
@@ -480,9 +497,14 @@ class RiskManager:
     # =========================================================================
 
     def daily_reset(self) -> None:
-        """Reset daily counters. Called at day boundary."""
+        """Reset daily counters.
+
+        Called automatically by ``check_pre_trade`` and snapshots when the
+        UTC date changes.
+        """
         self._portfolio.reset_daily_stats()
         self._alerts.clear()
+        self._last_reset_date = self._now().date()
         logger.info("Daily risk counters reset")
 
     # =========================================================================
