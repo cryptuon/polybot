@@ -3,6 +3,7 @@
 Implements the actual logic for each MCP tool.
 """
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timedelta
@@ -14,6 +15,60 @@ from polybot.mcp.approval import submit_for_approval
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
+
+
+# Log types the strategy-assessment tools accept ("all" means no filter).
+STRATEGY_LOG_TYPES = ("signal", "scan", "error", "all")
+
+# How long a tool waits for the strategy logs or state service. With no service
+# running, the NNG request never gets a peer and would otherwise wait forever.
+SERVICE_TIMEOUT_SECONDS = 5.0
+
+
+def _service_error(service: str, error: Exception) -> str:
+    """Error text for a service that could not be queried."""
+    if isinstance(error, TimeoutError):
+        detail = f"no reply within {SERVICE_TIMEOUT_SECONDS:g}s"
+    else:
+        detail = str(error)
+    return f"{service} unavailable: {detail}"
+
+
+async def _fetch_strategy_logs(
+    strategy: str, log_type: str | None = None, limit: int = 100
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Read strategy logs from the strategy logs service.
+
+    The logs live in their own DuckDB file owned by the strategy logs service,
+    so they are read over NNG (as the API routes do), not through DuckDBStore.
+    Returns the entries and, if the service could not be queried in time, an
+    error message instead of raising, so the tools still return JSON.
+    """
+    from polybot.db.strategy_logs_client import StrategyLogsClient
+
+    client = StrategyLogsClient()
+
+    async def query() -> list[dict[str, Any]]:
+        await client.connect()
+        return await client.get_logs(strategy=strategy, log_type=log_type, limit=limit)
+
+    try:
+        logs = await asyncio.wait_for(query(), timeout=SERVICE_TIMEOUT_SECONDS)
+        return list(logs or []), None
+    except Exception as e:
+        error = _service_error("Strategy logs service", e)
+        logger.warning(f"Strategy logs query failed: {error}")
+        return [], error
+    finally:
+        # Closing the socket also ends a send or receive still waiting in a thread.
+        await client.close()
+
+
+def _strategy_performance(strategy: str, days: int) -> dict[str, Any]:
+    """Performance of one strategy from the daily strategy stats in DuckDB."""
+    from polybot.db.duckdb_store import get_duckdb_store
+
+    return get_duckdb_store().get_performance_summary(strategy=strategy, days=days)
 
 
 # =============================================================================
@@ -255,7 +310,6 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
 
 async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
     """Handle strategy assessment tool calls."""
-    from polybot.db.duckdb_store import get_duckdb_store
     from polybot.db.state_client import StateClient
 
     if name == "get_strategy_logs":
@@ -263,17 +317,22 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
         log_type = arguments.get("log_type", "all")
         limit = arguments.get("limit", 100)
 
-        # Query strategy logs from DuckDB
-        duckdb = get_duckdb_store()
-        logs = duckdb.get_strategy_logs(strategy=strategy, log_type=log_type, limit=limit)
-        return json.dumps({"strategy": strategy, "logs": logs, "count": len(logs)}, indent=2)
+        if log_type not in STRATEGY_LOG_TYPES:
+            return json.dumps({"error": f"Unknown log_type: {log_type}"})
+
+        logs, error = await _fetch_strategy_logs(
+            strategy, log_type=None if log_type == "all" else log_type, limit=limit
+        )
+        result: dict[str, Any] = {"strategy": strategy, "logs": logs, "count": len(logs)}
+        if error:
+            result["error"] = error
+        return json.dumps(result, indent=2, default=str)
 
     elif name == "get_strategy_performance":
         strategy = arguments["strategy"]
         days = arguments.get("days", 30)
 
-        duckdb = get_duckdb_store()
-        perf = duckdb.get_strategy_performance(strategy=strategy, days=days)
+        perf = _strategy_performance(strategy, days)
         return json.dumps({"strategy": strategy, "period_days": days, **perf}, indent=2)
 
     elif name == "get_strategy_config":
@@ -283,11 +342,20 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
             return json.dumps({"error": f"Unknown strategy: {strategy}"})
 
         client = StateClient()
-        await client.connect()
+
+        async def query_config() -> dict[str, Any] | None:
+            await client.connect()
+            return await client.get_strategy_config(strategy)
+
         try:
-            config = await client.get_strategy_config(strategy)
+            config = await asyncio.wait_for(query_config(), timeout=SERVICE_TIMEOUT_SECONDS)
             return json.dumps({"strategy": strategy, "config": config or {}}, indent=2)
+        except Exception as e:
+            error = _service_error("State service", e)
+            logger.warning(f"Strategy config query failed: {error}")
+            return json.dumps({"strategy": strategy, "config": {}, "error": error}, indent=2)
         finally:
+            # Closing the socket also ends a send or receive still waiting in a thread.
             await client.close()
 
     elif name == "analyze_strategy":
@@ -298,13 +366,12 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
             return json.dumps({"error": f"Unknown strategy: {strategy}"})
 
         # Gather data for analysis
-        duckdb = get_duckdb_store()
         settings = get_settings()
 
-        perf = duckdb.get_strategy_performance(
-            strategy=strategy, days=settings.mcp.assessment_lookback_days
-        )
-        logs = duckdb.get_strategy_logs(strategy=strategy, limit=50) if include_logs else []
+        perf = _strategy_performance(strategy, settings.mcp.assessment_lookback_days)
+        logs: list[dict[str, Any]] = []
+        if include_logs:
+            logs, _ = await _fetch_strategy_logs(strategy, limit=50)
 
         # Generate analysis
         analysis = {
@@ -334,20 +401,19 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
         strategy = arguments["strategy"]
         limit = arguments.get("limit", 50)
 
-        duckdb = get_duckdb_store()
-        signals = duckdb.get_strategy_signals(strategy=strategy, limit=limit)
-        return json.dumps(
-            {"strategy": strategy, "signals": signals, "count": len(signals)}, indent=2
-        )
+        signals, error = await _fetch_strategy_logs(strategy, log_type="signal", limit=limit)
+        result = {"strategy": strategy, "signals": signals, "count": len(signals)}
+        if error:
+            result["error"] = error
+        return json.dumps(result, indent=2, default=str)
 
     elif name == "compare_strategies":
         days = arguments.get("days", 30)
 
-        duckdb = get_duckdb_store()
         comparisons = []
 
         for strat_name in STRATEGY_REGISTRY.keys():
-            perf = duckdb.get_strategy_performance(strategy=strat_name, days=days)
+            perf = _strategy_performance(strat_name, days)
             comparisons.append(
                 {
                     "strategy": strat_name,
@@ -400,13 +466,10 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
             return json.dumps({"error": f"Unknown strategy: {strategy}"})
 
         # Gather data
-        duckdb = get_duckdb_store()
         settings = get_settings()
 
-        perf = duckdb.get_strategy_performance(
-            strategy=strategy, days=settings.mcp.assessment_lookback_days
-        )
-        logs = duckdb.get_strategy_logs(strategy=strategy, log_type="error", limit=20)
+        perf = _strategy_performance(strategy, settings.mcp.assessment_lookback_days)
+        logs, _ = await _fetch_strategy_logs(strategy, log_type="error", limit=20)
 
         suggestions = []
 

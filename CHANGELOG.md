@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apply confirmed fills once per order leg, preserve partial-sell positions and strategy attribution,
   and update persisted positions and risk exposure without double-counting realized PnL.
 - Remove successfully cancelled stale orders from pending state while retaining their order history.
+- MCP strategy-assessment tools (`get_strategy_logs`, `get_strategy_signals`, `get_strategy_performance`,
+  `analyze_strategy`, `compare_strategies`, `suggest_strategy_improvements`) return JSON instead of
+  failing with `AttributeError`; when the strategy logs or state service is not running they return an
+  error field after 5 seconds instead of waiting forever. `get_shadow_performance` now says it does not
+  separate shadow and live.
 
 ### Added
 - Initial public release
