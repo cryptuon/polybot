@@ -46,9 +46,14 @@ class VolumeSpikeConfig(StrategyConfig):
 
 @dataclass
 class MarketBaseline:
-    """Baseline statistics for a market."""
+    """Baseline statistics for one outcome token.
+
+    Keyed by token, not market: YES and NO prices of one market are two
+    different series.
+    """
 
     market_id: str
+    token_id: str
     price_history: deque[float] = field(default_factory=lambda: deque(maxlen=500))
     spread_history: deque[float] = field(default_factory=lambda: deque(maxlen=500))
     timestamps: deque[float] = field(default_factory=lambda: deque(maxlen=500))
@@ -75,7 +80,7 @@ class VolumeSpikeStrategy(BaseStrategy):
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
 
-        self._baselines: dict[str, MarketBaseline] = {}
+        self._baselines: dict[str, MarketBaseline] = {}  # token_id -> baseline
         self._active_positions: int = 0
 
     def _get_config(self) -> StrategyConfig:
@@ -99,11 +104,13 @@ class VolumeSpikeStrategy(BaseStrategy):
         signals: list[Signal] = []
         now = time.time()
 
-        # Get or create baseline
-        if update.market_id not in self._baselines:
-            self._baselines[update.market_id] = MarketBaseline(market_id=update.market_id)
+        # Get or create baseline for this outcome token
+        if update.token_id not in self._baselines:
+            self._baselines[update.token_id] = MarketBaseline(
+                market_id=update.market_id, token_id=update.token_id
+            )
 
-        baseline = self._baselines[update.market_id]
+        baseline = self._baselines[update.token_id]
 
         # Update history
         baseline.price_history.append(update.mid)
