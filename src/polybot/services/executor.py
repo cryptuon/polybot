@@ -447,6 +447,9 @@ class ExecutorService(BaseService):
         Returns:
             True if signal passes risk checks
         """
+        # Open orders are tracked here; keep the risk manager's count in step.
+        self._risk_manager.set_open_orders_count(len(self._pending_orders))
+
         # Use unified risk manager for pre-trade checks
         result = self._risk_manager.check_pre_trade(
             venue="polymarket",
