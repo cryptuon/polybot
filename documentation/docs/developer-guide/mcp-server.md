@@ -228,26 +228,17 @@ BLOCKED_CLI_COMMANDS = {"auth", "start"}
 
 ### Rate Limiting
 
-Implement rate limiting at the server level:
+`create_mcp_server` creates one `ToolCallRateLimiter` (`src/polybot/mcp/limits.py`) per server process, and `run_tool_call` checks it before every tool call:
 
 ```python
-# Track calls per minute
-_call_counts: dict[str, list[datetime]] = {}
+limiter = ToolCallRateLimiter(settings.mcp.rate_limit_per_min)  # sliding 60-second window
 
-def check_rate_limit(agent_id: str) -> bool:
-    now = datetime.utcnow()
-    minute_ago = now - timedelta(minutes=1)
-    
-    calls = _call_counts.get(agent_id, [])
-    calls = [c for c in calls if c > minute_ago]
-    
-    if len(calls) >= settings.mcp.rate_limit_per_min:
-        return False
-    
-    calls.append(now)
-    _call_counts[agent_id] = calls
-    return True
+if not limiter.allow():
+    # error result + audit entry "rate_limited"; the tool is not run
+    ...
 ```
+
+The daily trade limit (`MCP_MAX_DAILY_TRADES`) is checked in the shadow and live handlers by `check_daily_trade_limit`, which counts today's `shadow_buy`, `shadow_sell` and `submit_order` entries in the audit log.
 
 ## Testing
 

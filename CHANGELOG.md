@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- MCP guardrails `MCP_RATE_LIMIT_PER_MIN` and `MCP_MAX_DAILY_TRADES` are now enforced: tool calls over
+  the per-minute limit and agent trades (`shadow_buy`, `shadow_sell`, `submit_order`) over the daily
+  limit return an error and are audit-logged. Closing and cancelling stay available.
 - Scanner polls and streams both outcome tokens, publishes quotes from `price_change` events,
   subscribes markets added on refresh and drops closed ones, and no longer publishes one-sided books.
 - Clarify that `mcp mode` configures the next MCP server start and cannot change an already-running server.

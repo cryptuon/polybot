@@ -12,6 +12,7 @@ from typing import Any
 
 from polybot.config import get_settings
 from polybot.mcp.approval import submit_for_approval
+from polybot.mcp.limits import check_daily_trade_limit
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -544,6 +545,10 @@ async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
 
+    refusal = await check_daily_trade_limit(name, arguments)
+    if refusal:
+        return refusal
+
     if name == "shadow_buy":
         market_id = arguments["market_id"]
         side = arguments["side"]
@@ -663,7 +668,21 @@ async def handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
 
+    refusal = await check_daily_trade_limit(name, arguments)
+    if refusal:
+        return refusal
+
     if name == "submit_order":
+        from polybot.mcp.audit import audit_log
+
+        # Counted towards MCP_MAX_DAILY_TRADES, whether queued or executed
+        await audit_log(
+            action="submit_order",
+            tool=name,
+            arguments=arguments,
+            timestamp=datetime.utcnow(),
+        )
+
         # If approval required, submit to approval queue
         if settings.mcp.require_approval:
             approval = await submit_for_approval(
