@@ -81,6 +81,10 @@ class CalendarSpreadStrategy(BaseStrategy):
         # Track market questions for pair matching
         self._market_questions: dict[str, str] = {}
 
+        # YES token per market, so NO-token updates never price the pair.
+        self._yes_tokens: dict[str, str] = {}
+        self._yes_prices: dict[str, PriceUpdate] = {}
+
     def _get_config(self) -> StrategyConfig:
         """Get calendar spread config."""
         return CalendarSpreadConfig()
@@ -99,8 +103,21 @@ class CalendarSpreadStrategy(BaseStrategy):
             markets = await self._sqlite.get_active_markets(limit=500)
             for m in markets:
                 self._market_questions[m.id] = m.question
+                self._yes_tokens[m.id] = m.outcome_yes_token
 
         self._logger.info(f"Calendar spread initialized with {len(self._market_questions)} markets")
+
+    async def _yes_token(self, market_id: str) -> str | None:
+        """Return the market's YES token, loading it from SQLite once."""
+        if market_id not in self._yes_tokens:
+            if not self._sqlite:
+                return None
+            market = await self._sqlite.get_market(market_id)
+            if not market:
+                return None
+            self._yes_tokens[market_id] = market.outcome_yes_token
+            self._market_questions.setdefault(market_id, market.question)
+        return self._yes_tokens[market_id]
 
     async def scan(self, update: PriceUpdate) -> list[Signal]:
         """Scan for calendar spread opportunities.
@@ -112,6 +129,11 @@ class CalendarSpreadStrategy(BaseStrategy):
             List of signals
         """
         signals: list[Signal] = []
+
+        yes_token = await self._yes_token(update.market_id)
+        if yes_token is None or update.token_id != yes_token:
+            return signals
+        self._yes_prices[update.market_id] = update
 
         # Rate limiting
         now = time.time()
@@ -153,7 +175,7 @@ class CalendarSpreadStrategy(BaseStrategy):
                 else relationship.market_a_id
             )
 
-            other_price = self._prices.get(other_market_id)
+            other_price = self._yes_prices.get(other_market_id)
             if not other_price:
                 continue
 
