@@ -10,7 +10,7 @@ from typing import Any
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import TextContent, Tool
+from mcp.types import CallToolResult, TextContent, Tool
 
 from polybot.config import get_settings
 from polybot.mcp.audit import audit_log
@@ -57,7 +57,7 @@ def create_mcp_server() -> Server:
         return tools
 
     @server.call_tool()
-    async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent] | CallToolResult:
         """Handle tool calls with rate limiting and audit logging."""
         settings = get_settings()
 
@@ -76,15 +76,15 @@ def create_mcp_server() -> Server:
         except PermissionError as e:
             error_msg = f"Permission denied: {e}"
             logger.warning(f"Tool {name} permission denied: {e}")
-            return [TextContent(type="text", text=error_msg)]
+            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
         except ValueError as e:
             error_msg = f"Invalid arguments: {e}"
             logger.warning(f"Tool {name} invalid arguments: {e}")
-            return [TextContent(type="text", text=error_msg)]
+            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
         except Exception as e:
             error_msg = f"Error executing {name}: {e}"
             logger.exception(f"Tool {name} failed")
-            return [TextContent(type="text", text=error_msg)]
+            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
 
     return server
 
