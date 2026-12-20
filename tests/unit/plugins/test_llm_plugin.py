@@ -1,10 +1,13 @@
 """Unit tests for LLMPlugin configurable endpoints, headers, and providers."""
 
 import json
+import logging
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
+from polybot.api import metrics
 from polybot.plugins.base import MarketContext
 from polybot.plugins.llm_plugin import LLMPlugin
 
@@ -296,3 +299,148 @@ async def test_client_trusts_env_for_proxy_and_ssl_cert():
     assert plugin._client._trust_env is True
     assert plugin.get_info()["base_url"] == "http://localhost:11434/v1"
     await plugin.shutdown()
+
+
+class _Clock:
+    """Controllable UTC clock for budget tests."""
+
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+async def _budget_plugin(
+    captured: list[httpx.Request], clock: _Clock, **limits: object
+) -> LLMPlugin:
+    plugin = LLMPlugin()
+    await plugin.initialize({"provider": "openai", "api_key": "sk-test", **limits})
+    plugin._client = _make_mock_client(captured, _openai_response())  # 120 tokens per call
+    plugin._now = clock  # type: ignore[method-assign]
+    return plugin
+
+
+@pytest.mark.asyncio
+async def test_daily_token_budget_returns_no_trade_prediction(caplog):
+    captured: list[httpx.Request] = []
+    clock = _Clock(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+    plugin = await _budget_plugin(captured, clock, max_tokens_per_day=200)
+
+    # 120 tokens, then 240: the second call starts below the budget
+    assert (await plugin.predict(_sample_context())).confidence == pytest.approx(0.8)
+    assert (await plugin.predict(_sample_context())).confidence == pytest.approx(0.8)
+    assert len(captured) == 2
+
+    with caplog.at_level(logging.WARNING, logger="polybot.plugins.llm_plugin"):
+        first = await plugin.predict(_sample_context())
+        second = await plugin.predict(_sample_context())
+
+    for pred in (first, second):
+        assert pred.confidence == 0.0
+        assert pred.yes_probability == pytest.approx(0.55)  # market price: no edge
+        assert "max_tokens_per_day" in (pred.reasoning or "")
+    assert len(captured) == 2  # no further provider calls
+    warnings = [r for r in caplog.records if "budget exhausted" in r.getMessage()]
+    assert len(warnings) == 1
+    assert plugin.get_info()["tokens_used_today"] == 240
+    await plugin.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_daily_token_budget_resets_at_utc_midnight():
+    captured: list[httpx.Request] = []
+    clock = _Clock(datetime(2026, 12, 20, 23, 59, tzinfo=UTC))
+    plugin = await _budget_plugin(captured, clock, max_tokens_per_day=100)
+
+    await plugin.predict(_sample_context())  # 120 tokens: budget used up
+    assert (await plugin.predict(_sample_context())).confidence == 0.0
+    assert len(captured) == 1
+
+    clock.now = datetime(2026, 12, 21, 0, 0, tzinfo=UTC)
+    pred = await plugin.predict(_sample_context())
+    assert pred.confidence == pytest.approx(0.8)
+    assert len(captured) == 2
+    assert plugin.get_info()["tokens_used_today"] == 120
+    await plugin.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_hourly_request_limit_uses_a_rolling_hour():
+    captured: list[httpx.Request] = []
+    start = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    clock = _Clock(start)
+    plugin = await _budget_plugin(captured, clock, max_requests_per_hour=2)
+
+    await plugin.predict(_sample_context())
+    clock.now = start + timedelta(minutes=10)
+    await plugin.predict(_sample_context())
+    clock.now = start + timedelta(minutes=30)
+    limited = await plugin.predict(_sample_context())
+    assert limited.confidence == 0.0
+    assert "max_requests_per_hour" in (limited.reasoning or "")
+    assert len(captured) == 2
+
+    # The first call leaves the window one hour after it was made
+    clock.now = start + timedelta(hours=1, seconds=1)
+    assert (await plugin.predict(_sample_context())).confidence == pytest.approx(0.8)
+    assert len(captured) == 3
+    await plugin.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_metrics_are_recorded(monkeypatch):
+    tokens: list[tuple[str, str, int]] = []
+    exhausted: list[str] = []
+    monkeypatch.setattr(
+        metrics, "record_llm_tokens", lambda provider, model, n: tokens.append((provider, model, n))
+    )
+    monkeypatch.setattr(metrics, "record_llm_budget_exhausted", exhausted.append)
+
+    captured: list[httpx.Request] = []
+    clock = _Clock(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+    plugin = await _budget_plugin(captured, clock, max_tokens_per_day=100)
+    await plugin.predict(_sample_context())
+    await plugin.predict(_sample_context())
+
+    assert tokens == [("openai", "gpt-4o", 120)]
+    assert exhausted == ["max_tokens_per_day"]
+    await plugin.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_allowed_models():
+    plugin = LLMPlugin()
+    await plugin.initialize(
+        {"provider": "openai", "api_key": "sk-test", "allowed_models": ["gpt-4o", "gpt-4o-mini"]}
+    )
+    await plugin.shutdown()
+
+    with pytest.raises(ValueError, match="not in allowed_models"):
+        await LLMPlugin().initialize(
+            {
+                "provider": "openai",
+                "api_key": "sk-test",
+                "model": "gpt-4.1",
+                "allowed_models": ["gpt-4o"],
+            }
+        )
+
+    # The provider default model is checked too
+    with pytest.raises(ValueError, match="not in allowed_models"):
+        await LLMPlugin().initialize(
+            {"provider": "anthropic", "api_key": "ant-key", "allowed_models": ["gpt-4o"]}
+        )
+
+    with pytest.raises(ValueError, match="allowed_models must be a list"):
+        await LLMPlugin().initialize(
+            {"provider": "openai", "api_key": "sk-test", "allowed_models": "gpt-4o"}
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["max_tokens_per_day", "max_requests_per_hour"])
+@pytest.mark.parametrize("value", [0, -1, 1.5, "100", True])
+async def test_budget_limits_must_be_positive_integers(key, value):
+    with pytest.raises(ValueError, match=f"{key} must be a positive integer"):
+        await LLMPlugin().initialize({"provider": "openai", "api_key": "sk-test", key: value})

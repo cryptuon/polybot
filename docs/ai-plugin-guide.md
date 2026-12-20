@@ -37,6 +37,15 @@ Configuration options:
 - `extra_headers`: Optional JSON object of additional HTTP headers sent on every request (e.g., corporate gateway auth or tenant routing headers)
 - `temperature`: Sampling temperature (default: `0.3`)
 - `max_tokens`: Max response tokens (default: `1024`)
+- `max_tokens_per_day`: Optional token budget per UTC day (prompt plus response tokens as reported by the provider). Once it is used up, `predict()` returns a no-trade prediction (confidence `0`, probability equal to the current YES price) and logs one warning, until the budget resets at UTC midnight
+- `max_requests_per_hour`: Optional limit on provider calls in any rolling 60-minute window, with the same no-trade behaviour when reached
+- `allowed_models`: Optional list of model (or Azure deployment) names this config may use; initialisation fails with a clear error if `model` is not in it
+
+```env
+AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-ant-...", "model": "claude-sonnet-4-20250514", "max_tokens_per_day": 2000000, "max_requests_per_hour": 600, "allowed_models": ["claude-sonnet-4-20250514"]}
+```
+
+Usage is exported as the Prometheus counters `polybot_llm_tokens_total{provider,model}` and `polybot_llm_budget_exhausted_total{limit}` (when `prometheus_client` is installed), and `get_info()` reports `tokens_used_today`. The limits apply per plugin instance and are kept in memory, so a restart starts a new count.
 
 #### Enterprise & Self-Hosted Endpoint Examples
 
