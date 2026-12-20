@@ -84,9 +84,9 @@ polybot strategy shadow arbitrage --enable
 
 Configure in `.env`:
 ```bash
-MAX_POSITION_SIZE_USD=1000
-MAX_TOTAL_EXPOSURE_USD=10000
-DAILY_LOSS_LIMIT_USD=500
+RISK_MAX_POSITION_SIZE_USD=1000
+RISK_MAX_TOTAL_EXPOSURE_USD=10000
+RISK_DAILY_LOSS_LIMIT_USD=500
 ```
 
 ### Which strategy should I start with?

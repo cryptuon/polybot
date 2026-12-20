@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failing with `AttributeError`; when the strategy logs or state service is not running they return an
   error field after 5 seconds instead of waiting forever. `get_shadow_performance` now says it does not
   separate shadow and live.
+- `.env.example` and the docs now use the `RISK_` names that `RiskConfig` reads
+  (`RISK_MAX_POSITION_SIZE_USD`, `RISK_MAX_TOTAL_EXPOSURE_USD`, `RISK_DAILY_LOSS_LIMIT_USD`,
+  `RISK_MAX_OPEN_ORDERS`); the unprefixed names were silently ignored. `.env.example` drops the
+  `*_ENABLED` strategy lines (strategies are enabled with `polybot strategy enable`), lists every
+  setting, and `tests/unit/test_env_example.py` keeps it in step with `Settings`.
 
 ### Added
 - Initial public release

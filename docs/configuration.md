@@ -36,16 +36,16 @@ WS_URL=wss://ws-subscriptions-clob.polymarket.com/ws/
 
 ```env
 # Maximum position size for a single market (USD)
-MAX_POSITION_SIZE_USD=1000
+RISK_MAX_POSITION_SIZE_USD=1000
 
 # Maximum total exposure across all positions (USD)
-MAX_TOTAL_EXPOSURE_USD=10000
+RISK_MAX_TOTAL_EXPOSURE_USD=10000
 
 # Daily loss limit - stop trading after this loss (USD)
-DAILY_LOSS_LIMIT_USD=500
+RISK_DAILY_LOSS_LIMIT_USD=500
 
 # Maximum number of open orders
-MAX_OPEN_ORDERS=20
+RISK_MAX_OPEN_ORDERS=20
 
 # Minimum balance to maintain (USD)
 MIN_BALANCE_USD=100
@@ -96,8 +96,7 @@ ARB_POLL_INTERVAL_SEC=2
 # Maximum position size per arbitrage trade
 ARB_MAX_POSITION_USD=500
 
-# Enable/disable the strategy
-ARB_ENABLED=true
+# Enable with `polybot strategy enable arbitrage` (stored in the database, not .env)
 ```
 
 ### Statistical Arbitrage
@@ -115,8 +114,7 @@ STAT_ARB_LOOKBACK_DAYS=30
 # Exit when spread narrows to this level
 STAT_ARB_EXIT_THRESHOLD=0.02
 
-# Enable/disable
-STAT_ARB_ENABLED=true
+# Enable with `polybot strategy enable stat_arb` (stored in the database, not .env)
 ```
 
 ### AI Probability Model
@@ -137,8 +135,7 @@ AI_MIN_EDGE=0.05
 # Maximum position per prediction
 AI_MAX_POSITION_USD=200
 
-# Enable/disable
-AI_MODEL_ENABLED=false
+# Enable with `polybot strategy enable ai_model` (stored in the database, not .env)
 ```
 
 ### Spread Farming
@@ -156,8 +153,7 @@ SPREAD_FARM_ORDER_SIZE=50
 # Price offset from best bid/ask
 SPREAD_FARM_PRICE_OFFSET=0.005
 
-# Enable/disable
-SPREAD_FARM_ENABLED=false
+# Enable with `polybot strategy enable spread_farm` (stored in the database, not .env)
 ```
 
 ### Copy Trading
@@ -178,8 +174,7 @@ COPY_TRADE_FOLLOW_DELAY_SEC=60
 # Specific wallets to track (comma-separated)
 COPY_TRADE_WALLETS=
 
-# Enable/disable
-COPY_TRADE_ENABLED=false
+# Enable with `polybot strategy enable copy_trade` (stored in the database, not .env)
 ```
 
 ---
