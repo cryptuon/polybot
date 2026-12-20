@@ -73,7 +73,7 @@ Identifies markets with high correlation (e.g., "Will Biden win?" and "Will Demo
 ### Configuration
 
 ```env
-STAT_ARB_ENABLED=true
+# Enable with: polybot strategy enable stat_arb
 STAT_ARB_MIN_CORRELATION=0.7   # Minimum correlation to track
 STAT_ARB_SPREAD_THRESHOLD=0.04 # 4% spread triggers trade
 STAT_ARB_LOOKBACK_HOURS=48     # Historical window for correlation
@@ -161,7 +161,7 @@ Uses machine learning models to estimate the "true" probability of an event, the
 ### Configuration
 
 ```env
-AI_MODEL_ENABLED=true
+# Enable with: polybot strategy enable ai_model
 AI_MODEL_PLUGIN=llm               # Plugin name
 AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-..."}
 AI_MIN_CONFIDENCE=0.7             # Minimum model confidence
@@ -324,9 +324,9 @@ Strategies operate independently but share:
 ### Position Limits
 
 Global limits apply across all strategies:
-- `MAX_POSITION_SIZE_USD`: Per-market limit
-- `MAX_TOTAL_EXPOSURE_USD`: Total portfolio limit
-- `DAILY_LOSS_LIMIT_USD`: Stop-loss trigger
+- `RISK_MAX_POSITION_SIZE_USD`: Per-market limit
+- `RISK_MAX_TOTAL_EXPOSURE_USD`: Total portfolio limit
+- `RISK_DAILY_LOSS_LIMIT_USD`: Stop-loss trigger
 
 ### Conflict Resolution
 

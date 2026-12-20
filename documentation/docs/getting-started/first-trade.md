@@ -91,9 +91,9 @@ Before going live, set safe limits:
 
 ```bash
 # Edit .env
-MAX_POSITION_SIZE_USD=50
-MAX_TOTAL_EXPOSURE_USD=200
-DAILY_LOSS_LIMIT_USD=25
+RISK_MAX_POSITION_SIZE_USD=50
+RISK_MAX_TOTAL_EXPOSURE_USD=200
+RISK_DAILY_LOSS_LIMIT_USD=25
 ```
 
 Restart to apply:
@@ -181,7 +181,7 @@ polybot db stats
 
 ### Unexpected Position Size
 
-- Check `MAX_POSITION_SIZE_USD` setting
+- Check `RISK_MAX_POSITION_SIZE_USD` setting
 - Review strategy-specific limits
 
 ## Next Steps

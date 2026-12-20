@@ -244,7 +244,12 @@ Update `.env`:
 ```env
 AI_MODEL_PLUGIN=my_model
 AI_MODEL_CONFIG={"api_key": "your-key", "model": "gpt-4"}
-AI_MODEL_ENABLED=true
+```
+
+Then enable the strategy (this is stored in the database, not in `.env`):
+
+```bash
+polybot strategy enable ai_model
 ```
 
 ---
