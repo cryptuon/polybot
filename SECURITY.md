@@ -4,10 +4,10 @@ PolyBot handles wallet private keys and exchange API credentials and can place r
 
 ## Reporting a vulnerability
 
-**Please do not open a public issue, discussion or pull request for a security problem.**
+PolyBot is pre-launch. Security findings are tracked in **public issues** on purpose, so that fixes and discussion stay visible.
 
-1. **Preferred:** use GitHub private vulnerability reporting. Go to the [Security tab](https://github.com/cryptuon/polybot/security) of this repository and click **Report a vulnerability**.
-2. **Fallback:** email **contact@cryptuon.com** with the subject line `SECURITY: polybot`.
+1. **Default:** open an issue with the `security` label: https://github.com/cryptuon/polybot/issues/new
+2. **If a finding must stay private** (for example, it affects a deployment someone else runs), use **[Report a vulnerability](https://github.com/cryptuon/polybot/security/advisories/new)** instead, or email **contact@cryptuon.com** with the subject line `SECURITY: polybot`.
 
 We aim to acknowledge reports within 3 working days.
 
@@ -30,7 +30,7 @@ When reporting, please include:
 
 We'll work with you to understand the issue, assess severity, and prepare a fix. We ask that you:
 
-- Give a reasonable window for a fix to land before any public disclosure
+- If you reported privately, give a reasonable window for a fix to land before disclosing it publicly
 - Test only against your own deployment and shadow mode; do not place orders with other people's funds or test against Polymarket or other venues' infrastructure
 - Don't use the vulnerability beyond what's needed to demonstrate it
 
