@@ -37,8 +37,8 @@ Configuration options:
 - `extra_headers`: Optional JSON object of additional HTTP headers sent on every request (e.g., corporate gateway auth or tenant routing headers)
 - `temperature`: Sampling temperature (default: `0.3`)
 - `max_tokens`: Max response tokens (default: `1024`)
-- `max_tokens_per_day`: Optional token budget per UTC day (prompt plus response tokens as reported by the provider). Once it is used up, `predict()` returns a no-trade prediction (confidence `0`, probability equal to the current YES price) and logs one warning, until the budget resets at UTC midnight
-- `max_requests_per_hour`: Optional limit on provider calls in any rolling 60-minute window, with the same no-trade behaviour when reached
+- `max_tokens_per_day`: Optional token budget per UTC day (prompt plus response tokens as reported by the provider). It counts the main provider call and, when `use_perplexity_grounding` is on, the Perplexity grounding call. Once it is used up, `predict()` returns a no-trade prediction (confidence `0`, probability equal to the current YES price) and logs one warning, until the budget resets at UTC midnight
+- `max_requests_per_hour`: Optional limit on predictions sent to the provider in any rolling 60-minute window (a prediction with Perplexity grounding counts once), with the same no-trade behaviour when reached
 - `allowed_models`: Optional list of model (or Azure deployment) names this config may use; initialisation fails with a clear error if `model` is not in it
 
 ```env
@@ -46,6 +46,10 @@ AI_MODEL_CONFIG={"provider": "anthropic", "api_key": "sk-ant-...", "model": "cla
 ```
 
 Usage is exported as the Prometheus counters `polybot_llm_tokens_total{provider,model}` and `polybot_llm_budget_exhausted_total{limit}` (when `prometheus_client` is installed), and `get_info()` reports `tokens_used_today`. The limits apply per plugin instance and are kept in memory, so a restart starts a new count.
+
+If a successful response has no usable `usage` block (some OpenAI-compatible endpoints omit it), the plugin counts an estimate instead: the response limit (`max_tokens`, or `512` for Perplexity) plus about one token per three bytes of prompt, and logs one warning per provider. The estimate is meant to be on the high side, so the budget trips early rather than never.
+
+The budget is checked before a call and the tokens are added after it returns. Predictions that run at the same time all pass the check before any of them has added its tokens, so the day's total can exceed `max_tokens_per_day` by up to one prediction's tokens per concurrent call. Leave that much headroom if the cap is a hard spending limit.
 
 #### Enterprise & Self-Hosted Endpoint Examples
 

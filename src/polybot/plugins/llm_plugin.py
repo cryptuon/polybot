@@ -8,6 +8,7 @@ Optionally uses Perplexity for real-time news grounding before prediction.
 
 import json
 import logging
+import math
 from collections import deque
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -23,6 +24,52 @@ logger = logging.getLogger(__name__)
 DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_AZURE_API_VERSION = "2024-02-01"
+
+PERPLEXITY_URL = "https://api.perplexity.ai/chat/completions"
+PERPLEXITY_MODEL = "sonar"
+PERPLEXITY_MAX_TOKENS = 512
+
+# Response size assumed for a usage estimate when max_tokens is not set.
+FALLBACK_RESPONSE_TOKENS = 1024
+
+
+def _usage_int(value: Any) -> int | None:
+    """Return a reported token count, or None if it is missing or not a non-negative integer."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _anthropic_usage_tokens(data: Any) -> int | None:
+    """Input plus output tokens from an Anthropic response, or None if not usable."""
+    usage = data.get("usage") if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    input_tokens = _usage_int(usage.get("input_tokens"))
+    output_tokens = _usage_int(usage.get("output_tokens"))
+    if input_tokens is None or output_tokens is None:
+        return None
+    return input_tokens + output_tokens
+
+
+def _openai_usage_tokens(data: Any) -> int | None:
+    """Total tokens from an OpenAI-style response, or None if not usable."""
+    usage = data.get("usage") if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    total = _usage_int(usage.get("total_tokens"))
+    if total is not None:
+        return total
+    prompt_tokens = _usage_int(usage.get("prompt_tokens"))
+    completion_tokens = _usage_int(usage.get("completion_tokens"))
+    if prompt_tokens is None or completion_tokens is None:
+        return None
+    return prompt_tokens + completion_tokens
+
+
+def _estimate_prompt_tokens(text: str) -> int:
+    """Rough upper estimate of prompt tokens: one token per three UTF-8 bytes."""
+    return math.ceil(len(text.encode("utf-8")) / 3)
 
 
 def _record_tokens_metric(provider: str, model: str, tokens: int) -> None:
@@ -104,6 +151,7 @@ class LLMPlugin(AIModelPlugin):
         self._tokens_today: int = 0
         self._request_times: deque[datetime] = deque()
         self._budget_warning_logged: bool = False
+        self._usage_warning_logged: set[str] = set()
 
         # Perplexity grounding
         self._use_perplexity_grounding: bool = False
@@ -275,27 +323,36 @@ class LLMPlugin(AIModelPlugin):
         if not self._perplexity_client:
             return ""
 
+        messages = [
+            {
+                "role": "system",
+                "content": "You are a news researcher. Provide a brief, factual summary of recent news relevant to the question. Focus on the last 7 days. Be concise.",
+            },
+            {
+                "role": "user",
+                "content": f"What are the latest news and developments related to: {question}",
+            },
+        ]
+        prompt_text = "\n".join(m["content"] for m in messages)
         try:
             response = await self._perplexity_client.post(
-                "https://api.perplexity.ai/chat/completions",
+                PERPLEXITY_URL,
                 json={
-                    "model": "sonar",
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": "You are a news researcher. Provide a brief, factual summary of recent news relevant to the question. Focus on the last 7 days. Be concise.",
-                        },
-                        {
-                            "role": "user",
-                            "content": f"What are the latest news and developments related to: {question}",
-                        },
-                    ],
+                    "model": PERPLEXITY_MODEL,
+                    "messages": messages,
                     "temperature": 0.1,
-                    "max_tokens": 512,
+                    "max_tokens": PERPLEXITY_MAX_TOKENS,
                 },
             )
             response.raise_for_status()
-            data = response.json()
+            data = self._read_json_and_count(
+                response,
+                _openai_usage_tokens,
+                prompt=prompt_text,
+                max_tokens=PERPLEXITY_MAX_TOKENS,
+                provider="perplexity",
+                model=PERPLEXITY_MODEL,
+            )
 
             content = data["choices"][0]["message"]["content"]
             citations = data.get("citations", [])
@@ -409,13 +466,14 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             json=payload,
         )
         response.raise_for_status()
-        data = response.json()
-
-        # Track token usage
-        if "usage" in data:
-            self._add_tokens(
-                data["usage"].get("input_tokens", 0) + data["usage"].get("output_tokens", 0)
-            )
+        data = self._read_json_and_count(
+            response,
+            _anthropic_usage_tokens,
+            prompt=prompt,
+            max_tokens=self._max_tokens,
+            provider=self._provider,
+            model=self._model,
+        )
 
         # Extract text from response
         content = data["content"][0]["text"]
@@ -451,11 +509,14 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             json=payload,
         )
         response.raise_for_status()
-        data = response.json()
-
-        # Track token usage
-        if "usage" in data:
-            self._add_tokens(data["usage"].get("total_tokens", 0))
+        data = self._read_json_and_count(
+            response,
+            _openai_usage_tokens,
+            prompt=prompt,
+            max_tokens=self._max_tokens,
+            provider=self._provider,
+            model=self._model,
+        )
 
         # Extract text from response
         content = data["choices"][0]["message"]["content"]
@@ -501,12 +562,67 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
             model_version=self.version,
         )
 
-    def _add_tokens(self, tokens: int) -> None:
+    def _read_json_and_count(
+        self,
+        response: httpx.Response,
+        usage_tokens: Any,
+        *,
+        prompt: str,
+        max_tokens: int | None,
+        provider: str,
+        model: str,
+    ) -> Any:
+        """Parse a successful provider response and count its tokens.
+
+        The provider has done the work once it answers 2xx, so the call is
+        counted even when the body has no usable ``usage`` block or is not
+        JSON. In that case an estimate is counted instead: the response limit
+        (``max_tokens``) plus a rough prompt estimate, with one warning per
+        provider.
+        """
+        try:
+            data = response.json()
+        except ValueError:
+            self._count_call_tokens(
+                None, prompt=prompt, max_tokens=max_tokens, provider=provider, model=model
+            )
+            raise
+        self._count_call_tokens(
+            usage_tokens(data),
+            prompt=prompt,
+            max_tokens=max_tokens,
+            provider=provider,
+            model=model,
+        )
+        return data
+
+    def _count_call_tokens(
+        self,
+        reported: int | None,
+        *,
+        prompt: str,
+        max_tokens: int | None,
+        provider: str,
+        model: str,
+    ) -> None:
+        """Count reported tokens, or a conservative estimate if none were reported."""
+        if reported is None:
+            response_tokens = max_tokens if max_tokens is not None else FALLBACK_RESPONSE_TOKENS
+            reported = response_tokens + _estimate_prompt_tokens(prompt)
+            if provider not in self._usage_warning_logged:
+                logger.warning(
+                    f"{provider} response has no usable token usage; counting an estimate "
+                    f"of {reported} tokens (max_tokens plus prompt size) towards the budget"
+                )
+                self._usage_warning_logged.add(provider)
+        self._add_tokens(reported, provider=provider, model=model)
+
+    def _add_tokens(self, tokens: int, *, provider: str, model: str) -> None:
         """Count tokens towards the lifetime total, today's budget and the metric."""
         self._total_tokens_used += tokens
         self._roll_budget_window(self._now())
         self._tokens_today += tokens
-        _record_tokens_metric(self._provider, self._model, tokens)
+        _record_tokens_metric(provider, model, tokens)
 
     def _parse_response(self, content: str) -> Prediction:
         """Parse LLM response into Prediction."""
