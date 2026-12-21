@@ -12,6 +12,7 @@ from typing import Any
 
 from polybot.config import get_settings
 from polybot.mcp.approval import submit_for_approval
+from polybot.mcp.limits import TRADE_TOOLS, check_daily_trade_limit, record_trade, trade_lock
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -531,7 +532,18 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
 
 
 async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
-    """Handle shadow (paper) trading tool calls."""
+    """Handle shadow (paper) trading tool calls.
+
+    Trade tools hold the trade lock from the daily-limit check to the audit
+    record, so concurrent calls cannot all pass the check.
+    """
+    if name in TRADE_TOOLS:
+        async with trade_lock():
+            return await _handle_shadow_tool(name, arguments)
+    return await _handle_shadow_tool(name, arguments)
+
+
+async def _handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
     from polybot.db.state_client import StateClient
     from polybot.mcp.audit import audit_log
 
@@ -544,18 +556,17 @@ async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
 
+    refusal = await check_daily_trade_limit(name, arguments)
+    if refusal:
+        return refusal
+
     if name == "shadow_buy":
         market_id = arguments["market_id"]
         side = arguments["side"]
         reason = arguments["reason"]
 
-        # Log shadow trade
-        await audit_log(
-            action="shadow_buy",
-            tool=name,
-            arguments=arguments,
-            timestamp=datetime.utcnow(),
-        )
+        # Log shadow trade (raises if it cannot be recorded, so it is not made uncounted)
+        await record_trade(name, arguments)
 
         # Create shadow position via state service
         client = StateClient()
@@ -587,12 +598,7 @@ async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
         side = arguments["side"]
         reason = arguments["reason"]
 
-        await audit_log(
-            action="shadow_sell",
-            tool=name,
-            arguments=arguments,
-            timestamp=datetime.utcnow(),
-        )
+        await record_trade(name, arguments)
 
         client = StateClient()
         await client.connect()
@@ -653,7 +659,18 @@ async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
 
 
 async def handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
-    """Handle live trading tool calls."""
+    """Handle live trading tool calls.
+
+    ``submit_order`` holds the trade lock from the daily-limit check to the
+    audit record, so concurrent calls cannot all pass the check.
+    """
+    if name in TRADE_TOOLS:
+        async with trade_lock():
+            return await _handle_live_tool(name, arguments)
+    return await _handle_live_tool(name, arguments)
+
+
+async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
     settings = get_settings()
 
     # Check AI position limits
@@ -663,7 +680,15 @@ async def handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
 
+    refusal = await check_daily_trade_limit(name, arguments)
+    if refusal:
+        return refusal
+
     if name == "submit_order":
+        # Counted towards MCP_MAX_DAILY_TRADES, whether queued or executed.
+        # Raises if it cannot be recorded, before anything is queued or sent.
+        await record_trade(name, arguments)
+
         # If approval required, submit to approval queue
         if settings.mcp.require_approval:
             approval = await submit_for_approval(

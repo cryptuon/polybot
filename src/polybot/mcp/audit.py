@@ -14,6 +14,15 @@ from polybot.config import get_settings
 logger = logging.getLogger(__name__)
 
 
+class AuditWriteError(RuntimeError):
+    """An audit entry that a caller depends on could not be written."""
+
+
+def audit_log_path() -> Path:
+    """Path of the audit log (``data/mcp_audit.jsonl``, relative to the cwd)."""
+    return Path("./data") / "mcp_audit.jsonl"
+
+
 async def audit_log(
     action: str,
     tool: str,
@@ -22,6 +31,7 @@ async def audit_log(
     agent_id: str = "default",
     result: str | None = None,
     error: str | None = None,
+    raise_on_error: bool = False,
 ) -> None:
     """Log an AI agent action to the audit log.
 
@@ -33,6 +43,8 @@ async def audit_log(
         agent_id: Identifier for the AI agent
         result: Optional result summary
         error: Optional error message
+        raise_on_error: Raise ``AuditWriteError`` instead of logging it when the
+            entry cannot be written (for entries that a limit depends on)
     """
     settings = get_settings()
 
@@ -40,9 +52,7 @@ async def audit_log(
         return
 
     # Determine log file path
-    data_dir = Path("./data")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    audit_file = data_dir / "mcp_audit.jsonl"
+    audit_file = audit_log_path()
 
     # Create log entry
     entry = {
@@ -61,10 +71,13 @@ async def audit_log(
 
     # Append to JSONL file
     try:
+        audit_file.parent.mkdir(parents=True, exist_ok=True)
         with open(audit_file, "a") as f:
             f.write(json.dumps(entry) + "\n")
     except Exception as e:
         logger.error(f"Failed to write audit log: {e}")
+        if raise_on_error:
+            raise AuditWriteError(f"Failed to write audit log: {e}") from e
 
 
 def get_audit_logs(tail: int = 20, agent_id: str | None = None) -> list[dict[str, Any]]:
@@ -77,8 +90,7 @@ def get_audit_logs(tail: int = 20, agent_id: str | None = None) -> list[dict[str
     Returns:
         List of audit log entries (most recent first)
     """
-    data_dir = Path("./data")
-    audit_file = data_dir / "mcp_audit.jsonl"
+    audit_file = audit_log_path()
 
     if not audit_file.exists():
         return []
@@ -111,8 +123,7 @@ def get_audit_stats(days: int = 7) -> dict[str, Any]:
     from datetime import timedelta
 
     cutoff = datetime.utcnow() - timedelta(days=days)
-    data_dir = Path("./data")
-    audit_file = data_dir / "mcp_audit.jsonl"
+    audit_file = audit_log_path()
 
     if not audit_file.exists():
         return {"total_actions": 0, "period_days": days}

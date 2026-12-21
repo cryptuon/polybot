@@ -134,13 +134,25 @@ Pending approvals expire after `MCP_APPROVAL_TIMEOUT_SEC` (default: 300 seconds)
 
 AI trades are limited by `MCP_MAX_POSITION_USD` (default: $100), separate from your main risk limits.
 
+### Daily Trade Limit
+
+`shadow_buy`, `shadow_sell` and `submit_order` count as trades (`submit_order` counts when it is queued for approval, not only when it executes). Once the agent has made `MCP_MAX_DAILY_TRADES` (default: 50) of them in the current UTC day, further trade calls return an error and the refusal is written to the audit log. Closing positions and cancelling orders are not counted and stay available, and read-only tools are never counted.
+
+Trades are counted from `data/mcp_audit.jsonl`, so the count survives a server restart. The limit requires the audit log, and it fails closed:
+
+- With `MCP_AUDIT_LOG_ENABLED=false`, trade calls are refused while `MCP_MAX_DAILY_TRADES` is above `0`. Set `MCP_MAX_DAILY_TRADES=0` to trade without the audit log and without the limit.
+- If the audit log cannot be read, trade calls are refused. A single malformed line is skipped with a warning.
+- If a trade's own audit entry cannot be written, the trade is not made (for `submit_order`, nothing is queued or sent) and the call returns an error.
+
+Trade calls run one at a time, from the limit check to the audit entry, so calls made at the same time cannot all pass the check. `0` turns the limit off.
+
 ### Daily Loss Limit
 
-If AI trading losses exceed `MCP_DAILY_LOSS_LIMIT_USD`, trading is automatically disabled.
+`MCP_DAILY_LOSS_LIMIT_USD` is reported to agents by `get_risk_status` and `get_config`, but it is not enforced yet ([#11](https://github.com/cryptuon/polybot/issues/11)).
 
 ### Rate Limiting
 
-Tool calls are limited to `MCP_RATE_LIMIT_PER_MIN` (default: 30) to prevent abuse.
+The MCP server accepts at most `MCP_RATE_LIMIT_PER_MIN` (default: 30) tool calls in any 60-second window. A call over the limit gets an error result and an audit-log entry (`rate_limited`) and is not executed; calls that were refused do not use up the window. The limit applies per server process. `0` turns it off.
 
 ### Audit Logging
 
@@ -159,10 +171,11 @@ polybot mcp audit
 | `MCP_PORT` | `3001` | Server port |
 | `MCP_AI_TRADING_MODE` | `shadow` | disabled/shadow/live |
 | `MCP_MAX_POSITION_USD` | `100` | Max position per AI trade |
+| `MCP_MAX_DAILY_TRADES` | `50` | Max AI trades per UTC day (`0` = no limit) |
 | `MCP_DAILY_LOSS_LIMIT_USD` | `200` | AI daily loss limit |
 | `MCP_REQUIRE_APPROVAL` | `true` | Require approval for live trades |
 | `MCP_APPROVAL_TIMEOUT_SEC` | `300` | Approval expiration |
-| `MCP_RATE_LIMIT_PER_MIN` | `30` | Tool call rate limit |
+| `MCP_RATE_LIMIT_PER_MIN` | `30` | Max tool calls per 60 seconds (`0` = no limit) |
 | `MCP_AUDIT_LOG_ENABLED` | `true` | Log AI actions |
 | `MCP_ALLOW_CODE_READ` | `true` | Allow reading strategy code |
 | `MCP_ALLOW_CLI_EXECUTION` | `true` | Allow CLI commands |

@@ -14,6 +14,7 @@ from mcp.types import CallToolResult, TextContent, Tool
 
 from polybot.config import get_settings
 from polybot.mcp.audit import audit_log
+from polybot.mcp.limits import ToolCallRateLimiter
 from polybot.mcp.tools import (
     get_assessment_tools,
     get_cli_tools,
@@ -26,10 +27,63 @@ from polybot.mcp.tools import (
 logger = logging.getLogger(__name__)
 
 
+def _error_result(text: str) -> CallToolResult:
+    """A tool result the client sees as a failure (``isError=True``)."""
+    return CallToolResult(content=[TextContent(type="text", text=text)], isError=True)
+
+
+async def run_tool_call(
+    name: str, arguments: dict[str, Any], limiter: ToolCallRateLimiter
+) -> list[TextContent] | CallToolResult:
+    """Run one tool call with rate limiting and audit logging."""
+    settings = get_settings()
+
+    if not limiter.allow():
+        error_msg = (
+            f"Rate limit exceeded: more than {settings.mcp.rate_limit_per_min} tool calls "
+            "in the last minute (MCP_RATE_LIMIT_PER_MIN). Wait and retry."
+        )
+        logger.warning(f"Tool {name} refused: rate limit")
+        await audit_log(
+            action="rate_limited",
+            tool=name,
+            arguments=arguments,
+            timestamp=datetime.utcnow(),
+            error=error_msg,
+        )
+        return _error_result(error_msg)
+
+    # Audit log the call
+    if settings.mcp.audit_log_enabled:
+        await audit_log(
+            action="tool_call",
+            tool=name,
+            arguments=arguments,
+            timestamp=datetime.utcnow(),
+        )
+
+    try:
+        result = await handle_tool_call(name, arguments)
+        return [TextContent(type="text", text=result)]
+    except PermissionError as e:
+        error_msg = f"Permission denied: {e}"
+        logger.warning(f"Tool {name} permission denied: {e}")
+        return _error_result(error_msg)
+    except ValueError as e:
+        error_msg = f"Invalid arguments: {e}"
+        logger.warning(f"Tool {name} invalid arguments: {e}")
+        return _error_result(error_msg)
+    except Exception as e:
+        error_msg = f"Error executing {name}: {e}"
+        logger.exception(f"Tool {name} failed")
+        return _error_result(error_msg)
+
+
 def create_mcp_server() -> Server:
     """Create and configure the MCP server."""
     server = Server("polybot")
     settings = get_settings()
+    limiter = ToolCallRateLimiter(settings.mcp.rate_limit_per_min)
 
     @server.list_tools()
     async def list_tools() -> list[Tool]:
@@ -59,32 +113,7 @@ def create_mcp_server() -> Server:
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent] | CallToolResult:
         """Handle tool calls with rate limiting and audit logging."""
-        settings = get_settings()
-
-        # Audit log the call
-        if settings.mcp.audit_log_enabled:
-            await audit_log(
-                action="tool_call",
-                tool=name,
-                arguments=arguments,
-                timestamp=datetime.utcnow(),
-            )
-
-        try:
-            result = await handle_tool_call(name, arguments)
-            return [TextContent(type="text", text=result)]
-        except PermissionError as e:
-            error_msg = f"Permission denied: {e}"
-            logger.warning(f"Tool {name} permission denied: {e}")
-            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
-        except ValueError as e:
-            error_msg = f"Invalid arguments: {e}"
-            logger.warning(f"Tool {name} invalid arguments: {e}")
-            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
-        except Exception as e:
-            error_msg = f"Error executing {name}: {e}"
-            logger.exception(f"Tool {name} failed")
-            return CallToolResult(content=[TextContent(type="text", text=error_msg)], isError=True)
+        return await run_tool_call(name, arguments, limiter)
 
     return server
 
