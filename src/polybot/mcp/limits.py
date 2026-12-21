@@ -4,12 +4,17 @@
   60-second window, per MCP server process.
 - ``check_daily_trade_limit`` enforces ``MCP_MAX_DAILY_TRADES`` by counting
   today's (UTC) trade entries in the audit log, so the count survives a
-  server restart.
+  server restart. It fails closed: if the count cannot be trusted (audit
+  logging off, or the log cannot be read) the trade is refused.
+- ``trade_lock`` serialises trade tools, so the check, the trade and its
+  audit record are not interleaved with another trade.
 """
 
+import asyncio
 import json
 import logging
 import time
+import weakref
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime
@@ -22,6 +27,24 @@ logger = logging.getLogger(__name__)
 # Tools that open or add to a position. Closing and cancelling are not
 # counted, so an agent at its limit can still reduce risk.
 TRADE_TOOLS = frozenset({"shadow_buy", "shadow_sell", "submit_order"})
+
+_trade_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def trade_lock() -> asyncio.Lock:
+    """The lock trade tools hold from the limit check to the audit record.
+
+    One lock per event loop, so the module can be used from more than one
+    loop (for example in tests).
+    """
+    loop = asyncio.get_running_loop()
+    lock = _trade_locks.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _trade_locks[loop] = lock
+    return lock
 
 
 class ToolCallRateLimiter:
@@ -59,6 +82,9 @@ def count_trades_today(now: datetime | None = None) -> int:
     """Count today's (UTC) trade entries in the audit log.
 
     Audit timestamps are naive UTC (``datetime.utcnow()``), so ``now`` is too.
+    A malformed line is skipped with a warning. An error reading the file is
+    raised (``OSError`` or ``UnicodeDecodeError``), so the caller can refuse
+    the trade instead of trusting a partial count.
     """
     now = now or datetime.utcnow()
     path = audit_log_path()
@@ -66,19 +92,39 @@ def count_trades_today(now: datetime | None = None) -> int:
         return 0
 
     count = 0
-    try:
-        with open(path) as f:
-            for line in f:
-                if not line.strip():
-                    continue
+    skipped = 0
+    with open(path) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
                 entry = json.loads(line)
                 if entry.get("action") not in TRADE_TOOLS:
                     continue
-                if datetime.fromisoformat(entry["timestamp"]).date() == now.date():
-                    count += 1
-    except Exception as e:
-        logger.error(f"Failed to count trades in audit log: {e}")
+                day = datetime.fromisoformat(entry["timestamp"]).date()
+            except (ValueError, KeyError, TypeError, AttributeError):
+                skipped += 1
+                continue
+            if day == now.date():
+                count += 1
+    if skipped:
+        logger.warning(f"Skipped {skipped} malformed line(s) while counting trades in {path}")
     return count
+
+
+async def record_trade(tool: str, arguments: dict) -> None:
+    """Write the audit entry that counts a trade towards MCP_MAX_DAILY_TRADES.
+
+    Raises ``AuditWriteError`` if it cannot be written, so the trade is not
+    carried out without being counted.
+    """
+    await audit_log(
+        action=tool,
+        tool=tool,
+        arguments=arguments,
+        timestamp=datetime.utcnow(),
+        raise_on_error=True,
+    )
 
 
 async def check_daily_trade_limit(tool: str, arguments: dict) -> str | None:
@@ -91,11 +137,28 @@ async def check_daily_trade_limit(tool: str, arguments: dict) -> str | None:
     if tool not in TRADE_TOOLS or limit <= 0:
         return None
     if not settings.mcp.audit_log_enabled:
-        logger.warning("MCP_MAX_DAILY_TRADES is not enforced while MCP_AUDIT_LOG_ENABLED is false")
-        return None
+        message = (
+            "Daily trade limit cannot be checked: MCP_MAX_DAILY_TRADES counts trades in the "
+            "audit log, and MCP_AUDIT_LOG_ENABLED is false. Turn audit logging on, or set "
+            "MCP_MAX_DAILY_TRADES=0 to turn the limit off."
+        )
+        logger.warning(message)
+        return json.dumps({"error": message})
 
     now = datetime.utcnow()
-    count = count_trades_today(now)
+    try:
+        count = count_trades_today(now)
+    except (OSError, UnicodeDecodeError) as e:
+        message = f"Daily trade limit cannot be checked: the audit log could not be read ({e})"
+        logger.error(message)
+        await audit_log(
+            action="trade_limit_unavailable",
+            tool=tool,
+            arguments=arguments,
+            timestamp=now,
+            error=message,
+        )
+        return json.dumps({"error": message})
     if count < limit:
         return None
 

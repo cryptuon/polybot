@@ -138,7 +138,13 @@ AI trades are limited by `MCP_MAX_POSITION_USD` (default: $100), separate from y
 
 `shadow_buy`, `shadow_sell` and `submit_order` count as trades (`submit_order` counts when it is queued for approval, not only when it executes). Once the agent has made `MCP_MAX_DAILY_TRADES` (default: 50) of them in the current UTC day, further trade calls return an error and the refusal is written to the audit log. Closing positions and cancelling orders are not counted and stay available, and read-only tools are never counted.
 
-Trades are counted from `data/mcp_audit.jsonl`, so the count survives a server restart. The limit needs `MCP_AUDIT_LOG_ENABLED=true` (the default); with audit logging off it is not enforced and the server logs a warning. `0` turns the limit off.
+Trades are counted from `data/mcp_audit.jsonl`, so the count survives a server restart. The limit requires the audit log, and it fails closed:
+
+- With `MCP_AUDIT_LOG_ENABLED=false`, trade calls are refused while `MCP_MAX_DAILY_TRADES` is above `0`. Set `MCP_MAX_DAILY_TRADES=0` to trade without the audit log and without the limit.
+- If the audit log cannot be read, trade calls are refused. A single malformed line is skipped with a warning.
+- If a trade's own audit entry cannot be written, the trade is not made (for `submit_order`, nothing is queued or sent) and the call returns an error.
+
+Trade calls run one at a time, from the limit check to the audit entry, so calls made at the same time cannot all pass the check. `0` turns the limit off.
 
 ### Daily Loss Limit
 

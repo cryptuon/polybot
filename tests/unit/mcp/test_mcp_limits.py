@@ -1,5 +1,6 @@
 """MCP_RATE_LIMIT_PER_MIN and MCP_MAX_DAILY_TRADES are enforced (#36)."""
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -9,8 +10,8 @@ import pytest
 from mcp.types import CallToolResult
 
 from polybot.config import get_settings
-from polybot.mcp import handlers, server
-from polybot.mcp.audit import audit_log_path, get_audit_logs
+from polybot.mcp import audit, handlers, limits, server
+from polybot.mcp.audit import AuditWriteError, audit_log_path, get_audit_logs
 from polybot.mcp.handlers import handle_live_tool, handle_shadow_tool
 from polybot.mcp.limits import ToolCallRateLimiter, count_trades_today
 
@@ -198,16 +199,139 @@ async def test_submit_order_is_counted_and_limited(
     assert len(queued) == 2
 
 
-async def test_trade_limit_is_off_when_audit_logging_is_disabled(
+async def test_trade_is_refused_when_audit_logging_is_disabled(
     audit_dir: Path,
     fake_state_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 1)
-    _write_audit(_trade_entries(1, datetime.utcnow()))
+    monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 5)
+    monkeypatch.setattr(get_settings().mcp, "audit_log_enabled", False)
+
+    refused = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
+    assert "MCP_AUDIT_LOG_ENABLED is false" in refused["error"]
+    assert fake_state_client == []
+
+    # Closing is not a trade and stays available
+    closed = json.loads(
+        await handle_shadow_tool("shadow_close_position", {"position_id": "p1", "size": 0})
+    )
+    assert closed["success"] is True
+
+
+async def test_trade_is_allowed_without_audit_log_when_the_limit_is_off(
+    audit_dir: Path,
+    fake_state_client: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 0)
     monkeypatch.setattr(get_settings().mcp, "audit_log_enabled", False)
 
     result = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
     assert result["success"] is True
-    assert "not enforced while MCP_AUDIT_LOG_ENABLED is false" in caplog.text
+
+
+async def test_trade_is_refused_when_the_audit_log_cannot_be_read(
+    audit_dir: Path,
+    fake_state_client: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _write_audit(_trade_entries(1, datetime.utcnow()))
+    real_open = open
+
+    def failing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if "r" in mode and str(file).endswith("mcp_audit.jsonl"):
+            raise PermissionError("read denied")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(limits, "open", failing_open, raising=False)
+
+    refused = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
+    assert "audit log could not be read" in refused["error"]
+    assert fake_state_client == []
+    with real_open(audit_log_path()) as f:
+        last = json.loads(f.readlines()[-1])
+    assert last["action"] == "trade_limit_unavailable"
+
+
+def test_malformed_audit_lines_are_skipped(
+    audit_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = datetime.utcnow()
+    _write_audit(_trade_entries(2, now))
+    with open(audit_log_path(), "a") as f:
+        f.write("{not json\n")
+        f.write(json.dumps({"action": "shadow_buy", "timestamp": "yesterday"}) + "\n")
+        f.write(json.dumps({"action": "shadow_buy"}) + "\n")
+        f.write("[1, 2]\n")
+    _write_audit(_trade_entries(1, now, action="submit_order"))
+
+    assert count_trades_today(now) == 3
+    assert "Skipped 4 malformed line(s)" in caplog.text
+
+
+def _fail_audit_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_open = open
+
+    def failing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if "a" in mode and str(file).endswith("mcp_audit.jsonl"):
+            raise OSError("disk full")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(audit, "open", failing_open, raising=False)
+
+
+async def test_shadow_trade_is_not_made_when_its_audit_entry_cannot_be_written(
+    audit_dir: Path,
+    fake_state_client: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fail_audit_writes(monkeypatch)
+
+    with pytest.raises(AuditWriteError, match="disk full"):
+        await handle_shadow_tool("shadow_buy", SHADOW_BUY)
+    assert fake_state_client == []
+
+
+async def test_submit_order_is_not_queued_when_its_audit_entry_cannot_be_written(
+    audit_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    monkeypatch.setattr(get_settings().mcp, "ai_trading_mode", "live")
+    queued: list[dict[str, Any]] = []
+
+    async def fake_submit_for_approval(**kwargs: Any) -> dict[str, Any]:
+        queued.append(kwargs)
+        return {"id": "a1", "expires_at": kwargs["expires_at"]}
+
+    monkeypatch.setattr(handlers, "submit_for_approval", fake_submit_for_approval)
+    _fail_audit_writes(monkeypatch)
+
+    result = await server.run_tool_call("submit_order", SUBMIT_ORDER, ToolCallRateLimiter(0))
+    assert isinstance(result, CallToolResult)
+    assert result.isError is True
+    assert "Failed to write audit log" in result.content[0].text
+    assert queued == []
+
+
+async def test_concurrent_trades_cannot_overshoot_the_daily_limit(
+    audit_dir: Path,
+    fake_state_client: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 3)
+    real_record_trade = handlers.record_trade
+
+    async def slow_record_trade(tool: str, arguments: dict[str, Any]) -> None:
+        await asyncio.sleep(0)  # let other calls run between the check and the record
+        await real_record_trade(tool, arguments)
+
+    monkeypatch.setattr(handlers, "record_trade", slow_record_trade)
+
+    results = await asyncio.gather(
+        *(handle_shadow_tool("shadow_buy", SHADOW_BUY) for _ in range(8))
+    )
+    outcomes = [json.loads(r) for r in results]
+    assert sum(1 for o in outcomes if o.get("success")) == 3
+    assert sum(1 for o in outcomes if "Daily trade limit reached" in o.get("error", "")) == 5
+    assert len(fake_state_client) == 3
+    assert count_trades_today() == 3

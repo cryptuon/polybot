@@ -238,7 +238,9 @@ if not limiter.allow():
     ...
 ```
 
-The daily trade limit (`MCP_MAX_DAILY_TRADES`) is checked in the shadow and live handlers by `check_daily_trade_limit`, which counts today's `shadow_buy`, `shadow_sell` and `submit_order` entries in the audit log.
+A refused call, and a tool that raises, return a `CallToolResult` with `isError=True`.
+
+The daily trade limit (`MCP_MAX_DAILY_TRADES`) is checked in the shadow and live handlers by `check_daily_trade_limit`, which counts today's `shadow_buy`, `shadow_sell` and `submit_order` entries in the audit log. Trade tools hold `trade_lock()` from that check until `record_trade` has written their audit entry, and `record_trade` raises `AuditWriteError` if the entry cannot be written, so a trade is never made without being counted. The check refuses the trade when audit logging is off or the log cannot be read.
 
 ## Testing
 
