@@ -119,6 +119,21 @@ if PROMETHEUS_AVAILABLE:
     # ==========================================================================
     MARKETS_TRACKED = Gauge("polybot_markets_tracked", "Number of markets being tracked")
 
+    # ==========================================================================
+    # LLM Plugin Metrics
+    # ==========================================================================
+    LLM_TOKENS_TOTAL = Counter(
+        "polybot_llm_tokens_total",
+        "Tokens used by the LLM prediction plugin",
+        ["provider", "model"],
+    )
+
+    LLM_BUDGET_EXHAUSTED_TOTAL = Counter(
+        "polybot_llm_budget_exhausted_total",
+        "Predictions skipped because an LLM budget limit was used up",
+        ["limit"],
+    )
+
     PRICE_UPDATES_TOTAL = Counter(
         "polybot_price_updates_total",
         "Total price updates received",
@@ -314,3 +329,15 @@ def update_markets_tracked(count: int) -> None:
     """Update markets tracked count."""
     if PROMETHEUS_AVAILABLE:
         MARKETS_TRACKED.set(count)
+
+
+def record_llm_tokens(provider: str, model: str, tokens: int) -> None:
+    """Record tokens used by the LLM plugin."""
+    if PROMETHEUS_AVAILABLE and tokens > 0:
+        LLM_TOKENS_TOTAL.labels(provider=provider, model=model).inc(tokens)
+
+
+def record_llm_budget_exhausted(limit: str) -> None:
+    """Record a prediction skipped because an LLM budget limit was used up."""
+    if PROMETHEUS_AVAILABLE:
+        LLM_BUDGET_EXHAUSTED_TOTAL.labels(limit=limit).inc()

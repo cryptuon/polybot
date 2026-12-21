@@ -125,6 +125,10 @@ AI_MODEL_PLUGIN=example
 
 # Plugin configuration as JSON
 AI_MODEL_CONFIG={"seed": 42}
+# For the llm plugin, the JSON can also cap spend and pin models, e.g.
+# {"provider": "openai", "api_key": "...", "model": "gpt-4o", "max_tokens_per_day": 2000000,
+#  "max_requests_per_hour": 600, "allowed_models": ["gpt-4o"]}
+# (see ai-plugin-guide.md)
 
 # Minimum model confidence to act (0-1)
 AI_MIN_CONFIDENCE=0.7
