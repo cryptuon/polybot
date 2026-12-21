@@ -1,7 +1,7 @@
 [project]
 name = "polybot-trader"
 version = "0.1.0"
-description = "Python framework for AI-agent trading on prediction markets: Polymarket data, paper trading, guarded MCP server."
+description = "Python framework for AI-agent research and paper trading on Polymarket, with a guarded MCP server (alpha)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -12,23 +12,15 @@ maintainers = [
     { name = "Cryptuon Research", email = "contact@cryptuon.com" }
 ]
 keywords = [
-    "trading-bot",
-    "prediction-markets",
     "polymarket",
-    "kalshi",
-    "algorithmic-trading",
-    "automated-trading",
-    "market-making",
-    "arbitrage",
-    "copy-trading",
-    "quantitative-trading",
-    "defi",
-    "crypto-trading",
-    "ai-trading",
-    "event-contracts"
+    "prediction-markets",
+    "paper-trading",
+    "mcp",
+    "ai-agents",
+    "backtesting",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Environment :: Web Environment",
     "Framework :: FastAPI",
