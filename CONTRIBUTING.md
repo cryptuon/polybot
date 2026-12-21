@@ -199,6 +199,13 @@ See [Custom Strategy Guide](https://docs.cryptuon.com/polybot/developer-guide/ex
 
 See [AI Plugin Guide](https://docs.cryptuon.com/polybot/developer-guide/extending/ai-plugins/) for details.
 
+## Releasing
+
+Maintainers only. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading, bump the version in `pyproject.toml`, and merge that to `main`.
+Then tag the merge commit `vX.Y.Z` and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+The release workflow creates a draft GitHub Release with that `CHANGELOG.md` section as its notes, and fails if the section is missing.
+Check the draft on the Releases page and publish it; publishing it starts `publish.yml`, which uploads the package to PyPI.
+
 ## Questions?
 
 - **Discussions**: [GitHub Discussions](https://github.com/cryptuon/polybot/discussions)
