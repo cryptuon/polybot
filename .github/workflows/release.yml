@@ -47,5 +47,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag --draft $prerelease
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md --generate-notes --verify-tag --draft $prerelease
           fi

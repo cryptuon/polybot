@@ -210,7 +210,7 @@ Check the draft on the Releases page and publish it; publishing it starts `publi
 
 - **Discussions**: [GitHub Discussions](https://github.com/cryptuon/polybot/discussions)
 - **Email**: contact@cryptuon.com
-- **Security issues**: see [SECURITY.md](SECURITY.md); never open a public issue
+- **Security issues**: open an issue with the `security` label (findings are public on purpose while PolyBot is pre-launch); see [SECURITY.md](SECURITY.md) for the private option
 
 ## License
 
