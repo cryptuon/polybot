@@ -1,13 +1,14 @@
-"""Executor client for querying shadow data via NNG.
-
-This client allows the API to query the executor service for shadow trading data.
-"""
+"""NNG client for executor orders and shadow data."""
 
 import logging
+import math
+import uuid
 from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
+from polybot.db.state_client import StateClient
+from polybot.models.messages import CancelRequest, CloseRequest, OrderRequest, Signal, SignalAction
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +54,68 @@ class ExecutorClient:
                 error = response.get("error", "Unknown error")
                 raise RuntimeError(f"Executor query failed: {error}")
 
-            return response.get("data")
+            return response.get("data", response)
 
         except Exception as e:
             logger.error(f"Executor query error: {e}")
             raise
+
+    async def submit_order(
+        self,
+        market_id: str,
+        side: str,
+        action: str,
+        size: float,
+        price: float | None,
+        reason: str,
+        source: str,
+        confidence: float = 1.0,
+        *,
+        shadow: bool = False,
+    ) -> dict[str, Any]:
+        """Resolve the outcome token and convert MCP dollars to executor shares."""
+        if side not in ("YES", "NO") or action not in ("BUY", "SELL"):
+            raise ValueError("Invalid outcome or action")
+        if not math.isfinite(size) or size <= 0:
+            raise ValueError("Invalid order size")
+        state = StateClient()
+        try:
+            market = await state.get_market(market_id)
+        finally:
+            await state.close()
+        if not market:
+            raise ValueError("Market not found")
+        token = market.outcome_yes_token if side == "YES" else market.outcome_no_token
+        if price is None:
+            price = market.yes_price if side == "YES" else market.no_price
+        if not token or price is None or not 0 < price < 1:
+            raise ValueError("Missing outcome token or invalid price")
+        signal = Signal(
+            strategy="mcp_agent",
+            market_id=market_id,
+            token_id=token,
+            action=SignalAction(action),
+            size=size / price,
+            price=price,
+            reason=reason,
+            confidence=confidence,
+            metadata={"source": source},
+        )
+        request = OrderRequest(request_id=str(uuid.uuid4()), signal=signal.to_dict())
+        if shadow:
+            request.type = "shadow_order_req"
+        return await self._query(request.to_dict())
+
+    async def cancel_order(self, order_id: str) -> dict[str, Any]:
+        """Cancel a pending MCP order."""
+        return await self._query(CancelRequest(order_id=order_id).model_dump())
+
+    async def close_position(
+        self, position_id: str, reason: str, *, shadow: bool = False
+    ) -> dict[str, Any]:
+        """Close an MCP position in the selected ledger."""
+        request = CloseRequest(position_id=position_id, reason=reason, shadow=shadow)
+        return await self._query(request.model_dump())
 
     async def get_shadow_summary(self) -> dict[str, Any]:
         """Get shadow trading summary."""

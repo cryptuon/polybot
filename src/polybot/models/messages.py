@@ -112,12 +112,25 @@ class OrderRequest(BaseModel):
         return self.model_dump()
 
 
+class CancelRequest(BaseModel):
+    type: str = "cancel_req"
+    order_id: str
+
+
+class CloseRequest(BaseModel):
+    type: str = "close_req"
+    position_id: str
+    reason: str
+    shadow: bool
+
+
 class OrderResponse(BaseModel):
     """Order response from executor to strategy."""
 
     type: str = MessageType.ORDER_RESPONSE.value
     request_id: str
     success: bool
+    status: str | None = None
     order_id: str | None = None
     error: str | None = None
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))

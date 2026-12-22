@@ -26,6 +26,8 @@ from polybot.core.websocket import WebSocketManager
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
 from polybot.models.messages import (
+    CancelRequest,
+    CloseRequest,
     EventType,
     OrderResponse,
     Signal,
@@ -242,13 +244,35 @@ class ExecutorService(BaseService):
 
                     result = await self._execute_signal(signal)
 
+                    status = "shadow" if result.get("shadow") else "submitted"
                     response = OrderResponse(
                         request_id=request_id,
                         success=result.get("success", False),
                         order_id=result.get("order_id"),
+                        status=status if result.get("success") else None,
                         error=result.get("error"),
                     )
                     await self._request_replier.reply(response.to_dict())
+
+                elif msg_type == "shadow_order_req":
+                    signal = Signal.from_dict(msg["signal"])
+                    result = self._simulate_mcp_order(signal)
+                    await self._request_replier.reply(result)
+
+                elif msg_type == "cancel_req":
+                    order_id = CancelRequest.model_validate(msg).order_id
+                    order = self._pending_orders.get(order_id)
+                    if not order or order.strategy != "mcp_agent":
+                        raise ValueError("MCP order not found")
+                    if await self._is_shadow_mode("mcp_agent"):
+                        raise ValueError("MCP live trading disabled")
+                    if not await self.cancel_order(order_id):
+                        raise RuntimeError("Cancellation failed")
+                    await self._request_replier.reply({"success": True, "order_id": order_id})
+
+                elif msg_type == "close_req":
+                    result = await self._close_mcp_position(CloseRequest.model_validate(msg))
+                    await self._request_replier.reply(result)
 
                 elif msg_type == "shadow_summary":
                     summary = self._shadow_tracker.get_summary()
@@ -288,6 +312,80 @@ class ExecutorService(BaseService):
                     error=str(e),
                 )
                 await self._request_replier.reply(response.to_dict())
+
+    def _simulate_mcp_order(self, signal: Signal) -> dict[str, Any]:
+        """Explicit paper requests always use the tracker, even if mcp_agent is live."""
+        tracker = self._shadow_tracker
+        strategy = "mcp_agent"
+        before = tracker.get_stats(strategy).get("total_realized_pnl", 0)
+        tracker.simulate_signal(
+            strategy=strategy,
+            market_id=signal.market_id,
+            token_id=signal.token_id,
+            action=signal.action.value,
+            signal_price=signal.price,
+            size=signal.size,
+            reason=signal.reason,
+            confidence=signal.confidence,
+        )
+        position_id = next(
+            (
+                p["id"]
+                for p in tracker.get_positions(strategy)
+                if p["market_id"] == signal.market_id and p["token_id"] == signal.token_id
+            ),
+            None,
+        )
+        return {
+            "success": True,
+            "position_id": position_id,
+            "realized_pnl": tracker.get_stats(strategy)["total_realized_pnl"] - before,
+        }
+
+    async def _close_mcp_position(self, request: CloseRequest) -> dict[str, Any]:
+        """Resolve the position in its own ledger and close the held token."""
+        strategy = "mcp_agent"
+        if request.shadow:
+            positions = self._shadow_tracker.get_positions(strategy)
+        else:
+            positions = [
+                p.model_dump()
+                for p in self._open_positions.values()
+                if p.strategy == strategy and p.id is not None
+            ]
+        position = next((p for p in positions if str(p["id"]) == request.position_id), None)
+        if not position:
+            raise ValueError("MCP position not found")
+        if not self._state_client:
+            raise ValueError("State client unavailable")
+        market = await self._state_client.get_market(position["market_id"])
+        if not market:
+            raise ValueError("Market not found")
+        price = {
+            market.outcome_yes_token: market.yes_price,
+            market.outcome_no_token: market.no_price,
+        }.get(position["token_id"])
+        if price is None or not 0 < price < 1:
+            raise ValueError("Missing or invalid outcome price")
+        # Both YES and NO are long holdings. Only a paper short needs a buy.
+        signal = Signal(
+            strategy=strategy,
+            market_id=position["market_id"],
+            token_id=position["token_id"],
+            action=SignalAction.BUY
+            if request.shadow and position["side"] == "SELL"
+            else SignalAction.SELL,
+            price=price,
+            size=position["size"],
+            reason=request.reason,
+        )
+        if request.shadow:
+            return self._simulate_mcp_order(signal)
+        if await self._is_shadow_mode(strategy):
+            raise ValueError("MCP live trading disabled")
+        if not self._validate_risk(signal):
+            raise ValueError("Risk limit exceeded")
+        return await self._place_order(signal)
 
     async def _is_shadow_mode(self, strategy: str) -> bool:
         """Check if a strategy is in shadow mode.
