@@ -28,6 +28,7 @@ from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 from polybot.strategies.depth import fill_pair, parse_levels
 from polybot.strategies.fees import FeeSchedule, pair_taker_fee
+from polybot.utils.time import utcnow
 
 # =============================================================================
 # Configuration
@@ -99,7 +100,7 @@ class ArbOpportunity:
     no_size: float = 0.0
     yes_filled: bool = False
     no_filled: bool = False
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utcnow)
     last_signal_time: float = 0.0
 
     @property

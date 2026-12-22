@@ -18,6 +18,7 @@ from polybot.db.strategy_logs_store import (
     StrategyLogsStore,
 )
 from polybot.services.base import BaseService
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +164,7 @@ class StrategyLogsService(BaseService):
             strategy=params.get("strategy", ""),
             timestamp=datetime.fromisoformat(params["timestamp"])
             if params.get("timestamp")
-            else datetime.utcnow(),
+            else utcnow(),
             log_type=LogType(params.get("log_type", "scan")),
             level=LogLevel(params.get("level", "INFO")),
             message=params.get("message", ""),

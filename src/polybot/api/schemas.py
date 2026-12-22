@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from polybot.utils.time import utcnow
+
 # =============================================================================
 # Market Schemas
 # =============================================================================
@@ -317,7 +319,7 @@ class WSMessage(BaseModel):
 
     type: str
     data: dict[str, Any]
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=utcnow)
 
 
 class WSSubscribeRequest(BaseModel):

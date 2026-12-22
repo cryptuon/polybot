@@ -14,6 +14,7 @@ from polybot.mcp import audit, handlers, limits, server
 from polybot.mcp.audit import AuditWriteError, audit_log_path, get_audit_logs
 from polybot.mcp.handlers import handle_live_tool, handle_shadow_tool
 from polybot.mcp.limits import ToolCallRateLimiter, count_trades_today
+from polybot.utils.time import utcnow
 
 SHADOW_BUY = {"market_id": "m1", "side": "YES", "size": 10, "reason": "test"}
 SUBMIT_ORDER = {"market_id": "m1", "side": "YES", "action": "BUY", "size": 10, "reason": "test"}
@@ -134,7 +135,7 @@ async def test_31st_tool_call_in_a_minute_is_refused_and_audited(
 
 
 def test_count_trades_today_counts_only_todays_trades(audit_dir: Path) -> None:
-    now = datetime.utcnow()
+    now = utcnow()
     _write_audit(
         _trade_entries(2, now)
         + _trade_entries(1, now, action="submit_order")
@@ -150,7 +151,7 @@ async def test_51st_agent_trade_in_a_utc_day_is_refused(
 ) -> None:
     limit = get_settings().mcp.max_daily_trades
     assert limit == 50  # the default the issue refers to
-    now = datetime.utcnow()
+    now = utcnow()
     _write_audit(_trade_entries(limit - 1, now) + _trade_entries(10, now - timedelta(days=1)))
 
     fiftieth = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
@@ -171,7 +172,7 @@ async def test_closing_is_allowed_at_the_trade_limit(
     audit_dir: Path, fake_executor_client: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 2)
-    _write_audit(_trade_entries(2, datetime.utcnow()))
+    _write_audit(_trade_entries(2, utcnow()))
 
     result = json.loads(
         await handle_shadow_tool("shadow_close_position", {"position_id": "p1", "size": 0})
@@ -238,7 +239,7 @@ async def test_trade_is_refused_when_the_audit_log_cannot_be_read(
     fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _write_audit(_trade_entries(1, datetime.utcnow()))
+    _write_audit(_trade_entries(1, utcnow()))
     real_open = open
 
     def failing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
@@ -259,7 +260,7 @@ async def test_trade_is_refused_when_the_audit_log_cannot_be_read(
 def test_malformed_audit_lines_are_skipped(
     audit_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    now = datetime.utcnow()
+    now = utcnow()
     _write_audit(_trade_entries(2, now))
     with open(audit_log_path(), "a") as f:
         f.write("{not json\n")
@@ -415,7 +416,7 @@ async def test_closed_agent_losses_count_only_for_the_current_utc_day(
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "daily_loss_limit_usd", 50.0)
     queued = _queue_submits(monkeypatch)
-    now = datetime.utcnow()
+    now = utcnow()
     await _save_agent_position(realized_pnl=-100.0, closed_at=now - timedelta(days=1))
     await _save_agent_position(strategy="momentum", realized_pnl=-100.0, closed_at=now)
 

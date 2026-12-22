@@ -18,6 +18,7 @@ from polybot.api.schemas import (
     StrategyRunSummary,
 )
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
+from polybot.utils.time import utcnow
 
 router = APIRouter(prefix="/strategy-logs", tags=["strategy-logs"])
 
@@ -88,7 +89,7 @@ async def get_all_logs(
                     strategy=log.get("strategy", ""),
                     timestamp=datetime.fromisoformat(log["timestamp"])
                     if isinstance(log.get("timestamp"), str)
-                    else log.get("timestamp", datetime.utcnow()),
+                    else log.get("timestamp", utcnow()),
                     log_type=log.get("log_type", ""),
                     level=log.get("level", ""),
                     message=log.get("message", ""),
@@ -142,7 +143,7 @@ async def get_all_runs(
                     strategy=run.get("strategy", ""),
                     start_time=datetime.fromisoformat(run["start_time"])
                     if isinstance(run.get("start_time"), str)
-                    else run.get("start_time", datetime.utcnow()),
+                    else run.get("start_time", utcnow()),
                     end_time=datetime.fromisoformat(run["end_time"])
                     if isinstance(run.get("end_time"), str) and run.get("end_time")
                     else run.get("end_time"),
@@ -266,7 +267,7 @@ async def get_strategy_logs(
                     strategy=log.get("strategy", ""),
                     timestamp=datetime.fromisoformat(log["timestamp"])
                     if isinstance(log.get("timestamp"), str)
-                    else log.get("timestamp", datetime.utcnow()),
+                    else log.get("timestamp", utcnow()),
                     log_type=log.get("log_type", ""),
                     level=log.get("level", ""),
                     message=log.get("message", ""),
@@ -322,7 +323,7 @@ async def get_strategy_runs(
                     strategy=run.get("strategy", ""),
                     start_time=datetime.fromisoformat(run["start_time"])
                     if isinstance(run.get("start_time"), str)
-                    else run.get("start_time", datetime.utcnow()),
+                    else run.get("start_time", utcnow()),
                     end_time=datetime.fromisoformat(run["end_time"])
                     if isinstance(run.get("end_time"), str) and run.get("end_time")
                     else run.get("end_time"),
@@ -400,7 +401,7 @@ async def get_scan_summaries(
                 ScanSummary(
                     minute=datetime.fromisoformat(s["minute"])
                     if isinstance(s.get("minute"), str)
-                    else s.get("minute", datetime.utcnow()),
+                    else s.get("minute", utcnow()),
                     scan_count=s.get("scan_count", 0),
                     opportunities=s.get("opportunities", 0),
                     signals=s.get("signals", 0),

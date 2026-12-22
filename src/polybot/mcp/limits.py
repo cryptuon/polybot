@@ -25,6 +25,7 @@ from datetime import datetime
 
 from polybot.config import get_settings
 from polybot.mcp.audit import audit_log, audit_log_path
+from polybot.utils.time import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -90,12 +91,12 @@ class ToolCallRateLimiter:
 def count_trades_today(now: datetime | None = None) -> int:
     """Count today's (UTC) trade entries in the audit log.
 
-    Audit timestamps are naive UTC (``datetime.utcnow()``), so ``now`` is too.
+    Legacy audit timestamps without an offset are interpreted as UTC.
     A malformed line is skipped with a warning. An error reading the file is
     raised (``OSError`` or ``UnicodeDecodeError``), so the caller can refuse
     the trade instead of trusting a partial count.
     """
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     path = audit_log_path()
     if not path.exists():
         return 0
@@ -110,7 +111,7 @@ def count_trades_today(now: datetime | None = None) -> int:
                 entry = json.loads(line)
                 if entry.get("action") not in TRADE_TOOLS:
                     continue
-                day = datetime.fromisoformat(entry["timestamp"]).date()
+                day = as_utc(datetime.fromisoformat(entry["timestamp"])).date()
             except (ValueError, KeyError, TypeError, AttributeError):
                 skipped += 1
                 continue
@@ -131,7 +132,7 @@ async def record_trade(tool: str, arguments: dict) -> None:
         action=tool,
         tool=tool,
         arguments=arguments,
-        timestamp=datetime.utcnow(),
+        timestamp=utcnow(),
         raise_on_error=True,
     )
 
@@ -141,7 +142,7 @@ async def agent_daily_pnl(now: datetime | None = None) -> float:
     from polybot.db.sqlite_store import SQLiteStore
     from polybot.models.position import PositionStatus
 
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     store = SQLiteStore()
     await store.connect()
     try:
@@ -170,7 +171,7 @@ async def check_daily_loss_limit(tool: str, arguments: dict) -> str | None:
     limit = settings.mcp.daily_loss_limit_usd
     if tool not in TRADE_TOOLS or limit <= 0:
         return None
-    now = datetime.utcnow()
+    now = utcnow()
     try:
         pnl = await agent_daily_pnl(now)
     except Exception as e:
@@ -219,7 +220,7 @@ async def check_daily_trade_limit(tool: str, arguments: dict) -> str | None:
         logger.warning(message)
         return json.dumps({"error": message})
 
-    now = datetime.utcnow()
+    now = utcnow()
     try:
         count = count_trades_today(now)
     except (OSError, UnicodeDecodeError) as e:

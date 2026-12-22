@@ -17,6 +17,7 @@ from polybot.config import get_settings
 from polybot.db.analytics_store import AnalyticsStore
 from polybot.models.market import MarketSnapshot
 from polybot.models.trade import DailyStats, TradeStats
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -422,7 +423,7 @@ class DuckDBStore(AnalyticsStore):
         FROM strategy_stats
         WHERE date >= ?
         """
-        params: list[Any] = [datetime.utcnow().date() - timedelta(days=days)]
+        params: list[Any] = [utcnow().date() - timedelta(days=days)]
 
         if strategy:
             query += " AND strategy = ?"
@@ -476,7 +477,7 @@ class DuckDBStore(AnalyticsStore):
             INSERT INTO market_correlations (market_a, market_b, correlation, lookback_hours, calculated_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            [market_a, market_b, correlation, lookback_hours, datetime.utcnow()],
+            [market_a, market_b, correlation, lookback_hours, utcnow()],
         )
 
     def get_correlated_markets(
@@ -548,7 +549,7 @@ class DuckDBStore(AnalyticsStore):
         FROM strategy_stats
         WHERE date >= ?
         """
-        params: list[Any] = [datetime.utcnow().date() - timedelta(days=days)]
+        params: list[Any] = [utcnow().date() - timedelta(days=days)]
 
         if strategy:
             query += " AND strategy = ?"

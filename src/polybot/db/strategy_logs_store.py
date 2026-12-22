@@ -14,6 +14,7 @@ from typing import Any
 import duckdb
 
 from polybot.config import get_settings
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -393,7 +394,7 @@ class StrategyLogsStore:
             VALUES (nextval('strategy_runs_id_seq'), ?, ?, 'running', ?)
             RETURNING id
             """,
-            [strategy, datetime.utcnow(), config],
+            [strategy, utcnow(), config],
         ).fetchone()
 
         return result[0] if result else 0
@@ -424,7 +425,7 @@ class StrategyLogsStore:
                 status = ?
             WHERE id = ?
             """,
-            [datetime.utcnow(), scans, signals, entries, exits, errors, status, run_id],
+            [utcnow(), scans, signals, entries, exits, errors, status, run_id],
         )
 
     def get_runs(
@@ -515,7 +516,7 @@ class StrategyLogsStore:
         if not self._conn:
             raise RuntimeError("Database not connected")
 
-        minute = datetime.utcnow().replace(second=0, microsecond=0)
+        minute = utcnow().replace(second=0, microsecond=0)
 
         # Try to update existing
         result = self._conn.execute(
@@ -568,7 +569,7 @@ class StrategyLogsStore:
             WHERE strategy = ? AND minute >= ?
             ORDER BY minute DESC
             """,
-            [strategy, datetime.utcnow() - timedelta(hours=hours)],
+            [strategy, utcnow() - timedelta(hours=hours)],
         ).fetchall()
 
         return [
@@ -595,7 +596,7 @@ class StrategyLogsStore:
         if not self._conn:
             raise RuntimeError("Database not connected")
 
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = utcnow() - timedelta(days=days)
 
         result = self._conn.execute(
             "DELETE FROM strategy_logs WHERE timestamp < ? RETURNING id",
@@ -609,7 +610,7 @@ class StrategyLogsStore:
         if not self._conn:
             raise RuntimeError("Database not connected")
 
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = utcnow() - timedelta(days=days)
 
         result = self._conn.execute(
             "DELETE FROM scan_summaries WHERE minute < ? RETURNING minute",

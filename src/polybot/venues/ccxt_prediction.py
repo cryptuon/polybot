@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from polybot.utils.time import utcnow
 from polybot.venues.base import (
     Balance,
     BaseVenue,
@@ -43,7 +44,7 @@ def _ms_to_datetime(value: Any) -> datetime | None:
     if value is None:
         return None
     try:
-        return datetime.fromtimestamp(float(value) / 1000, tz=UTC).replace(tzinfo=None)
+        return datetime.fromtimestamp(float(value) / 1000, tz=UTC)
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -195,7 +196,7 @@ class CcxtPredictionVenue(BaseVenue):
         timestamp = (
             _ms_to_datetime(raw_ticker.get("timestamp"))
             or _ms_to_datetime(order_book.get("timestamp"))
-            or datetime.now(UTC).replace(tzinfo=None)
+            or utcnow()
         )
         return Ticker(
             symbol=symbol,

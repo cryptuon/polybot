@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from polybot.utils.time import utcnow
 from polybot.venues.types import (
     MarketType,
     OrderSide,
@@ -26,7 +27,7 @@ class Ticker:
     ask: float
     last: float | None = None
     volume_24h: float | None = None
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utcnow)
 
     @property
     def mid(self) -> float:
@@ -89,7 +90,7 @@ class OrderResult:
     filled_price: float | None = None
     error: str | None = None
     venue: VenueType | None = None
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utcnow)
     raw_response: dict[str, Any] | None = None
 
 
@@ -108,7 +109,7 @@ class Position:
     liquidation_price: float | None = None
     leverage: float = 1.0
     margin_type: str | None = None
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    updated_at: datetime = field(default_factory=utcnow)
 
     @property
     def notional_usd(self) -> float:
@@ -126,7 +127,7 @@ class Balance:
     total: float
     available: float
     locked: float = 0
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    updated_at: datetime = field(default_factory=utcnow)
 
 
 class BaseVenue(ABC):

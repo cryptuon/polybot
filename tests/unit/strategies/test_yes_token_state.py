@@ -8,7 +8,6 @@ not overwrite or block YES-side state.
 """
 
 import time
-from datetime import datetime
 from types import SimpleNamespace
 
 from polybot.models.market import Market
@@ -17,6 +16,7 @@ from polybot.models.position import Position
 from polybot.plugins.base import MarketContext, Prediction
 from polybot.strategies.ai_model import AIModelStrategy, AIPosition, CachedPrediction
 from polybot.strategies.poll_divergence import PollData, PollDivergenceStrategy
+from polybot.utils.time import utcnow
 
 
 def _update(market: str, token: str, mid: float, spread: float = 0.02) -> PriceUpdate:
@@ -71,7 +71,7 @@ def _poll_strategy(poll_probability: float) -> PollDivergenceStrategy:
         topic="Senate election polls",
         poll_probability=poll_probability,
         poll_sources=[],
-        fetched_at=datetime.utcnow(),
+        fetched_at=utcnow(),
         raw_summary="",
     )
     return strategy
@@ -123,7 +123,7 @@ def _ai_strategy(yes_probability: float) -> tuple[AIModelStrategy, _FakePlugin]:
     plugin = _FakePlugin(yes_probability)
     strategy._plugin = plugin  # type: ignore[assignment]
     strategy._sqlite = _store(_market("m1", "Will it rain?"))
-    strategy._last_model_update = datetime.utcnow()
+    strategy._last_model_update = utcnow()
     return strategy, plugin
 
 
@@ -156,7 +156,7 @@ async def test_ai_model_no_position_exit_uses_no_price() -> None:
     strategy, _ = _ai_strategy(0.40)
     strategy._predictions["m1"] = CachedPrediction(
         prediction=Prediction(yes_probability=0.40, confidence=0.9),
-        timestamp=datetime.utcnow(),
+        timestamp=utcnow(),
         market_price_at_prediction=0.50,
     )
     position = Position(market_id="m1", token_id="m1-no", side="NO", size=10, entry_price=0.50)
@@ -169,7 +169,7 @@ async def test_ai_model_no_position_holds_while_edge_remains() -> None:
     strategy, _ = _ai_strategy(0.40)
     strategy._predictions["m1"] = CachedPrediction(
         prediction=Prediction(yes_probability=0.40, confidence=0.9),
-        timestamp=datetime.utcnow(),
+        timestamp=utcnow(),
         market_price_at_prediction=0.50,
     )
     position = Position(market_id="m1", token_id="m1-no", side="NO", size=10, entry_price=0.45)
@@ -183,7 +183,7 @@ async def test_ai_model_exit_uses_recorded_outcome_when_position_side_is_buy() -
     strategy, _ = _ai_strategy(0.40)
     strategy._predictions["m1"] = CachedPrediction(
         prediction=Prediction(yes_probability=0.40, confidence=0.9),
-        timestamp=datetime.utcnow(),
+        timestamp=utcnow(),
         market_price_at_prediction=0.50,
     )
     strategy._ai_positions["m1"] = AIPosition(

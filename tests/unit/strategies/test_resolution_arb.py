@@ -1,11 +1,11 @@
 """ResolutionArbStrategy must only buy the token that wins the resolved outcome."""
 
 import time
-from datetime import datetime
 
 from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate, SignalAction
 from polybot.strategies.resolution_arb import MarketCheckResult, ResolutionArbStrategy
+from polybot.utils.time import utcnow
 
 MARKET_ID = "m1"
 YES_TOKEN = "yes1"
@@ -40,7 +40,7 @@ def _strategy(outcome: str) -> ResolutionArbStrategy:
     strategy._markets[MARKET_ID] = _market()
     strategy._check_cache[MARKET_ID] = MarketCheckResult(
         market_id=MARKET_ID,
-        checked_at=datetime.utcnow(),
+        checked_at=utcnow(),
         resolved=True,
         outcome=outcome,
         confidence=0.95,

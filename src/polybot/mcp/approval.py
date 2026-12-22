@@ -13,6 +13,7 @@ from enum import Enum
 from typing import Any
 
 from polybot.db.sqlite_store import approval_transaction
+from polybot.utils.time import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def _decode(row: sqlite3.Row) -> dict[str, Any]:
     record["arguments"] = json.loads(record["arguments"])
     for key in ("created_at", "expires_at", "approved_at"):
         if record[key] is not None:
-            record[key] = datetime.fromisoformat(record[key])
+            record[key] = as_utc(datetime.fromisoformat(record[key]))
     return record
 
 
@@ -62,8 +63,8 @@ async def submit_for_approval(
         "arguments": arguments,
         "agent_id": agent_id,
         "status": ApprovalStatus.PENDING.value,
-        "created_at": datetime.utcnow(),
-        "expires_at": expires_at,
+        "created_at": utcnow(),
+        "expires_at": as_utc(expires_at),
         "approved_by": None,
         "approved_at": None,
         "rejection_reason": None,
@@ -78,7 +79,7 @@ async def submit_for_approval(
                 **approval,
                 "arguments": json.dumps(arguments),
                 "created_at": approval["created_at"].isoformat(),
-                "expires_at": expires_at.isoformat(),
+                "expires_at": approval["expires_at"].isoformat(),
             },
         )
 
@@ -147,7 +148,7 @@ def _decide(
     # Acquire the write lock before checking the deadline. Commit before execution.
     with approval_transaction() as db:
         db.execute("BEGIN IMMEDIATE")
-        now = datetime.utcnow()
+        now = utcnow()
         row = db.execute("SELECT * FROM mcp_approvals WHERE id = ?", (approval_id,)).fetchone()
         if row is None:
             raise ValueError(f"Approval not found: {approval_id}")
@@ -195,7 +196,7 @@ def get_pending_approvals() -> list[dict[str, Any]]:
     with approval_transaction() as db:
         db.execute(
             "UPDATE mcp_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?",
-            (datetime.utcnow().isoformat(),),
+            (utcnow().isoformat(),),
         )
         return [
             _decode(row)

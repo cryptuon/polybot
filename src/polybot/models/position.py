@@ -1,9 +1,10 @@
 """Position data models."""
 
-from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from polybot.utils.time import UTCDateTime, utcnow
 
 
 class PositionStatus(str, Enum):
@@ -38,12 +39,11 @@ class Position(BaseModel):
     strategy: str | None = None
 
     # Timestamps
-    opened_at: datetime = Field(default_factory=datetime.utcnow)
-    closed_at: datetime | None = None
+    opened_at: UTCDateTime = Field(default_factory=utcnow)
+    closed_at: UTCDateTime | None = None
     exit_price: float | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @property
     def cost_basis(self) -> float:
@@ -94,7 +94,7 @@ class Position(BaseModel):
         self.unrealized_pnl = 0
         self.exit_price = exit_price
         self.status = PositionStatus.CLOSED
-        self.closed_at = datetime.utcnow()
+        self.closed_at = utcnow()
         return pnl
 
 

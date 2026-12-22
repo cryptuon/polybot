@@ -5,10 +5,10 @@ Wraps the existing PolymarketClient to implement the BaseVenue interface.
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from polybot.core.client import PolymarketClient
+from polybot.utils.time import utcnow
 from polybot.venues.base import (
     Balance,
     BaseVenue,
@@ -149,7 +149,7 @@ class PolymarketVenue(BaseVenue):
                 venue=VenueType.POLYMARKET,
                 bid=best_bid,
                 ask=best_ask,
-                timestamp=datetime.utcnow(),
+                timestamp=utcnow(),
             )
         except Exception as e:
             logger.warning(f"Failed to get orderbook for {symbol}: {e}")
@@ -205,7 +205,7 @@ class PolymarketVenue(BaseVenue):
         if self._shadow_mode:
             return OrderResult(
                 success=True,
-                order_id=f"shadow_{order.symbol}_{datetime.utcnow().timestamp()}",
+                order_id=f"shadow_{order.symbol}_{utcnow().timestamp()}",
                 client_order_id=order.client_order_id,
                 status=OrderStatus.FILLED,
                 filled_size=order.size,
