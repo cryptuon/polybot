@@ -1,0 +1,13 @@
+{
+  "title": "polybot - paper mode, no keys",
+  "cwd": "/tmp/pbdemo",
+  "steps": [
+    {"cmd": "# Fresh checkout, no wallet, no API keys: inspect the safe defaults"},
+    {"cmd": "${POLYBOT:-polybot} config", "show": "polybot config", "max_lines": 13},
+    {"cmd": "# Agents never switch modes themselves; a human sets the env and restarts"},
+    {"cmd": "${POLYBOT:-polybot} mcp mode live", "show": "polybot mcp mode live", "max_lines": 8},
+    {"cmd": "# Agent-proposed live trades wait in a queue only a human can clear"},
+    {"cmd": "${POLYBOT:-polybot} mcp pending", "show": "polybot mcp pending", "max_lines": 4},
+    {"cmd": "${POLYBOT:-polybot} ai plugins", "show": "polybot ai plugins", "max_lines": 14}
+  ]
+}
