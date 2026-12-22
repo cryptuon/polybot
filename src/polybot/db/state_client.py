@@ -15,6 +15,7 @@ from polybot.models.market import Market
 from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
 from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -346,7 +347,7 @@ class StateClient:
             error_message=data.get("error_message"),
             created_at=datetime.fromisoformat(data["created_at"])
             if data.get("created_at")
-            else datetime.utcnow(),
+            else utcnow(),
             filled_at=datetime.fromisoformat(data["filled_at"]) if data.get("filled_at") else None,
             cancelled_at=datetime.fromisoformat(data["cancelled_at"])
             if data.get("cancelled_at")
@@ -388,7 +389,7 @@ class StateClient:
             strategy=data.get("strategy"),
             opened_at=datetime.fromisoformat(data["opened_at"])
             if data.get("opened_at")
-            else datetime.utcnow(),
+            else utcnow(),
             closed_at=datetime.fromisoformat(data["closed_at"]) if data.get("closed_at") else None,
             exit_price=data.get("exit_price"),
         )
@@ -426,7 +427,7 @@ class StateClient:
             is_maker=data.get("is_maker", False),
             timestamp=datetime.fromisoformat(data["timestamp"])
             if data.get("timestamp")
-            else datetime.utcnow(),
+            else utcnow(),
         )
 
 

@@ -12,6 +12,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from polybot.utils.time import as_utc, utcnow
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,8 +59,8 @@ async def submit_for_approval(
         "arguments": arguments,
         "agent_id": agent_id,
         "status": ApprovalStatus.PENDING.value,
-        "created_at": datetime.utcnow(),
-        "expires_at": expires_at,
+        "created_at": utcnow(),
+        "expires_at": as_utc(expires_at),
         "approved_by": None,
         "approved_at": None,
         "rejection_reason": None,
@@ -97,7 +99,7 @@ async def approve_trade(approval_id: str, approved_by: str = "operator") -> dict
         raise ValueError(f"Approval is not pending: {approval['status']}")
 
     # Check expiration
-    if datetime.utcnow() > approval["expires_at"]:
+    if utcnow() > approval["expires_at"]:
         approval["status"] = ApprovalStatus.EXPIRED.value
         _save_approvals()
         raise ValueError("Approval has expired")
@@ -105,7 +107,7 @@ async def approve_trade(approval_id: str, approved_by: str = "operator") -> dict
     # Mark as approved
     approval["status"] = ApprovalStatus.APPROVED.value
     approval["approved_by"] = approved_by
-    approval["approved_at"] = datetime.utcnow()
+    approval["approved_at"] = utcnow()
 
     _save_approvals()
 
@@ -147,7 +149,7 @@ async def reject_trade(
     approval["status"] = ApprovalStatus.REJECTED.value
     approval["rejection_reason"] = reason
     approval["approved_by"] = rejected_by
-    approval["approved_at"] = datetime.utcnow()
+    approval["approved_at"] = utcnow()
 
     _save_approvals()
 
@@ -190,7 +192,7 @@ def get_approval(approval_id: str) -> dict[str, Any] | None:
 
 def _expire_old_approvals() -> None:
     """Mark expired approvals."""
-    now = datetime.utcnow()
+    now = utcnow()
     for approval in _pending_approvals.values():
         if approval["status"] == ApprovalStatus.PENDING.value and now > approval["expires_at"]:
             approval["status"] = ApprovalStatus.EXPIRED.value
@@ -283,10 +285,10 @@ def _load_approvals() -> None:
 
         # Convert ISO strings back to datetime
         for aid, approval in data.items():
-            approval["created_at"] = datetime.fromisoformat(approval["created_at"])
-            approval["expires_at"] = datetime.fromisoformat(approval["expires_at"])
+            approval["created_at"] = as_utc(datetime.fromisoformat(approval["created_at"]))
+            approval["expires_at"] = as_utc(datetime.fromisoformat(approval["expires_at"]))
             if approval.get("approved_at"):
-                approval["approved_at"] = datetime.fromisoformat(approval["approved_at"])
+                approval["approved_at"] = as_utc(datetime.fromisoformat(approval["approved_at"]))
             _pending_approvals[aid] = approval
     except Exception as e:
         logger.error(f"Failed to load approvals: {e}")

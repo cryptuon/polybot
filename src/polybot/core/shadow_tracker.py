@@ -10,6 +10,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from polybot.utils.time import utcnow
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,7 +54,7 @@ class ShadowPosition:
     def close(self, exit_price: float) -> float:
         """Close the position and calculate realized PnL."""
         self.exit_price = exit_price
-        self.exit_time = datetime.utcnow()
+        self.exit_time = utcnow()
         self.status = "closed"
 
         if self.side == "BUY":
@@ -245,7 +247,7 @@ class ShadowPositionTracker:
             self._trades[strategy] = []
             self._stats[strategy] = ShadowStrategyStats(
                 strategy=strategy,
-                start_time=datetime.utcnow(),
+                start_time=utcnow(),
             )
 
         # Update current prices for all positions of this token (for unrealized PnL)
@@ -278,7 +280,7 @@ class ShadowPositionTracker:
             price=signal_price,
             size=size,
             notional=fill_price * size,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             signal_reason=reason,
             signal_confidence=confidence,
             simulated_fill_price=fill_price,
@@ -352,7 +354,7 @@ class ShadowPositionTracker:
                             side=action,
                             size=remainder,
                             entry_price=fill_price,
-                            entry_time=datetime.utcnow(),
+                            entry_time=utcnow(),
                             current_price=market_price,
                         )
                         self._positions[strategy][pos_key] = position
@@ -408,7 +410,7 @@ class ShadowPositionTracker:
                     side=action,
                     size=size,
                     entry_price=fill_price,
-                    entry_time=datetime.utcnow(),
+                    entry_time=utcnow(),
                     current_price=market_price,
                 )
                 self._positions[strategy][pos_key] = position

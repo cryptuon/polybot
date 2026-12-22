@@ -33,6 +33,7 @@ from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 # =============================================================================
 # Configuration
@@ -97,11 +98,11 @@ class MarketPrice:
     ask: float
     mid: float
     spread: float
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    updated_at: datetime = field(default_factory=utcnow)
 
     def age_seconds(self) -> float:
         """Get age of this price in seconds."""
-        return (datetime.utcnow() - self.updated_at).total_seconds()
+        return (utcnow() - self.updated_at).total_seconds()
 
 
 @dataclass
@@ -326,7 +327,7 @@ class StatArbStrategy(BaseStrategy):
                 new_pairs[pair_key].last_signal_time = active_pair.last_signal_time
 
         self._pairs = new_pairs
-        self._last_pair_refresh = datetime.utcnow()
+        self._last_pair_refresh = utcnow()
         self._logger.info(f"Now tracking {len(self._pairs)} correlated pairs")
 
     async def scan(self, update: PriceUpdate) -> list[Signal]:
@@ -490,7 +491,7 @@ class StatArbStrategy(BaseStrategy):
             # =================================================================
 
             pair.entry_spread = spread
-            pair.entry_time = datetime.utcnow()
+            pair.entry_time = utcnow()
             pair.long_market_id = cheap_market
             pair.short_market_id = expensive_market
             pair.last_signal_time = now
@@ -580,7 +581,7 @@ class StatArbStrategy(BaseStrategy):
             ask=update.ask,
             mid=update.mid,
             spread=update.spread,
-            updated_at=datetime.utcnow(),
+            updated_at=utcnow(),
         )
         return True
 
@@ -593,7 +594,7 @@ class StatArbStrategy(BaseStrategy):
         if self._last_pair_refresh is None:
             return True
 
-        seconds_since_refresh = (datetime.utcnow() - self._last_pair_refresh).total_seconds()
+        seconds_since_refresh = (utcnow() - self._last_pair_refresh).total_seconds()
         return seconds_since_refresh > 1800  # 30 minutes
 
     async def should_exit(self, position: Position, update: PriceUpdate) -> bool:
@@ -658,7 +659,7 @@ class StatArbStrategy(BaseStrategy):
             # Exit condition 3: Time-based exit (24 hours max hold)
             # -----------------------------------------------------------------
             if pair.entry_time:
-                hours_open = (datetime.utcnow() - pair.entry_time).total_seconds() / 3600
+                hours_open = (utcnow() - pair.entry_time).total_seconds() / 3600
                 if hours_open > 24:
                     self._logger.info(
                         f"StatArb timeout: position open for {hours_open:.1f} hours, "
@@ -724,7 +725,7 @@ class StatArbStrategy(BaseStrategy):
                     "short_market": pair.short_market_id,
                     "entry_time": pair.entry_time.isoformat() if pair.entry_time else None,
                     "hours_open": (
-                        (datetime.utcnow() - pair.entry_time).total_seconds() / 3600
+                        (utcnow() - pair.entry_time).total_seconds() / 3600
                         if pair.entry_time
                         else None
                     ),

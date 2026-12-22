@@ -12,6 +12,7 @@ from polybot.api.schemas import (
 )
 from polybot.core.client import PolymarketClient
 from polybot.db.state_client import StateClient, get_state_client
+from polybot.utils.time import utcnow
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -157,7 +158,6 @@ async def cancel_order(
     client: StateClient = Depends(get_state_client),
 ) -> dict:
     """Cancel an order."""
-    from datetime import datetime
 
     from polybot.models.order import OrderStatus
 
@@ -178,7 +178,7 @@ async def cancel_order(
 
     # Update in database
     order.status = OrderStatus.CANCELLED
-    order.cancelled_at = datetime.utcnow()
+    order.cancelled_at = utcnow()
     await client.save_order(order)
 
     return {"message": "Order cancelled", "order_id": order_id}

@@ -16,6 +16,7 @@ from polybot.risk.models import (
     VenuePosition,
 )
 from polybot.risk.portfolio import PortfolioRisk
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +64,11 @@ class RiskManager:
 
         Args:
             settings: Application settings (loaded from env if not provided)
-            now: Clock returning the current UTC time (``datetime.utcnow`` by
+            now: Clock returning the current UTC time (``utcnow`` by
                 default; tests pass their own to move across a day boundary)
         """
         self._settings = settings or get_settings()
-        self._now = now or datetime.utcnow
+        self._now = now or utcnow
         risk_config = self._settings.risk
 
         # Configuration from settings

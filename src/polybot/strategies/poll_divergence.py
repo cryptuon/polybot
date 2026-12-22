@@ -21,6 +21,7 @@ from polybot.core.perplexity_client import PerplexityClient, get_perplexity_clie
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 
 @dataclass
@@ -161,7 +162,7 @@ class PollDivergenceStrategy(BaseStrategy):
 
         if poll_data:
             # Check if poll data is fresh
-            age_hours = (datetime.utcnow() - poll_data.fetched_at).total_seconds() / 3600
+            age_hours = (utcnow() - poll_data.fetched_at).total_seconds() / 3600
             if age_hours > self.poll_config.max_poll_age_hours:
                 poll_data = None
 
@@ -263,7 +264,7 @@ class PollDivergenceStrategy(BaseStrategy):
                 topic=topic,
                 poll_probability=poll_prob,
                 poll_sources=result.get("sources", []),
-                fetched_at=datetime.utcnow(),
+                fetched_at=utcnow(),
                 raw_summary=result.get("summary", ""),
             )
 
@@ -350,7 +351,7 @@ class PollDivergenceStrategy(BaseStrategy):
 
         if not poll_data:
             # No poll data - exit after some time
-            age = (datetime.utcnow() - position.opened_at).total_seconds() / 3600
+            age = (utcnow() - position.opened_at).total_seconds() / 3600
             if age > 24:  # Exit after 24 hours if no data
                 return True
             return False

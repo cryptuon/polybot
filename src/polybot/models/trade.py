@@ -1,10 +1,9 @@
 """Trade data models."""
 
-from datetime import datetime
-
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from polybot.models.order import OrderSide
+from polybot.utils.time import UTCDateTime, utcnow
 
 
 class Trade(BaseModel):
@@ -29,10 +28,9 @@ class Trade(BaseModel):
     is_maker: bool = False
 
     # Timestamp
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: UTCDateTime = Field(default_factory=utcnow)
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @property
     def net_value(self) -> float:
@@ -47,8 +45,8 @@ class TradeStats(BaseModel):
     """Trading statistics for a strategy or time period."""
 
     strategy: str | None = None
-    period_start: datetime | None = None
-    period_end: datetime | None = None
+    period_start: UTCDateTime | None = None
+    period_end: UTCDateTime | None = None
 
     # Counts
     total_trades: int = 0
@@ -96,7 +94,7 @@ class TradeStats(BaseModel):
 class DailyStats(BaseModel):
     """Daily trading statistics."""
 
-    date: datetime
+    date: UTCDateTime
     strategy: str | None = None
 
     trades: int = 0
@@ -106,5 +104,4 @@ class DailyStats(BaseModel):
     pnl: float = 0
     fees: float = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

@@ -27,6 +27,7 @@ from polybot.core.client import PolymarketClient
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 # -----------------------------------------------------------------------------
 # Data Classes
@@ -45,7 +46,7 @@ class WhalePosition:
     token_id: str  # YES or NO token
     size: float
     is_yes: bool  # True if YES token, False if NO
-    entry_time: datetime = field(default_factory=datetime.utcnow)
+    entry_time: datetime = field(default_factory=utcnow)
 
 
 @dataclass
@@ -332,7 +333,7 @@ class CopyTradeStrategy(BaseStrategy):
                         is_yes=is_yes,
                     )
 
-            whale.last_updated = datetime.utcnow()
+            whale.last_updated = utcnow()
 
             # Detect and handle position changes
             await self._detect_changes(whale, old_positions)
@@ -396,7 +397,7 @@ class CopyTradeStrategy(BaseStrategy):
         if market_id not in self._signal_cooldowns:
             return False
 
-        elapsed = (datetime.utcnow() - self._signal_cooldowns[market_id]).total_seconds()
+        elapsed = (utcnow() - self._signal_cooldowns[market_id]).total_seconds()
         return elapsed < self.copy_config.signal_cooldown_sec
 
     def _record_signal(self, market_id: str) -> None:
@@ -405,7 +406,7 @@ class CopyTradeStrategy(BaseStrategy):
         Args:
             market_id: Market we signaled for.
         """
-        self._signal_cooldowns[market_id] = datetime.utcnow()
+        self._signal_cooldowns[market_id] = utcnow()
 
     def _calculate_confidence(self, whale: WalletInfo) -> float:
         """Calculate dynamic confidence based on whale's track record.
@@ -468,7 +469,7 @@ class CopyTradeStrategy(BaseStrategy):
         signals: list[Signal] = []
 
         # Trigger periodic whale position scan
-        now = datetime.utcnow()
+        now = utcnow()
         if (
             self._last_scan is None
             or (now - self._last_scan).total_seconds() > self.copy_config.scan_interval_sec

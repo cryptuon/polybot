@@ -21,6 +21,7 @@ from polybot.core.perplexity_client import PerplexityClient, get_perplexity_clie
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 
 @dataclass
@@ -296,7 +297,7 @@ class CalendarSpreadStrategy(BaseStrategy):
                         relationship_type=result.get("relationship_type", "UNKNOWN"),
                         price_constraint=result.get("price_relationship", "none"),
                         confidence=result.get("confidence", 0),
-                        analyzed_at=datetime.utcnow(),
+                        analyzed_at=utcnow(),
                         reasoning=result.get("reasoning", ""),
                     )
 

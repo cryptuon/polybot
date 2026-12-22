@@ -33,6 +33,7 @@ from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 
 @dataclass
@@ -160,7 +161,7 @@ class ResolutionArbStrategy(BaseStrategy):
 
         # Filter: must be resolving soon
         if market.end_date:
-            hours_remaining = (market.end_date - datetime.utcnow()).total_seconds() / 3600
+            hours_remaining = (market.end_date - utcnow()).total_seconds() / 3600
             if hours_remaining < 0 or hours_remaining > self.res_config.max_hours_to_resolution:
                 return signals
 
@@ -210,7 +211,7 @@ class ResolutionArbStrategy(BaseStrategy):
             # Cache the result
             self._check_cache[market_id] = MarketCheckResult(
                 market_id=market_id,
-                checked_at=datetime.utcnow(),
+                checked_at=utcnow(),
                 resolved=result.get("resolved", False),
                 outcome=result.get("outcome", "UNKNOWN"),
                 confidence=result.get("confidence", 0.0),

@@ -21,6 +21,7 @@ from polybot.db.state_client import StateClient, get_state_client
 from polybot.models.market import MarketSnapshot
 from polybot.models.trade import DailyStats
 from polybot.services.base import BaseService
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -286,7 +287,7 @@ class AnalyticsService(BaseService):
     async def _handle_order_filled(self, data: dict[str, Any]) -> None:
         """Update metrics on order fill."""
         strategy = data.get("strategy", "unknown")
-        today = datetime.utcnow().date()
+        today = utcnow().date()
         key = f"{strategy}:{today}"
 
         if key not in self._daily_stats:
@@ -304,7 +305,7 @@ class AnalyticsService(BaseService):
         """Update metrics on position close."""
         strategy = data.get("strategy", "unknown")
         pnl = data.get("pnl", 0)
-        today = datetime.utcnow().date()
+        today = utcnow().date()
         key = f"{strategy}:{today}"
 
         if key not in self._daily_stats:
@@ -353,7 +354,7 @@ class AnalyticsService(BaseService):
             return
 
         # Get price history for each market
-        lookback = datetime.utcnow() - timedelta(hours=48)  # 48 hours for better sample
+        lookback = utcnow() - timedelta(hours=48)  # 48 hours for better sample
         price_data: dict[str, list[float]] = {}
         timestamps: dict[str, list[datetime]] = {}
 
@@ -661,7 +662,7 @@ class AnalyticsService(BaseService):
         if not self._duckdb:
             return []
 
-        start_time = datetime.utcnow() - timedelta(hours=hours)
+        start_time = utcnow() - timedelta(hours=hours)
         return self._duckdb.get_price_history(
             market_id=market_id,
             token_id=token_id,

@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 
 from polybot.risk.models import AssetClass, VenuePosition
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class VenueExposure:
         """
         key = self._position_key(position.symbol, position.token_id)
         self._positions[key] = position
-        self._last_update = datetime.utcnow()
+        self._last_update = utcnow()
         logger.debug(f"Updated position {key}: {position.size} @ {position.entry_price}")
 
     def remove_position(self, symbol: str, token_id: str | None = None) -> VenuePosition | None:
@@ -129,7 +130,7 @@ class VenueExposure:
         key = self._position_key(symbol, token_id)
         position = self._positions.pop(key, None)
         if position:
-            self._last_update = datetime.utcnow()
+            self._last_update = utcnow()
             logger.debug(f"Removed position {key}")
         return position
 
@@ -199,7 +200,7 @@ class VenueExposure:
                     # Update notional
                     position.notional_usd = position.size * new_price
 
-        self._last_update = datetime.utcnow()
+        self._last_update = utcnow()
 
     def update_position_price(
         self,
@@ -224,7 +225,7 @@ class VenueExposure:
                 else:
                     position.unrealized_pnl = -position.size * price_change
                 position.notional_usd = position.size * price
-            position.updated_at = datetime.utcnow()
+            position.updated_at = utcnow()
 
     # =========================================================================
     # PnL Tracking
