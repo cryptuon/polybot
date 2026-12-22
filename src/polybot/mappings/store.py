@@ -2,7 +2,6 @@
 
 import json
 import logging
-from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -14,6 +13,7 @@ from polybot.mappings.models import (
     MappingConfidence,
     UnderlyingInstrument,
 )
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ class MappingStore:
                 mapping.expiry_date,
                 instruments_json,
                 mapping.created_at,
-                datetime.utcnow(),
+                utcnow(),
                 mapping.classifier_version,
                 mapping.manual_override,
             ],
@@ -378,8 +378,8 @@ class MappingStore:
             threshold_direction=row[9],
             expiry_date=row[10],
             instruments=instruments,
-            created_at=row[12] or datetime.utcnow(),
-            updated_at=row[13] or datetime.utcnow(),
+            created_at=row[12] or utcnow(),
+            updated_at=row[13] or utcnow(),
             classifier_version=row[14],
             manual_override=row[15] or False,
         )

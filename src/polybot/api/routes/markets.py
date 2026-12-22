@@ -13,6 +13,7 @@ from polybot.api.schemas import (
 )
 from polybot.core.client import PolymarketClient
 from polybot.db.state_client import StateClient, get_state_client
+from polybot.utils.time import utcnow
 
 router = APIRouter(prefix="/markets", tags=["markets"])
 
@@ -106,7 +107,6 @@ async def get_orderbook(
     client: StateClient = Depends(get_state_client),
 ) -> OrderBookResponse:
     """Get orderbook for a market token."""
-    from datetime import datetime
 
     # Verify market exists
     market = await client.get_market(market_id)
@@ -150,5 +150,5 @@ async def get_orderbook(
         best_bid=best_bid,
         best_ask=best_ask,
         spread=spread,
-        timestamp=datetime.utcnow(),
+        timestamp=utcnow(),
     )

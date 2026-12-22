@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from polybot.config import get_settings
+from polybot.utils.time import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,7 @@ def get_audit_stats(days: int = 7) -> dict[str, Any]:
     """
     from datetime import timedelta
 
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = utcnow() - timedelta(days=days)
     audit_file = audit_log_path()
 
     if not audit_file.exists():
@@ -138,7 +139,7 @@ def get_audit_stats(days: int = 7) -> dict[str, Any]:
             for line in f:
                 if line.strip():
                     entry = json.loads(line)
-                    ts = datetime.fromisoformat(entry["timestamp"])
+                    ts = as_utc(datetime.fromisoformat(entry["timestamp"]))
                     if ts >= cutoff:
                         total += 1
                         tool = entry.get("tool", "unknown")

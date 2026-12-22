@@ -23,6 +23,7 @@ from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate
 from polybot.services.base import BaseService
 from polybot.strategies.fees import FeeSchedule
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -509,7 +510,7 @@ class ScannerService(BaseService):
 
     async def _store_snapshots(self) -> None:
         """Publish current prices as snapshots for analytics to store."""
-        now = datetime.utcnow()
+        now = utcnow()
 
         snapshots = []
         for token_id, prices in self._prices.items():

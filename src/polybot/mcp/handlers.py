@@ -6,7 +6,7 @@ Implements the actual logic for each MCP tool.
 import asyncio
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,7 @@ from polybot.config import get_settings
 from polybot.mcp.approval import submit_for_approval
 from polybot.mcp.limits import TRADE_TOOLS, check_daily_trade_limit, record_trade, trade_lock
 from polybot.strategies import STRATEGY_REGISTRY
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -270,9 +271,7 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
                 liquidity=market.liquidity,
                 end_date=market.end_date.isoformat() if market.end_date else None,
                 hours_remaining=(
-                    (market.end_date - datetime.utcnow()).total_seconds() / 3600
-                    if market.end_date
-                    else None
+                    (market.end_date - utcnow()).total_seconds() / 3600 if market.end_date else None
                 ),
                 tags=market.tags,
             )
@@ -631,7 +630,7 @@ async def _handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
             action="shadow_close",
             tool=name,
             arguments=arguments,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
         )
 
         client = StateClient()
@@ -694,7 +693,7 @@ async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
             approval = await submit_for_approval(
                 order_type="submit_order",
                 arguments=arguments,
-                expires_at=datetime.utcnow() + timedelta(seconds=settings.mcp.approval_timeout_sec),
+                expires_at=utcnow() + timedelta(seconds=settings.mcp.approval_timeout_sec),
             )
             return json.dumps(
                 {
@@ -759,7 +758,7 @@ async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
             approval = await submit_for_approval(
                 order_type="close_position",
                 arguments=arguments,
-                expires_at=datetime.utcnow() + timedelta(seconds=settings.mcp.approval_timeout_sec),
+                expires_at=utcnow() + timedelta(seconds=settings.mcp.approval_timeout_sec),
             )
             return json.dumps(
                 {

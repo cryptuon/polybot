@@ -20,6 +20,7 @@ from polybot.db.analytics_client import AnalyticsClient, get_analytics_client
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_runner_client import StrategyRunnerClient, get_strategy_runner_client
 from polybot.strategies import STRATEGY_REGISTRY
+from polybot.utils.time import utcnow
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
 
@@ -633,7 +634,6 @@ async def get_ai_prediction(
         plugin_config: JSON config for the plugin
     """
     import json
-    from datetime import datetime
 
     from polybot.plugins.base import MarketContext
     from polybot.plugins.example_plugin import get_all_plugins
@@ -672,9 +672,7 @@ async def get_ai_prediction(
         liquidity=market.liquidity,
         end_date=market.end_date.isoformat() if market.end_date else None,
         hours_remaining=(
-            (market.end_date - datetime.utcnow()).total_seconds() / 3600
-            if market.end_date
-            else None
+            (market.end_date - utcnow()).total_seconds() / 3600 if market.end_date else None
         ),
         tags=market.tags,
     )
@@ -729,7 +727,6 @@ async def batch_ai_predict(
         plugin_config: Plugin config JSON
     """
     import json
-    from datetime import datetime
 
     from polybot.plugins.base import MarketContext
     from polybot.plugins.example_plugin import get_all_plugins
@@ -766,9 +763,7 @@ async def batch_ai_predict(
             liquidity=market.liquidity,
             end_date=market.end_date.isoformat() if market.end_date else None,
             hours_remaining=(
-                (market.end_date - datetime.utcnow()).total_seconds() / 3600
-                if market.end_date
-                else None
+                (market.end_date - utcnow()).total_seconds() / 3600 if market.end_date else None
             ),
             tags=market.tags,
         )

@@ -32,6 +32,7 @@ from polybot.models.position import Position
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
 from polybot.plugins.example_plugin import get_all_plugins
 from polybot.strategies.base import BaseStrategy, StrategyConfig
+from polybot.utils.time import utcnow
 
 # =============================================================================
 # Configuration
@@ -92,7 +93,7 @@ class CachedPrediction:
 
     def age_seconds(self) -> float:
         """Get age of this prediction in seconds."""
-        return (datetime.utcnow() - self.timestamp).total_seconds()
+        return (utcnow() - self.timestamp).total_seconds()
 
     def age_hours(self) -> float:
         """Get age of this prediction in hours."""
@@ -128,7 +129,7 @@ class AIPosition:
     side: str
     entry_edge: float
     entry_confidence: float
-    entry_time: datetime = field(default_factory=datetime.utcnow)
+    entry_time: datetime = field(default_factory=utcnow)
 
 
 # =============================================================================
@@ -216,7 +217,7 @@ class AIModelStrategy(BaseStrategy):
         if self._plugin:
             await self._plugin.initialize(self.ai_config.plugin_config)
             self._logger.info(f"Loaded AI plugin: {self._plugin.name} v{self._plugin.version}")
-            self._last_model_update = datetime.utcnow()
+            self._last_model_update = utcnow()
         else:
             self._logger.error(f"Failed to load AI plugin: {plugin_name}")
 
@@ -490,9 +491,7 @@ class AIModelStrategy(BaseStrategy):
                 liquidity=market.liquidity,
                 end_date=market.end_date.isoformat() if market.end_date else None,
                 hours_remaining=(
-                    (market.end_date - datetime.utcnow()).total_seconds() / 3600
-                    if market.end_date
-                    else None
+                    (market.end_date - utcnow()).total_seconds() / 3600 if market.end_date else None
                 ),
                 tags=market.tags,
             )
@@ -502,7 +501,7 @@ class AIModelStrategy(BaseStrategy):
             # Cache the prediction
             self._predictions[market.id] = CachedPrediction(
                 prediction=prediction,
-                timestamp=datetime.utcnow(),
+                timestamp=utcnow(),
                 market_price_at_prediction=update.mid,
             )
 
@@ -534,7 +533,7 @@ class AIModelStrategy(BaseStrategy):
         if not cached:
             # No prediction cached, exit if position is old
             if ai_pos and ai_pos.entry_time:
-                hours_open = (datetime.utcnow() - ai_pos.entry_time).total_seconds() / 3600
+                hours_open = (utcnow() - ai_pos.entry_time).total_seconds() / 3600
                 if hours_open > 24:
                     self._logger.info(f"AI exit: no prediction and position open {hours_open:.1f}h")
                     self._cleanup_position(position.market_id)
@@ -556,7 +555,7 @@ class AIModelStrategy(BaseStrategy):
         # Apply time decay to entry edge
         hours_open = 0
         if ai_pos and ai_pos.entry_time:
-            hours_open = (datetime.utcnow() - ai_pos.entry_time).total_seconds() / 3600
+            hours_open = (utcnow() - ai_pos.entry_time).total_seconds() / 3600
 
         decayed_min_edge = max(
             self.ai_config.min_edge / 2,
@@ -612,7 +611,7 @@ class AIModelStrategy(BaseStrategy):
         if not self._plugin:
             return
 
-        now = datetime.utcnow()
+        now = utcnow()
 
         # Check update interval
         if self._last_model_update:
@@ -668,7 +667,7 @@ class AIModelStrategy(BaseStrategy):
                 "entry_edge": pos.entry_edge,
                 "entry_confidence": pos.entry_confidence,
                 "entry_time": pos.entry_time.isoformat(),
-                "hours_open": (datetime.utcnow() - pos.entry_time).total_seconds() / 3600,
+                "hours_open": (utcnow() - pos.entry_time).total_seconds() / 3600,
             }
             for market_id, pos in self._ai_positions.items()
         }

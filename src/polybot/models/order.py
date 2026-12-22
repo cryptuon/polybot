@@ -1,9 +1,10 @@
 """Order data models."""
 
-from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from polybot.utils.time import UTCDateTime, utcnow
 
 
 class OrderSide(str, Enum):
@@ -58,13 +59,12 @@ class Order(BaseModel):
     error_message: str | None = None
 
     # Timestamps
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime | None = None
-    filled_at: datetime | None = None
-    cancelled_at: datetime | None = None
+    created_at: UTCDateTime = Field(default_factory=utcnow)
+    updated_at: UTCDateTime | None = None
+    filled_at: UTCDateTime | None = None
+    cancelled_at: UTCDateTime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @property
     def remaining_size(self) -> float:
@@ -89,10 +89,9 @@ class OrderFill(BaseModel):
     fill_price: float
     fill_size: float
     fee: float = 0
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: UTCDateTime = Field(default_factory=utcnow)
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class OrderBook(BaseModel):
@@ -100,7 +99,7 @@ class OrderBook(BaseModel):
 
     market_id: str
     token_id: str
-    timestamp: datetime
+    timestamp: UTCDateTime
 
     bids: list[tuple[float, float]] = Field(
         default_factory=list, description="List of (price, size) tuples"

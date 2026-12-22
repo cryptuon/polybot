@@ -19,6 +19,7 @@ from polybot.models.market import Market
 from polybot.models.order import Order, OrderStatus
 from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -273,7 +274,7 @@ class SQLiteStore(StateStore):
                 market.end_date.isoformat() if market.end_date else None,
                 market.event_id,
                 json.dumps(market.tags),
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
             ),
         )
         await self._conn.commit()
@@ -363,7 +364,7 @@ class SQLiteStore(StateStore):
                 order.order_hash,
                 order.error_message,
                 order.created_at.isoformat(),
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 order.filled_at.isoformat() if order.filled_at else None,
                 order.cancelled_at.isoformat() if order.cancelled_at else None,
             ),
@@ -692,7 +693,7 @@ class SQLiteStore(StateStore):
             INSERT OR REPLACE INTO strategy_configs (name, enabled, shadow, config, updated_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (name, enabled, shadow, json.dumps(config), datetime.utcnow().isoformat()),
+            (name, enabled, shadow, json.dumps(config), utcnow().isoformat()),
         )
         await self._conn.commit()
 
@@ -787,7 +788,7 @@ class SQLiteStore(StateStore):
 
         # Preserve PnL already realized by partial sells and fees.
         realized_pnl += position.realized_pnl
-        now = datetime.utcnow()
+        now = utcnow()
         await self._conn.execute(
             """
             UPDATE positions SET

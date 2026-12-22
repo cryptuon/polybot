@@ -1,8 +1,8 @@
 """Market and Event data models."""
 
-from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field
 
-from pydantic import BaseModel, Field
+from polybot.utils.time import UTCDateTime
 
 
 class Tag(BaseModel):
@@ -51,16 +51,15 @@ class Market(BaseModel):
     resolution: str | None = None  # "YES", "NO", or None
 
     # Timestamps
-    end_date: datetime | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    end_date: UTCDateTime | None = None
+    created_at: UTCDateTime | None = None
+    updated_at: UTCDateTime | None = None
 
     # Relationships
     event_id: str | None = None
     tags: list[str] = Field(default_factory=list)
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @property
     def spread(self) -> float | None:
@@ -88,8 +87,8 @@ class Event(BaseModel):
     closed: bool = False
 
     # Timestamps
-    end_date: datetime | None = None
-    created_at: datetime | None = None
+    end_date: UTCDateTime | None = None
+    created_at: UTCDateTime | None = None
 
     # Related markets
     markets: list[Market] = Field(default_factory=list)
@@ -99,8 +98,7 @@ class Event(BaseModel):
     volume: float | None = None
     liquidity: float | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MarketSnapshot(BaseModel):
@@ -108,12 +106,11 @@ class MarketSnapshot(BaseModel):
 
     market_id: str
     token_id: str
-    timestamp: datetime
+    timestamp: UTCDateTime
     bid: float
     ask: float
     mid: float
     spread: float
     volume: float | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

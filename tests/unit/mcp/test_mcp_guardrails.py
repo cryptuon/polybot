@@ -1,7 +1,7 @@
 """Agents must not be able to approve their own trades or take strategies live."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +9,7 @@ import pytest
 
 from polybot.mcp import approval
 from polybot.mcp.handlers import handle_cli_tool
+from polybot.utils.time import utcnow
 
 
 async def _run_cli(**arguments: Any) -> dict[str, Any]:
@@ -75,7 +76,7 @@ async def test_cli_process_can_approve_trade_created_by_mcp_process(approvals_di
     created = await approval.submit_for_approval(
         order_type="submit_order",
         arguments={"market_id": "m", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=utcnow() + timedelta(minutes=5),
     )
     _simulate_new_process()
 
@@ -87,7 +88,7 @@ async def test_mcp_process_does_not_resurrect_approved_trade(approvals_dir: Path
     first = await approval.submit_for_approval(
         order_type="submit_order",
         arguments={"market_id": "m", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=utcnow() + timedelta(minutes=5),
     )
     mcp_memory = _simulate_new_process()
 
@@ -101,7 +102,7 @@ async def test_mcp_process_does_not_resurrect_approved_trade(approvals_dir: Path
     await approval.submit_for_approval(
         order_type="submit_order",
         arguments={"market_id": "m2", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=utcnow() + timedelta(minutes=5),
     )
 
     on_disk = json.loads((approvals_dir / "data" / "mcp_approvals.json").read_text())
