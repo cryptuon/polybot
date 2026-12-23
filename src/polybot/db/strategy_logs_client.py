@@ -182,6 +182,8 @@ class StrategyLogsClient:
         log_type: str | None = None,
         level: str | None = None,
         start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        market_id: str | None = None,
     ) -> int:
         """Get count of log entries matching criteria."""
         return await self._query(
@@ -191,6 +193,8 @@ class StrategyLogsClient:
                 "log_type": log_type,
                 "level": level,
                 "start_time": start_time.isoformat() if start_time else None,
+                "end_time": end_time.isoformat() if end_time else None,
+                "market_id": market_id,
             },
         )
 

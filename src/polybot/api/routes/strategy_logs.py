@@ -78,6 +78,7 @@ async def get_all_logs(
             log_type=log_type,
             level=level,
             start_time=start_time,
+            end_time=end_time,
         )
 
         return StrategyLogsResponse(
@@ -254,6 +255,8 @@ async def get_strategy_logs(
             log_type=log_type,
             level=level,
             start_time=start_time,
+            end_time=end_time,
+            market_id=market_id,
         )
 
         return StrategyLogsResponse(
