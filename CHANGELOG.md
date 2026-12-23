@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the human approval queue (#9).
 - `GET /api/markets` applies `search` and `tag` before paging, so later pages are no longer empty and
   `total` counts every match.
+- MCP approvals now use the SQLite state database so concurrent approvals execute at most once.
+  `polybot mcp pending` shows seconds remaining. Pending requests in the old JSON file must be resubmitted.
 - MCP guardrails `MCP_RATE_LIMIT_PER_MIN` and `MCP_MAX_DAILY_TRADES` are now enforced: tool calls over
   the per-minute limit and agent trades (`shadow_buy`, `shadow_sell`, `submit_order`) over the daily
   limit return an error and are audit-logged. Closing and cancelling stay available. The daily
