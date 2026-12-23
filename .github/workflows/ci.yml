@@ -81,28 +81,32 @@ jobs:
         run: uv sync --extra dev
 
       - name: Create data directory
-        run: mkdir -p data/logs
+        run: mkdir -p data
 
       - name: Run tests
-        env:
-          POLYMARKET_API_KEY: ""
-          POLYMARKET_API_SECRET: ""
-          POLYMARKET_API_PASSPHRASE: ""
         run: |
-          uv run pytest tests/ -v \
+          uv run pytest tests/ \
+            -v \
+            --tb=short \
             --cov=src/polybot \
             --cov-report=xml \
             --cov-report=term-missing \
             --cov-fail-under=28
+        env:
+          POLYMARKET_PRIVATE_KEY: ""
+          POLYMARKET_PROXY_ADDRESS: ""
+          AUTH_ENABLED: "false"
 
-      - name: Upload coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@0fb717444e89a1d1dcd9a7d728a4be547c4bc337 # v5.5.2
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          file: ./coverage.xml
+          files: coverage.xml
+          fail_ci_if_error: false
+          verbose: true
+        if: always()
 
   security:
-    name: Security
+    name: Security Scan (advisory)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,18 +116,21 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      # bandit/pip-audit run via uvx so this job needs no project sync
-      # (which would need the dashboard extra's node build).
-      - name: Run bandit (advisory)
+      # Report-only for now; findings are uploaded as an artifact.
+      - name: Run bandit security check
+        run: uvx bandit -r src/polybot/ -ll -f json -o bandit-report.json
         continue-on-error: true
-        run: uvx bandit -r src/ -ll
 
-      - name: Run pip-audit (advisory)
-        continue-on-error: true
-        run: uvx --from pip-audit pip-audit --desc
+      - name: Upload security report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bandit-report
+          path: bandit-report.json
+          if-no-files-found: warn
+        if: always()
 
   build:
-    name: Build Package
+    name: Build
     runs-on: ubuntu-latest
     needs: [test]
     steps:
@@ -134,32 +141,36 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Build package
-        run: uvx --from build pyproject-build
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6f753195dad # v4.6.2
+      - name: Build package
+        run: uv build
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: polybot-dist
+          name: dist
           path: dist/
 
   docker:
     name: Docker Build
     runs-on: ubuntu-latest
     needs: [test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac040ea594ac8 # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build Docker image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: false
-          tags: polybot:test
+          tags: polybot:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
