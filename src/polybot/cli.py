@@ -27,7 +27,12 @@ def setup_logging(level: str) -> None:
 
 @click.group()
 @click.version_option(version=__version__)
-@click.option("--log-level", default="INFO", help="Logging level")
+@click.option(
+    "--log-level",
+    default="INFO",
+    type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], case_sensitive=False),
+    help="Logging level",
+)
 def cli(log_level: str) -> None:
     """PolyBot - Polymarket Trading Bot.
 

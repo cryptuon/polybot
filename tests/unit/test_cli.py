@@ -34,6 +34,17 @@ def test_every_command_help(path: tuple[str, ...]) -> None:
     assert result.exit_code == 0, result.output
 
 
+def test_invalid_log_level_is_usage_error() -> None:
+    result = CliRunner().invoke(cli, ["--log-level", "BOGUS", "scanner", "--help"])
+    assert result.exit_code == 2, result.output
+    assert "Invalid value for '--log-level'" in result.output
+
+
+def test_log_level_is_case_insensitive() -> None:
+    result = CliRunner().invoke(cli, ["--log-level", "debug", "scanner", "--help"])
+    assert result.exit_code == 0, result.output
+
+
 def test_scanner_takes_no_positional_argument() -> None:
     result = CliRunner().invoke(cli, ["scanner", "--help"])
     assert result.exit_code == 0, result.output
