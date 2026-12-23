@@ -1,9 +1,11 @@
 """Pydantic schemas for API requests and responses."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from polybot.models.position import PositionSide
 
 # =============================================================================
 # Market Schemas
@@ -162,6 +164,8 @@ class PositionResponse(BaseModel):
     market_id: str
     token_id: str
     side: str
+    direction: PositionSide
+    outcome: Literal["YES", "NO"] | None
     size: float
     entry_price: float
     current_price: float | None = None

@@ -553,14 +553,17 @@ class AIModelStrategy(BaseStrategy):
         # -----------------------------------------------------------------
 
         # should_exit is called with the update for the position's own token,
-        # so update.mid is the YES price for a YES position and the NO price
-        # for a NO position. Prefer the outcome we recorded at entry: shared
-        # Position objects may carry the order side (BUY/SELL) instead.
-        side = ai_pos.side if ai_pos and ai_pos.token_id == position.token_id else position.side
-        if side == "YES":
-            current_edge = prediction.yes_probability - update.mid
-        else:
-            current_edge = prediction.no_probability - update.mid
+        # so update.mid is the YES price for a YES holding and the NO price for
+        # a NO holding. Prefer the outcome recorded at entry for this token.
+        outcome = (
+            ai_pos.side if ai_pos and ai_pos.token_id == position.token_id else position.outcome
+        )
+        current_edge = None
+        if outcome is not None:
+            probability = (
+                prediction.yes_probability if outcome == "YES" else prediction.no_probability
+            )
+            current_edge = position.direction.sign * (probability - update.mid)
 
         # Apply time decay to entry edge
         hours_open = 0
@@ -574,7 +577,7 @@ class AIModelStrategy(BaseStrategy):
             else self.ai_config.min_edge / 2,
         )
 
-        if current_edge < decayed_min_edge:
+        if current_edge is not None and current_edge < decayed_min_edge:
             self._logger.info(
                 f"AI exit: edge reduced to {current_edge * 100:.1f}% "
                 f"(min: {decayed_min_edge * 100:.1f}%)"

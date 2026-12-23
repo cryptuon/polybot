@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
+from polybot.models.order import OrderSide
 from polybot.models.position import Position
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
@@ -390,7 +391,7 @@ class SpreadFarmStrategy(BaseStrategy):
         if not quote:
             return
 
-        if side == "BUY":
+        if side == OrderSide.BUY:
             quote.inventory += size * price  # Track in USD terms
             quote.bid_pending = False
             quote.fills_count += 1
@@ -418,7 +419,7 @@ class SpreadFarmStrategy(BaseStrategy):
         if not quote:
             return
 
-        if side == "BUY":
+        if side == OrderSide.BUY:
             quote.bid_pending = False
         else:
             quote.ask_pending = False
@@ -435,7 +436,7 @@ class SpreadFarmStrategy(BaseStrategy):
         if not quote:
             return
 
-        if side == "BUY":
+        if side == OrderSide.BUY:
             quote.bid_pending = False
         else:
             quote.ask_pending = False

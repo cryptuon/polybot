@@ -39,7 +39,9 @@ async def list_positions(
                 id=p.id or 0,
                 market_id=p.market_id,
                 token_id=p.token_id,
-                side=p.side,
+                side=p.outcome or p.direction.entry_action,
+                direction=p.direction,
+                outcome=p.outcome,
                 size=p.size,
                 entry_price=p.entry_price,
                 current_price=p.current_price,
@@ -73,7 +75,9 @@ async def get_position(
         id=position.id or 0,
         market_id=position.market_id,
         token_id=position.token_id,
-        side=position.side,
+        side=position.outcome or position.direction.entry_action,
+        direction=position.direction,
+        outcome=position.outcome,
         size=position.size,
         entry_price=position.entry_price,
         current_price=position.current_price,
@@ -101,7 +105,7 @@ async def close_position(
         raise HTTPException(status_code=404, detail="Position not found")
 
     # Create closing order
-    close_side = "SELL" if position.side == "YES" else "BUY"
+    close_side = position.direction.close_action
 
     async with PolymarketClient() as client:
         try:
