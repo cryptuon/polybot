@@ -112,11 +112,11 @@ async def test_31st_tool_call_in_a_minute_is_refused_and_audited(
 
     for _ in range(limit):
         result = await server.run_tool_call("get_markets", {}, limiter)
-        assert json.loads(result[0].text) == {"ok": True}
+        assert json.loads(result.content[0].text) == {"ok": True}
 
     refused = await server.run_tool_call("get_markets", {}, limiter)
     assert isinstance(refused, CallToolResult)
-    assert refused.isError is True
+    assert refused.is_error is True
     assert "Rate limit exceeded" in refused.content[0].text
     assert len(calls) == limit
 
@@ -126,7 +126,8 @@ async def test_31st_tool_call_in_a_minute_is_refused_and_audited(
 
     clock.now += 60
     allowed = await server.run_tool_call("get_markets", {}, limiter)
-    assert json.loads(allowed[0].text) == {"ok": True}
+    assert allowed.is_error is False
+    assert json.loads(allowed.content[0].text) == {"ok": True}
 
 
 # -- daily trades -----------------------------------------------------------
@@ -310,7 +311,7 @@ async def test_submit_order_is_not_queued_when_its_audit_entry_cannot_be_written
 
     result = await server.run_tool_call("submit_order", SUBMIT_ORDER, ToolCallRateLimiter(0))
     assert isinstance(result, CallToolResult)
-    assert result.isError is True
+    assert result.is_error is True
     assert "Failed to write audit log" in result.content[0].text
     assert queued == []
 
