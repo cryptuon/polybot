@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spot. The bare word "nano" is left unmapped, since it also turns up in model names (#168).
 - `PriceUpdate` now carries the token's `outcome` (`YES` or `NO`), so strategies can tell
   the two tokens of a market apart (#26).
+- Optional OpenTelemetry traces for signal execution, MCP tools and LLM calls (`otel` extra).
 
 ### Changed
 - Migrated Polymarket positions, trades and leaderboard reads to Data API v2. Copy trading now
