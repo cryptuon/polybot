@@ -53,6 +53,8 @@ See the [roadmap board](https://github.com/orgs/cryptuon/projects/1), [ROADMAP.m
 
 ## How it works
 
+By default, paper buys start at the ask and sells at the bid, with 25 basis points of adverse slippage. Missing quotes fall back to the signal price. Realized PnL deducts price-dependent taker fees on entry and exit, using the market schedule or a fallback rate of 0.07. See [shadow mode settings](documentation/docs/user-guide/shadow-mode.md#fills-and-fees).
+
 Services talk over NNG (nanomsg-next-gen) sockets. Every signal goes through the risk manager, and the executor turns it into a **shadow (paper) fill unless a human has promoted that strategy to live**. If the shadow setting cannot be read, the executor treats the strategy as shadow. Agents reach the system only through the MCP server, and anything that would move real money waits in an approval queue that only a human can clear.
 
 ```mermaid

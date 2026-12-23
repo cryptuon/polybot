@@ -447,6 +447,13 @@ class ExecutorService(BaseService):
                 f"(reason: {signal.reason})"
             )
 
+            market = None
+            if self._state_client:
+                try:
+                    market = await self._state_client.get_market(signal.market_id)
+                except Exception as exc:
+                    self._logger.warning("Using shadow defaults for %s: %s", signal.market_id, exc)
+
             # Simulate the trade using shadow tracker
             shadow_trade = self._shadow_tracker.simulate_signal(
                 strategy=signal.strategy,
@@ -459,6 +466,7 @@ class ExecutorService(BaseService):
                 confidence=signal.confidence,
                 bid=signal.bid,
                 ask=signal.ask,
+                market=market,
             )
 
             # Get current shadow stats for this strategy

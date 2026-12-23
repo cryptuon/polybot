@@ -59,6 +59,21 @@ In shadow mode:
 - Signals are logged to the strategy logs database
 - **No orders are sent to the exchange**
 
+## Fills and fees
+
+Set these variables in `.env` and restart the executor to change paper trading assumptions.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `SHADOW_FILL_ASSUMPTION` | `cross_spread` | Buys use the ask and sells use the bid. Choose `passive` for the opposite quotes, `midpoint` for their average, or `signal_price` for the strategy price. |
+| `SHADOW_SLIPPAGE_BPS` | `25` | Increase buy prices and decrease sell prices by 0.25%. Set to zero to disable slippage. |
+| `SHADOW_APPLY_FEES` | `true` | Estimate taker fees for every fill, including passive simulations. |
+| `SHADOW_FEE_RATE` | `0.07` | Decimal rate used when the market fee schedule is unknown. |
+
+If a required quote is missing, the tracker starts from the signal price. After slippage it rounds to the nearest market tick when available and clamps the fill to the range 0–1. It assumes the full size fills without checking book depth.
+
+Each trade records a fee of `shares × rate × (price × (1 − price))^exponent` using the simulated fill price. The market schedule takes precedence, including a zero rate for fee-free markets. The fallback exponent is 1. Realized PnL deducts both entry and exit fees for the shares closed. Unrealized PnL excludes fees.
+
 ## Viewing Shadow Signals
 
 ### Dashboard

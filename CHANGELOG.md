@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrated Polymarket positions, trades and leaderboard reads to Data API v2. Copy trading now
   checks all pages of open positions and uses leaderboard volume measured in shares.
 - Updated PyPI package metadata in `pyproject.toml` to reflect the project's current alpha status (description, `Development Status :: 3 - Alpha`, and trimmed keywords).
+- Shadow trades now cross the spread by default, respect price bounds and known ticks, and deduct taker fees from realized PnL. Configure these assumptions with `SHADOW_*` settings (#39).
 
 ### Fixed
 - MCP paper orders use the executor's shadow tracker. Live tools use the `mcp_agent`
