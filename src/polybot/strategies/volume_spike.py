@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
-from polybot.models.position import Position
+from polybot.models.position import Position, PositionSide
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
 
@@ -296,7 +296,7 @@ class VolumeSpikeStrategy(BaseStrategy):
             return True
 
         # P&L based exits
-        if position.side == "BUY":
+        if position.direction is PositionSide.LONG:
             # We bought after DOWN spike, expecting UP reversion
             current_price = update.bid if update.bid else update.mid
             pnl_pct = (current_price - position.entry_price) / position.entry_price

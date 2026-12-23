@@ -547,11 +547,15 @@ class AIModelStrategy(BaseStrategy):
         # Exit condition 1: Edge disappeared
         # -----------------------------------------------------------------
 
-        if position.side == "YES":
-            current_edge = prediction.yes_probability - update.mid
-        else:
-            # For NO position, edge is inverted
-            current_edge = update.mid - prediction.yes_probability
+        # Updates are quotes for the held token, including for NO holdings.
+        current_edge = None
+        if position.outcome is not None:
+            probability = (
+                prediction.yes_probability
+                if position.outcome == "YES"
+                else prediction.no_probability
+            )
+            current_edge = position.direction.sign * (probability - update.mid)
 
         # Apply time decay to entry edge
         hours_open = 0
@@ -565,7 +569,7 @@ class AIModelStrategy(BaseStrategy):
             else self.ai_config.min_edge / 2,
         )
 
-        if current_edge < decayed_min_edge:
+        if current_edge is not None and current_edge < decayed_min_edge:
             self._logger.info(
                 f"AI exit: edge reduced to {current_edge * 100:.1f}% "
                 f"(min: {decayed_min_edge * 100:.1f}%)"

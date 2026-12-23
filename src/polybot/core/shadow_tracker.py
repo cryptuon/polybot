@@ -10,6 +10,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from polybot.models.position import PositionSide
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,7 +32,7 @@ class ShadowPosition:
     strategy: str
     market_id: str
     token_id: str
-    side: str  # "BUY" or "SELL"
+    direction: PositionSide
     size: float
     entry_price: float
     entry_time: datetime
@@ -44,10 +46,7 @@ class ShadowPosition:
     def update_price(self, price: float) -> None:
         """Update current price and unrealized PnL."""
         self.current_price = price
-        if self.side == "BUY":
-            self.unrealized_pnl = (price - self.entry_price) * self.size
-        else:
-            self.unrealized_pnl = (self.entry_price - price) * self.size
+        self.unrealized_pnl = self.direction.sign * (price - self.entry_price) * self.size
 
     def close(self, exit_price: float) -> float:
         """Close the position and calculate realized PnL."""
@@ -55,10 +54,7 @@ class ShadowPosition:
         self.exit_time = datetime.utcnow()
         self.status = "closed"
 
-        if self.side == "BUY":
-            self.realized_pnl = (exit_price - self.entry_price) * self.size
-        else:
-            self.realized_pnl = (self.entry_price - exit_price) * self.size
+        self.realized_pnl = self.direction.sign * (exit_price - self.entry_price) * self.size
 
         self.unrealized_pnl = 0.0
         return self.realized_pnl
@@ -67,10 +63,7 @@ class ShadowPosition:
         """Convert to dictionary."""
         # Calculate unrealized PnL dynamically to ensure accuracy
         if self.status == "open" and self.current_price > 0:
-            if self.side == "BUY":
-                unrealized = (self.current_price - self.entry_price) * self.size
-            else:
-                unrealized = (self.entry_price - self.current_price) * self.size
+            unrealized = self.direction.sign * (self.current_price - self.entry_price) * self.size
         else:
             unrealized = self.unrealized_pnl
 
@@ -79,7 +72,8 @@ class ShadowPosition:
             "strategy": self.strategy,
             "market_id": self.market_id,
             "token_id": self.token_id,
-            "side": self.side,
+            "side": self.direction.entry_action,
+            "direction": self.direction.value,
             "size": self.size,
             "entry_price": self.entry_price,
             "entry_time": self.entry_time.isoformat() if self.entry_time else None,
@@ -262,8 +256,12 @@ class ShadowPositionTracker:
         # Update existing positions with current price
         self.update_price(token_id, market_price)
 
-        # Calculate simulated fill price
-        fill_price = self._calculate_fill_price(signal_price, action, bid, ask)
+        pos_key = f"{market_id}:{token_id}"
+        existing_pos = self._positions[strategy].get(pos_key)
+        fill_action = action
+        if action == "CLOSE":
+            fill_action = existing_pos.direction.close_action if existing_pos else "SELL"
+        fill_price = self._calculate_fill_price(signal_price, fill_action, bid, ask)
 
         # Create trade record
         self._trade_counter += 1
@@ -274,7 +272,7 @@ class ShadowPositionTracker:
             strategy=strategy,
             market_id=market_id,
             token_id=token_id,
-            side=action if action != "CLOSE" else "SELL",  # CLOSE = SELL
+            side=fill_action,
             price=signal_price,
             size=size,
             notional=fill_price * size,
@@ -293,14 +291,10 @@ class ShadowPositionTracker:
         stats.total_volume += trade.notional
         stats.last_trade_time = trade.timestamp
 
-        # Handle position
-        pos_key = f"{market_id}:{token_id}"
-
         if action == "CLOSE":
             # Explicit close - close existing position
-            if pos_key in self._positions[strategy]:
-                position = self._positions[strategy][pos_key]
-                pnl = position.close(fill_price)
+            if existing_pos:
+                pnl = existing_pos.close(fill_price)
                 del self._positions[strategy][pos_key]
 
                 stats.total_realized_pnl += pnl
@@ -319,9 +313,9 @@ class ShadowPositionTracker:
                 )
         else:
             # BUY or SELL - check for opposing position first
-            existing_pos = self._positions[strategy].get(pos_key)
+            direction = PositionSide.LONG if action == "BUY" else PositionSide.SHORT
 
-            if existing_pos and existing_pos.side != action:
+            if existing_pos and existing_pos.direction is not direction:
                 # Opposing position exists - close or reduce it
                 if size >= existing_pos.size:
                     # Full close (and possibly open reverse)
@@ -337,7 +331,7 @@ class ShadowPositionTracker:
                         stats.largest_loss = min(stats.largest_loss, pnl)
 
                     logger.info(
-                        f"[SHADOW] {strategy} closed {existing_pos.side} position {pos_key}: "
+                        f"[SHADOW] {strategy} closed {existing_pos.direction.value} position {pos_key}: "
                         f"PnL=${pnl:.4f}, total=${stats.total_realized_pnl:.4f}"
                     )
 
@@ -349,7 +343,7 @@ class ShadowPositionTracker:
                             strategy=strategy,
                             market_id=market_id,
                             token_id=token_id,
-                            side=action,
+                            direction=direction,
                             size=remainder,
                             entry_price=fill_price,
                             entry_time=datetime.utcnow(),
@@ -363,10 +357,11 @@ class ShadowPositionTracker:
                     # Partial close - reduce existing position
                     close_size = size
                     # Calculate PnL for the closed portion
-                    if existing_pos.side == "BUY":
-                        pnl = (fill_price - existing_pos.entry_price) * close_size
-                    else:
-                        pnl = (existing_pos.entry_price - fill_price) * close_size
+                    pnl = (
+                        existing_pos.direction.sign
+                        * (fill_price - existing_pos.entry_price)
+                        * close_size
+                    )
 
                     existing_pos.size -= close_size
                     stats.total_realized_pnl += pnl
@@ -379,7 +374,7 @@ class ShadowPositionTracker:
                         stats.largest_loss = min(stats.largest_loss, pnl)
 
                     logger.info(
-                        f"[SHADOW] {strategy} reduced {existing_pos.side} by {close_size:.4f}: "
+                        f"[SHADOW] {strategy} reduced {existing_pos.direction.value} by {close_size:.4f}: "
                         f"PnL=${pnl:.4f}, remaining={existing_pos.size:.4f}"
                     )
 
@@ -387,7 +382,7 @@ class ShadowPositionTracker:
                     [p for p in self._positions[strategy].values() if p.status == "open"]
                 )
 
-            elif existing_pos and existing_pos.side == action:
+            elif existing_pos and existing_pos.direction is direction:
                 # Same direction - add to existing position (average in)
                 total_cost = existing_pos.entry_price * existing_pos.size + fill_price * size
                 existing_pos.size += size
@@ -405,7 +400,7 @@ class ShadowPositionTracker:
                     strategy=strategy,
                     market_id=market_id,
                     token_id=token_id,
-                    side=action,
+                    direction=direction,
                     size=size,
                     entry_price=fill_price,
                     entry_time=datetime.utcnow(),
@@ -507,10 +502,7 @@ class ShadowPositionTracker:
         total_unrealized = 0.0
         for p in self._positions.get(strategy, {}).values():
             if p.status == "open" and p.current_price > 0:
-                if p.side == "BUY":
-                    total_unrealized += (p.current_price - p.entry_price) * p.size
-                else:
-                    total_unrealized += (p.entry_price - p.current_price) * p.size
+                total_unrealized += p.direction.sign * (p.current_price - p.entry_price) * p.size
         stats.total_unrealized_pnl = total_unrealized
         stats.open_positions = len(
             [p for p in self._positions.get(strategy, {}).values() if p.status == "open"]

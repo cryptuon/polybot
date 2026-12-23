@@ -32,7 +32,7 @@ from polybot.models.messages import (
     SignalAction,
 )
 from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
-from polybot.models.position import Position, PositionStatus
+from polybot.models.position import Position, PositionSide, PositionStatus
 from polybot.models.trade import Trade
 from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manager
 from polybot.services.base import BaseService
@@ -197,7 +197,7 @@ class ExecutorService(BaseService):
                 asset_class=AssetClass.PREDICTION,
                 symbol=position.market_id,
                 token_id=position.token_id,
-                side="short" if position.side == "SELL" else "long",
+                side=position.direction,
                 size=position.size,
                 entry_price=position.entry_price,
                 current_price=mark,
@@ -626,7 +626,7 @@ class ExecutorService(BaseService):
             strategy=signal.strategy,
             market_id=signal.market_id,
             token_id=signal.token_id,
-            action=SignalAction.SELL if position.side == "YES" else SignalAction.BUY,
+            action=SignalAction(position.direction.close_action),
             price=signal.price,
             size=position.size,
             reason=f"Close: {signal.reason}",
@@ -803,10 +803,17 @@ class ExecutorService(BaseService):
                     position.size = float(old_size + size)
                     position.entry_price = float(cost / (old_size + size))
                 else:
+                    market = await self._state_client.get_market(trade.market_id)
+                    outcome = None
+                    if market and trade.token_id == market.outcome_yes_token:
+                        outcome = "YES"
+                    elif market and trade.token_id == market.outcome_no_token:
+                        outcome = "NO"
                     position = Position(
                         market_id=trade.market_id,
                         token_id=trade.token_id,
-                        side="YES",  # Outcome/direction normalization is tracked separately in #10.
+                        direction=PositionSide.LONG,
+                        outcome=outcome,
                         size=trade.size,
                         entry_price=trade.price,
                         strategy=trade.strategy,

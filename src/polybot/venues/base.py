@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from polybot.models.position import PositionSide
 from polybot.venues.types import (
     MarketType,
     OrderSide,
@@ -99,7 +100,7 @@ class Position:
 
     symbol: str
     venue: VenueType
-    side: str  # "long" or "short"
+    side: PositionSide
     size: float
     entry_price: float
     current_price: float | None = None

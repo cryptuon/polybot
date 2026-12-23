@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from polybot.core.client import PolymarketClient
+from polybot.models.position import PositionSide
 from polybot.venues.base import (
     Balance,
     BaseVenue,
@@ -328,7 +329,7 @@ class PolymarketVenue(BaseVenue):
             position = Position(
                 symbol=p.get("asset", ""),
                 venue=VenueType.POLYMARKET,
-                side="long" if size > 0 else "short",
+                side=PositionSide.LONG if size > 0 else PositionSide.SHORT,
                 size=abs(size),
                 entry_price=entry_price,
                 current_price=current_price,

@@ -19,7 +19,7 @@ from datetime import datetime
 from polybot.config import Settings
 from polybot.core.perplexity_client import PerplexityClient, get_perplexity_client
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
-from polybot.models.position import Position
+from polybot.models.position import Position, PositionSide
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
 
@@ -360,7 +360,7 @@ class PollDivergenceStrategy(BaseStrategy):
         poll_price = poll_data.poll_probability
         divergence = poll_price - market_price
 
-        if position.side == "BUY":
+        if position.direction is PositionSide.LONG:
             # We bought because polls > market
             # Exit if divergence closed or reversed
             if divergence < self.poll_config.min_divergence_pct / 2:
