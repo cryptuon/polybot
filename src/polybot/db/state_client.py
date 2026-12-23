@@ -97,6 +97,25 @@ class StateClient:
         data = await self._query("get_active_markets", {"limit": limit})
         return [self._dict_to_market(m) for m in data] if data else []
 
+    async def search_active_markets(
+        self,
+        search: str | None = None,
+        tag: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[Market], int]:
+        """Get a page of active markets matching the filters, and the total match count."""
+        data = await self._query(
+            "search_active_markets",
+            {
+                "search": search,
+                "tag": tag,
+                "limit": limit,
+                "offset": offset,
+            },
+        )
+        return [self._dict_to_market(m) for m in data["markets"]], data["total"]
+
     async def save_market(self, market: Market) -> None:
         """Save or update a market."""
         await self._query("save_market", {"market": self._market_to_dict(market)})

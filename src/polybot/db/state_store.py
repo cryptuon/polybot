@@ -77,6 +77,27 @@ class StateStore(ABC):
         """
         pass
 
+    @abstractmethod
+    async def search_active_markets(
+        self,
+        search: str | None = None,
+        tag: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[Market], int]:
+        """Get a page of active markets matching the filters.
+
+        Args:
+            search: Case-insensitive text to find in the question
+            tag: Exact tag to match
+            limit: Maximum markets to return
+            offset: Number of matching markets to skip
+
+        Returns:
+            Markets on the page and the total number of matches
+        """
+        pass
+
     # =========================================================================
     # Orders
     # =========================================================================
