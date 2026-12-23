@@ -3,6 +3,7 @@
 Uses pydantic-settings for type-safe configuration from environment variables.
 """
 
+from enum import Enum
 from pathlib import Path
 from typing import Literal
 
@@ -85,6 +86,30 @@ class CopyTradeConfig(BaseSettings):
 
     min_whale_balance: float = Field(default=100000.0, description="Min balance to track")
     proportional_size: float = Field(default=0.01, description="Proportion of whale trade")
+
+
+class ShadowFillAssumption(str, Enum):
+    """Price used before shadow slippage."""
+
+    SIGNAL_PRICE = "signal_price"
+    MIDPOINT = "midpoint"
+    CROSS_SPREAD = "cross_spread"
+    PASSIVE = "passive"
+
+    IMMEDIATE = SIGNAL_PRICE
+    AGGRESSIVE = CROSS_SPREAD
+    CONSERVATIVE = PASSIVE
+
+
+class ShadowConfig(BaseSettings):
+    """Paper execution assumptions."""
+
+    model_config = SettingsConfigDict(env_prefix="SHADOW_", env_file=".env", extra="ignore")
+
+    fill_assumption: ShadowFillAssumption = ShadowFillAssumption.CROSS_SPREAD
+    slippage_bps: float = Field(default=25, ge=0, le=10000)
+    apply_fees: bool = True
+    fee_rate: float = Field(default=0.07, ge=0, le=1)
 
 
 class RiskConfig(BaseSettings):
@@ -366,6 +391,7 @@ class Settings(BaseSettings):
     log: LogConfig = Field(default_factory=LogConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     cors: CORSConfig = Field(default_factory=CORSConfig)
+    shadow: ShadowConfig = Field(default_factory=ShadowConfig)
     mcp: MCPConfig = Field(default_factory=MCPConfig)
 
     # Multi-venue configurations

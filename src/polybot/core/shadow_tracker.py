@@ -7,19 +7,14 @@ Allows comparison of shadow vs real trading performance.
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from polybot.config import ShadowFillAssumption, get_settings
+from polybot.models.market import Market
+from polybot.strategies.fees import FeeSchedule
+
 logger = logging.getLogger(__name__)
-
-
-class ShadowFillAssumption(str, Enum):
-    """How to simulate order fills in shadow mode."""
-
-    IMMEDIATE = "immediate"  # Assume immediate fill at signal price
-    MIDPOINT = "midpoint"  # Fill at midpoint of bid/ask
-    AGGRESSIVE = "aggressive"  # Fill at worse price (ask for buy, bid for sell)
-    CONSERVATIVE = "conservative"  # Fill at better price (bid for buy, ask for sell)
 
 
 @dataclass
@@ -40,6 +35,7 @@ class ShadowPosition:
     exit_price: float | None = None
     exit_time: datetime | None = None
     realized_pnl: float = 0.0
+    entry_fee: float = 0.0
 
     def update_price(self, price: float) -> None:
         """Update current price and unrealized PnL."""
@@ -49,7 +45,7 @@ class ShadowPosition:
         else:
             self.unrealized_pnl = (self.entry_price - price) * self.size
 
-    def close(self, exit_price: float) -> float:
+    def close(self, exit_price: float, exit_fee: float = 0.0) -> float:
         """Close the position and calculate realized PnL."""
         self.exit_price = exit_price
         self.exit_time = datetime.utcnow()
@@ -60,6 +56,7 @@ class ShadowPosition:
         else:
             self.realized_pnl = (self.entry_price - exit_price) * self.size
 
+        self.realized_pnl -= self.entry_fee + exit_fee
         self.unrealized_pnl = 0.0
         return self.realized_pnl
 
@@ -109,6 +106,7 @@ class ShadowTrade:
     signal_confidence: float
     simulated_fill_price: float
     slippage: float = 0.0
+    fee: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -126,6 +124,7 @@ class ShadowTrade:
             "signal_confidence": self.signal_confidence,
             "simulated_fill_price": self.simulated_fill_price,
             "slippage": self.slippage,
+            "fee": self.fee,
         }
 
 
@@ -182,17 +181,23 @@ class ShadowPositionTracker:
 
     def __init__(
         self,
-        fill_assumption: ShadowFillAssumption = ShadowFillAssumption.IMMEDIATE,
-        slippage_bps: float = 0.0,  # Slippage in basis points
+        fill_assumption: ShadowFillAssumption = ShadowFillAssumption.CROSS_SPREAD,
+        slippage_bps: float = 25,
+        apply_fees: bool = True,
+        fee_rate: float = 0.07,
     ) -> None:
         """Initialize the tracker.
 
         Args:
             fill_assumption: How to simulate order fills
             slippage_bps: Additional slippage in basis points (100 bps = 1%)
+            apply_fees: Charge taker fees on simulated fills
+            fee_rate: Fallback rate when market fees are unknown
         """
         self._fill_assumption = fill_assumption
         self._slippage_bps = slippage_bps
+        self._apply_fees = apply_fees
+        self._fallback_schedule = FeeSchedule(rate=fee_rate)
 
         # Positions by strategy -> market:token -> position
         self._positions: dict[str, dict[str, ShadowPosition]] = {}
@@ -221,6 +226,7 @@ class ShadowPositionTracker:
         confidence: float = 0.0,
         bid: float | None = None,
         ask: float | None = None,
+        market: Market | None = None,
     ) -> ShadowTrade | None:
         """Simulate a trading signal and create shadow trade/position.
 
@@ -235,6 +241,7 @@ class ShadowPositionTracker:
             confidence: Signal confidence
             bid: Current bid price (for fill simulation)
             ask: Current ask price (for fill simulation)
+            market: Optional venue tick size and fee schedule
 
         Returns:
             ShadowTrade if simulated, None if rejected
@@ -262,8 +269,22 @@ class ShadowPositionTracker:
         # Update existing positions with current price
         self.update_price(token_id, market_price)
 
-        # Calculate simulated fill price
-        fill_price = self._calculate_fill_price(signal_price, action, bid, ask)
+        pos_key = f"{market_id}:{token_id}"
+        existing_pos = self._positions[strategy].get(pos_key)
+        side = action
+        if action == "CLOSE":
+            side = "BUY" if existing_pos and existing_pos.side == "SELL" else "SELL"
+            size = existing_pos.size if existing_pos else 0.0
+
+        fill_price = self._calculate_fill_price(
+            signal_price, side, bid, ask, market.tick_size if market else None
+        )
+        schedule = self._fallback_schedule
+        if market and market.fee_rate is not None:
+            schedule = FeeSchedule(
+                market.fee_rate, market.fee_exponent if market.fee_exponent is not None else 1.0
+            )
+        fee_per_share = schedule.taker_fee_per_share(fill_price) if self._apply_fees else 0.0
 
         # Create trade record
         self._trade_counter += 1
@@ -274,7 +295,7 @@ class ShadowPositionTracker:
             strategy=strategy,
             market_id=market_id,
             token_id=token_id,
-            side=action if action != "CLOSE" else "SELL",  # CLOSE = SELL
+            side=side,
             price=signal_price,
             size=size,
             notional=fill_price * size,
@@ -282,6 +303,7 @@ class ShadowPositionTracker:
             signal_reason=reason,
             signal_confidence=confidence,
             simulated_fill_price=fill_price,
+            fee=fee_per_share * size,
             slippage=abs(fill_price - signal_price),
         )
 
@@ -293,14 +315,10 @@ class ShadowPositionTracker:
         stats.total_volume += trade.notional
         stats.last_trade_time = trade.timestamp
 
-        # Handle position
-        pos_key = f"{market_id}:{token_id}"
-
         if action == "CLOSE":
             # Explicit close - close existing position
-            if pos_key in self._positions[strategy]:
-                position = self._positions[strategy][pos_key]
-                pnl = position.close(fill_price)
+            if existing_pos:
+                pnl = existing_pos.close(fill_price, trade.fee)
                 del self._positions[strategy][pos_key]
 
                 stats.total_realized_pnl += pnl
@@ -319,13 +337,11 @@ class ShadowPositionTracker:
                 )
         else:
             # BUY or SELL - check for opposing position first
-            existing_pos = self._positions[strategy].get(pos_key)
-
             if existing_pos and existing_pos.side != action:
                 # Opposing position exists - close or reduce it
                 if size >= existing_pos.size:
                     # Full close (and possibly open reverse)
-                    pnl = existing_pos.close(fill_price)
+                    pnl = existing_pos.close(fill_price, fee_per_share * existing_pos.size)
                     del self._positions[strategy][pos_key]
 
                     stats.total_realized_pnl += pnl
@@ -351,6 +367,7 @@ class ShadowPositionTracker:
                             token_id=token_id,
                             side=action,
                             size=remainder,
+                            entry_fee=fee_per_share * remainder,
                             entry_price=fill_price,
                             entry_time=datetime.utcnow(),
                             current_price=market_price,
@@ -368,6 +385,9 @@ class ShadowPositionTracker:
                     else:
                         pnl = (existing_pos.entry_price - fill_price) * close_size
 
+                    entry_fee = existing_pos.entry_fee * close_size / existing_pos.size
+                    existing_pos.entry_fee -= entry_fee
+                    pnl -= entry_fee + trade.fee
                     existing_pos.size -= close_size
                     stats.total_realized_pnl += pnl
 
@@ -390,6 +410,7 @@ class ShadowPositionTracker:
             elif existing_pos and existing_pos.side == action:
                 # Same direction - add to existing position (average in)
                 total_cost = existing_pos.entry_price * existing_pos.size + fill_price * size
+                existing_pos.entry_fee += trade.fee
                 existing_pos.size += size
                 existing_pos.entry_price = total_cost / existing_pos.size
                 existing_pos.current_price = market_price
@@ -407,6 +428,7 @@ class ShadowPositionTracker:
                     token_id=token_id,
                     side=action,
                     size=size,
+                    entry_fee=trade.fee,
                     entry_price=fill_price,
                     entry_time=datetime.utcnow(),
                     current_price=market_price,
@@ -430,51 +452,26 @@ class ShadowPositionTracker:
         action: str,
         bid: float | None,
         ask: float | None,
+        tick_size: float | None = None,
     ) -> float:
-        """Calculate simulated fill price based on assumption.
+        """Select a quote, apply adverse slippage and round to the venue tick."""
+        quote = None
+        if self._fill_assumption == ShadowFillAssumption.MIDPOINT:
+            if bid is not None and ask is not None:
+                quote = (bid + ask) / 2
+        elif self._fill_assumption == ShadowFillAssumption.CROSS_SPREAD:
+            quote = ask if action == "BUY" else bid
+        elif self._fill_assumption == ShadowFillAssumption.PASSIVE:
+            quote = bid if action == "BUY" else ask
 
-        Args:
-            signal_price: Original signal price
-            action: BUY, SELL, or CLOSE
-            bid: Current bid price
-            ask: Current ask price
-
-        Returns:
-            Simulated fill price
-        """
-        # Default to signal price
-        fill_price = signal_price
-
-        if self._fill_assumption == ShadowFillAssumption.IMMEDIATE:
-            fill_price = signal_price
-
-        elif self._fill_assumption == ShadowFillAssumption.MIDPOINT:
-            if bid and ask:
-                fill_price = (bid + ask) / 2
-
-        elif self._fill_assumption == ShadowFillAssumption.AGGRESSIVE:
-            # Worse execution: buy at ask, sell at bid
-            if action == "BUY":
-                fill_price = ask if ask else signal_price
-            else:
-                fill_price = bid if bid else signal_price
-
-        elif self._fill_assumption == ShadowFillAssumption.CONSERVATIVE:
-            # Better execution: buy at bid, sell at ask
-            if action == "BUY":
-                fill_price = bid if bid else signal_price
-            else:
-                fill_price = ask if ask else signal_price
-
-        # Apply slippage
-        if self._slippage_bps > 0:
-            slippage_pct = self._slippage_bps / 10000
-            if action == "BUY":
-                fill_price *= 1 + slippage_pct
-            else:
-                fill_price *= 1 - slippage_pct
-
-        return fill_price
+        price = signal_price if quote is None else quote
+        adjustment = self._slippage_bps / 10000
+        price *= 1 + adjustment if action == "BUY" else 1 - adjustment
+        if tick_size and tick_size > 0:
+            tick = Decimal(str(tick_size))
+            ticks = (Decimal(str(price)) / tick).to_integral_value(rounding=ROUND_HALF_UP)
+            price = float(ticks * tick)
+        return min(1.0, max(0.0, price))
 
     def update_price(self, token_id: str, price: float) -> None:
         """Update current price for a token.
@@ -644,8 +641,5 @@ def get_shadow_tracker() -> ShadowPositionTracker:
     """Get or create the global shadow position tracker."""
     global _shadow_tracker
     if _shadow_tracker is None:
-        _shadow_tracker = ShadowPositionTracker(
-            fill_assumption=ShadowFillAssumption.IMMEDIATE,  # Fill at signal price
-            slippage_bps=25,  # 0.25% slippage (realistic for limit orders)
-        )
+        _shadow_tracker = ShadowPositionTracker(**get_settings().shadow.model_dump())
     return _shadow_tracker

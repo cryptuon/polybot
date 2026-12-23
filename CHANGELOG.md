@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Updated PyPI package metadata in `pyproject.toml` to reflect the project's current alpha status (description, `Development Status :: 3 - Alpha`, and trimmed keywords).
+- Shadow trades now cross the spread by default, respect price bounds and known ticks, and deduct taker fees from realized PnL. Configure these assumptions with `SHADOW_*` settings (#39).
 
 ### Fixed
 - MCP guardrails `MCP_RATE_LIMIT_PER_MIN` and `MCP_MAX_DAILY_TRADES` are now enforced: tool calls over

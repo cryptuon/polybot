@@ -70,3 +70,49 @@ async def test_cache_expires_so_toggling_back_to_shadow_takes_effect(
     clock[0] += executor_module.SHADOW_CACHE_TTL_SEC + 0.1
     assert await executor._is_shadow_mode("arbitrage") is True
     assert state.calls == 2
+
+
+@pytest.mark.parametrize(("rate", "fee"), [(0.04, 0.025), (0.0, 0.0)])
+async def test_shadow_fill_uses_market_tick_and_fee_schedule(
+    executor: ExecutorService, rate: float, fee: float
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from polybot.core.shadow_tracker import ShadowPositionTracker
+    from polybot.db.state_client import StateClient
+    from polybot.models.market import Market
+    from polybot.models.messages import Signal, SignalAction
+    from polybot.services.state import StateService
+
+    state = AsyncMock()
+    state.get_strategy_config.return_value = {"shadow": True}
+    market = Market(
+        id="m",
+        question="Test?",
+        outcome_yes_token="yes",
+        outcome_no_token="no",
+        tick_size=0.01,
+        fee_rate=rate,
+        fee_exponent=2,
+    )
+    client = StateClient()
+    service = StateService()
+    stored = service._dict_to_market(client._market_to_dict(market))
+    state.get_market.return_value = client._dict_to_market(service._market_to_dict(stored))
+    executor._state_client = state
+    executor._shadow_tracker = ShadowPositionTracker()
+    await executor._execute_signal(
+        Signal(
+            strategy="alpha",
+            market_id="m",
+            token_id="yes",
+            action=SignalAction.BUY,
+            price=0.45,
+            size=10,
+            bid=0.4,
+            ask=0.5,
+        )
+    )
+    trade = executor._shadow_tracker.get_trades()[0]
+    assert trade["simulated_fill_price"] == 0.5
+    assert trade["fee"] == pytest.approx(fee)
