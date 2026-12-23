@@ -8,9 +8,17 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from mcp.server import Server
+import jsonschema
+from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+)
 
 from polybot.config import get_settings
 from polybot.mcp.audit import audit_log
@@ -29,12 +37,12 @@ logger = logging.getLogger(__name__)
 
 def _error_result(text: str) -> CallToolResult:
     """A tool result the client sees as a failure (``isError=True``)."""
-    return CallToolResult(content=[TextContent(type="text", text=text)], isError=True)
+    return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
 
 
 async def run_tool_call(
     name: str, arguments: dict[str, Any], limiter: ToolCallRateLimiter
-) -> list[TextContent] | CallToolResult:
+) -> CallToolResult:
     """Run one tool call with rate limiting and audit logging."""
     settings = get_settings()
 
@@ -64,7 +72,7 @@ async def run_tool_call(
 
     try:
         result = await handle_tool_call(name, arguments)
-        return [TextContent(type="text", text=result)]
+        return CallToolResult(content=[TextContent(type="text", text=result)])
     except PermissionError as e:
         error_msg = f"Permission denied: {e}"
         logger.warning(f"Tool {name} permission denied: {e}")
@@ -81,12 +89,10 @@ async def run_tool_call(
 
 def create_mcp_server() -> Server:
     """Create and configure the MCP server."""
-    server = Server("polybot")
     settings = get_settings()
     limiter = ToolCallRateLimiter(settings.mcp.rate_limit_per_min)
 
-    @server.list_tools()
-    async def list_tools() -> list[Tool]:
+    def available_tools() -> list[Tool]:
         """Return available tools based on configuration."""
         tools = []
 
@@ -110,12 +116,23 @@ def create_mcp_server() -> Server:
 
         return tools
 
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent] | CallToolResult:
-        """Handle tool calls with rate limiting and audit logging."""
-        return await run_tool_call(name, arguments, limiter)
+    async def list_tools(
+        ctx: ServerRequestContext, params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        return ListToolsResult(tools=available_tools())
 
-    return server
+    async def call_tool(ctx: ServerRequestContext, params: CallToolRequestParams) -> CallToolResult:
+        arguments = params.arguments or {}
+        # SDK 2.x no longer validates tool arguments before dispatch.
+        tool = next((t for t in available_tools() if t.name == params.name), None)
+        if tool is not None:
+            try:
+                jsonschema.validate(arguments, tool.input_schema)
+            except jsonschema.ValidationError as exc:
+                return _error_result(f"Input validation error: {exc.message}")
+        return await run_tool_call(params.name, arguments, limiter)
+
+    return Server("polybot", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 async def run_mcp_server() -> None:

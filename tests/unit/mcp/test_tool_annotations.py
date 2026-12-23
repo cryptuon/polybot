@@ -1,8 +1,11 @@
 """MCP clients can tell safe tools from calls that can place real orders."""
 
+import sys
 from typing import Any
 
-from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult
+from mcp.client import Client
+from mcp.client.session import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from polybot.mcp.server import create_mcp_server
 from polybot.mcp.tools import (
@@ -34,23 +37,23 @@ def test_every_tool_has_annotations() -> None:
 def test_read_only_tools_are_marked_read_only() -> None:
     for tool in [*get_readonly_tools(), *get_assessment_tools()]:
         assert tool.annotations is not None
-        assert tool.annotations.readOnlyHint is True
-        assert tool.annotations.destructiveHint is False
+        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.destructive_hint is False
 
 
 def test_live_tools_cannot_be_auto_approved_as_read_only() -> None:
     for tool in get_live_tools():
         assert tool.annotations is not None
-        assert tool.annotations.readOnlyHint is False
-        assert tool.annotations.destructiveHint is True
-        assert tool.annotations.openWorldHint is True
+        assert tool.annotations.read_only_hint is False
+        assert tool.annotations.destructive_hint is True
+        assert tool.annotations.open_world_hint is True
 
 
 def test_shadow_tools_are_not_destructive() -> None:
     for tool in get_shadow_tools():
         assert tool.annotations is not None
-        assert tool.annotations.readOnlyHint is False
-        assert tool.annotations.destructiveHint is False
+        assert tool.annotations.read_only_hint is False
+        assert tool.annotations.destructive_hint is False
 
 
 def test_cli_tools_that_can_trade_are_destructive() -> None:
@@ -58,34 +61,51 @@ def test_cli_tools_that_can_trade_are_destructive() -> None:
     for name in ("run_cli", "strategy_enable"):
         annotations = tools[name].annotations
         assert annotations is not None
-        assert annotations.readOnlyHint is False
-        assert annotations.destructiveHint is True
+        assert annotations.read_only_hint is False
+        assert annotations.destructive_hint is True
 
 
-async def _call(server: Any, name: str, arguments: dict[str, Any]) -> CallToolResult:
-    handler = server.request_handlers[CallToolRequest]
-    request = CallToolRequest(
-        method="tools/call",
-        params=CallToolRequestParams(name=name, arguments=arguments),
+async def test_stdio_lists_annotated_tools_and_flags_invalid_input() -> None:
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "polybot.cli", "mcp", "start"],
+        env={
+            "MCP_ENABLED": "true",
+            "MCP_AI_TRADING_MODE": "shadow",
+            "MCP_ALLOW_CLI_EXECUTION": "true",
+        },
     )
-    result = await handler(request)
-    assert isinstance(result.root, CallToolResult)
-    return result.root
+    async with stdio_client(server) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+        listed = await client.list_tools()
+        expected = [
+            *get_readonly_tools(),
+            *get_assessment_tools(),
+            *get_cli_tools(),
+            *get_shadow_tools(),
+        ]
+        assert [(t.name, t.annotations) for t in listed.tools] == [
+            (t.name, t.annotations) for t in expected
+        ]
+
+        result = await client.call_tool("get_market", {})
+        assert result.is_error is True
+        assert "market_id" in result.content[0].text
 
 
 async def test_unknown_tool_returns_is_error() -> None:
-    result = await _call(create_mcp_server(), "no_such_tool", {})
+    async with Client(create_mcp_server()) as client:
+        result = await client.call_tool("no_such_tool", {})
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "Unknown tool" in result.content[0].text
 
 
 async def test_forbidden_tool_returns_is_error() -> None:
-    result = await _call(
-        create_mcp_server(),
-        "strategy_set_shadow",
-        {"name": "arbitrage", "enabled": False},
-    )
+    async with Client(create_mcp_server()) as client:
+        result = await client.call_tool(
+            "strategy_set_shadow", {"name": "arbitrage", "enabled": False}
+        )
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "Permission denied" in result.content[0].text

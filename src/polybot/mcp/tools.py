@@ -20,40 +20,40 @@ logger = logging.getLogger(__name__)
 # MCP tool hints. Clients may use these to auto-approve safe calls and to
 # require confirmation for calls that can place orders or change live state.
 _READONLY_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=True,
-    destructiveHint=False,
-    idempotentHint=True,
-    openWorldHint=False,
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
 )
 _AI_READONLY_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=True,
-    destructiveHint=False,
-    idempotentHint=False,
-    openWorldHint=True,
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=True,
 )
 _SHADOW_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=False,
-    idempotentHint=False,
-    openWorldHint=False,
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=False,
 )
 _LIVE_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=True,
-    idempotentHint=False,
-    openWorldHint=True,
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=False,
+    open_world_hint=True,
 )
 _CLI_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=False,
-    idempotentHint=True,
-    openWorldHint=False,
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
 )
 _DANGEROUS_CLI_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=True,
-    idempotentHint=False,
-    openWorldHint=True,
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=False,
+    open_world_hint=True,
 )
 
 
@@ -69,7 +69,7 @@ def get_readonly_tools() -> list[Tool]:
             name="list_markets",
             annotations=_READONLY_ANNOTATIONS,
             description="List available prediction markets with current prices",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "limit": {
@@ -94,7 +94,7 @@ def get_readonly_tools() -> list[Tool]:
             name="get_market",
             annotations=_READONLY_ANNOTATIONS,
             description="Get detailed information about a specific market",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
@@ -106,7 +106,7 @@ def get_readonly_tools() -> list[Tool]:
             name="get_positions",
             annotations=_READONLY_ANNOTATIONS,
             description="List current open and closed positions",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "status": {
@@ -122,7 +122,7 @@ def get_readonly_tools() -> list[Tool]:
             name="get_orders",
             annotations=_READONLY_ANNOTATIONS,
             description="List order history",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "status": {
@@ -138,13 +138,13 @@ def get_readonly_tools() -> list[Tool]:
             name="get_strategies",
             annotations=_READONLY_ANNOTATIONS,
             description="List all trading strategies with their enabled/shadow status",
-            inputSchema={"type": "object", "properties": {}},
+            input_schema={"type": "object", "properties": {}},
         ),
         Tool(
             name="get_risk_status",
             annotations=_READONLY_ANNOTATIONS,
             description="Get current risk metrics, exposure, and limit utilization",
-            inputSchema={"type": "object", "properties": {}},
+            input_schema={"type": "object", "properties": {}},
         ),
         Tool(
             name="get_shadow_performance",
@@ -153,7 +153,7 @@ def get_readonly_tools() -> list[Tool]:
                 "Get trading performance from the daily strategy stats, summed over all "
                 "strategies. Shadow and live trades are not separated."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "days": {
@@ -168,7 +168,7 @@ def get_readonly_tools() -> list[Tool]:
             name="analyze_market",
             annotations=_AI_READONLY_ANNOTATIONS,
             description="Get AI prediction for a market using configured plugin",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID to analyze"},
@@ -187,7 +187,7 @@ def get_assessment_tools() -> list[Tool]:
             name="get_strategy_logs",
             annotations=_READONLY_ANNOTATIONS,
             description="Get strategy execution logs (signals, scans, errors)",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -205,7 +205,7 @@ def get_assessment_tools() -> list[Tool]:
             name="get_strategy_performance",
             annotations=_READONLY_ANNOTATIONS,
             description="Get detailed strategy performance metrics",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -218,7 +218,7 @@ def get_assessment_tools() -> list[Tool]:
             name="get_strategy_config",
             annotations=_READONLY_ANNOTATIONS,
             description="Get current strategy configuration parameters",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -230,7 +230,7 @@ def get_assessment_tools() -> list[Tool]:
             name="analyze_strategy",
             annotations=_AI_READONLY_ANNOTATIONS,
             description="Comprehensive AI analysis of strategy behavior with recommendations",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -247,7 +247,7 @@ def get_assessment_tools() -> list[Tool]:
             name="get_strategy_signals",
             annotations=_READONLY_ANNOTATIONS,
             description="Get recent signals generated by a strategy",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -260,7 +260,7 @@ def get_assessment_tools() -> list[Tool]:
             name="compare_strategies",
             annotations=_READONLY_ANNOTATIONS,
             description="Compare performance of all strategies side-by-side",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "days": {"type": "integer", "default": 30, "description": "Lookback period"},
@@ -271,7 +271,7 @@ def get_assessment_tools() -> list[Tool]:
             name="get_strategy_code",
             annotations=_READONLY_ANNOTATIONS,
             description="Read strategy source code for review (read-only)",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -283,7 +283,7 @@ def get_assessment_tools() -> list[Tool]:
             name="suggest_strategy_improvements",
             annotations=_AI_READONLY_ANNOTATIONS,
             description="Generate AI-powered improvement suggestions for a strategy",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "strategy": {"type": "string", "description": "Strategy name"},
@@ -307,7 +307,7 @@ def get_shadow_tools() -> list[Tool]:
             name="shadow_buy",
             annotations=_SHADOW_ANNOTATIONS,
             description="Submit a paper trade buy order (shadow mode)",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
@@ -326,7 +326,7 @@ def get_shadow_tools() -> list[Tool]:
             name="shadow_sell",
             annotations=_SHADOW_ANNOTATIONS,
             description="Submit a paper trade sell order (shadow mode)",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
@@ -345,7 +345,7 @@ def get_shadow_tools() -> list[Tool]:
             name="shadow_close_position",
             annotations=_SHADOW_ANNOTATIONS,
             description="Close a paper trading position",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "position_id": {"type": "string", "description": "Position ID to close"},
@@ -363,7 +363,7 @@ def get_live_tools() -> list[Tool]:
             name="submit_order",
             annotations=_LIVE_ANNOTATIONS,
             description="Submit a real trading order (may require approval)",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "market_id": {"type": "string", "description": "Market ID"},
@@ -397,7 +397,7 @@ def get_live_tools() -> list[Tool]:
             name="cancel_order",
             annotations=_LIVE_ANNOTATIONS,
             description="Cancel a pending order",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "order_id": {"type": "string", "description": "Order ID to cancel"},
@@ -409,7 +409,7 @@ def get_live_tools() -> list[Tool]:
             name="close_position",
             annotations=_LIVE_ANNOTATIONS,
             description="Close an open position",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "position_id": {"type": "string", "description": "Position ID to close"},
@@ -428,7 +428,7 @@ def get_cli_tools() -> list[Tool]:
             name="run_cli",
             annotations=_DANGEROUS_CLI_ANNOTATIONS,
             description="Execute a whitelisted polybot CLI command",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "command": {
@@ -452,7 +452,7 @@ def get_cli_tools() -> list[Tool]:
             name="strategy_enable",
             annotations=_DANGEROUS_CLI_ANNOTATIONS,
             description="Enable a trading strategy",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "name": {"type": "string", "description": "Strategy name"},
@@ -464,7 +464,7 @@ def get_cli_tools() -> list[Tool]:
             name="strategy_disable",
             annotations=_CLI_ANNOTATIONS,
             description="Disable a trading strategy",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "name": {"type": "string", "description": "Strategy name"},
@@ -479,7 +479,7 @@ def get_cli_tools() -> list[Tool]:
                 "Put a strategy into shadow (paper) mode. Agents can only enable "
                 "shadow mode; switching a strategy to live is reserved for a human."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "name": {"type": "string", "description": "Strategy name"},
@@ -492,13 +492,13 @@ def get_cli_tools() -> list[Tool]:
             name="get_config",
             annotations=_READONLY_ANNOTATIONS,
             description="Get current PolyBot configuration",
-            inputSchema={"type": "object", "properties": {}},
+            input_schema={"type": "object", "properties": {}},
         ),
         Tool(
             name="db_stats",
             annotations=_READONLY_ANNOTATIONS,
             description="Get database statistics and performance summary",
-            inputSchema={"type": "object", "properties": {}},
+            input_schema={"type": "object", "properties": {}},
         ),
     ]
 
