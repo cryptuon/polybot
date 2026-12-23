@@ -1,12 +1,21 @@
 """Agents must not be able to approve their own trades or take strategies live."""
 
+import asyncio
 import json
+import re
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
+from click.testing import CliRunner
 
+from polybot.cli import mcp_pending
+from polybot.config import get_settings
 from polybot.mcp import approval
 from polybot.mcp.handlers import handle_cli_tool
 
@@ -51,9 +60,9 @@ async def test_unknown_strategy_rejected_before_permission_check() -> None:
 
 
 @pytest.fixture
-def approvals_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def executions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(approval, "_pending_approvals", {})
+    monkeypatch.setattr(get_settings().database, "sqlite_path", tmp_path / "state.db")
     executed: list[dict[str, Any]] = []
 
     async def fake_execute(record: dict[str, Any]) -> dict[str, Any]:
@@ -61,50 +70,76 @@ def approvals_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         return {"success": True}
 
     monkeypatch.setattr(approval, "_execute_approved_trade", fake_execute)
-    return tmp_path
+    return executed
 
 
-def _simulate_new_process() -> dict[str, dict[str, Any]]:
-    """Swap in an empty in-memory store, as a fresh CLI process would have."""
-    stale = dict(approval._pending_approvals)
-    approval._pending_approvals.clear()
-    return stale
-
-
-async def test_cli_process_can_approve_trade_created_by_mcp_process(approvals_dir: Path) -> None:
+async def _submit() -> str:
     created = await approval.submit_for_approval(
         order_type="submit_order",
         arguments={"market_id": "m", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
         expires_at=datetime.utcnow() + timedelta(minutes=5),
     )
-    _simulate_new_process()
+    return created["id"]
 
-    result = await approval.approve_trade(created["id"], approved_by="cli_operator")
+
+async def test_cli_process_can_approve_trade_created_by_mcp_process(
+    executions: list, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trade_id = await _submit()
+    cli_dir = tmp_path / "cli"
+    cli_dir.mkdir()
+    monkeypatch.chdir(cli_dir)
+    pending = CliRunner().invoke(mcp_pending)
+    assert pending.exit_code == 0
+    assert trade_id in pending.output
+    assert re.search(r"\b\d+s\b", pending.output)
+    result = await approval.approve_trade(trade_id, approved_by="cli_operator")
     assert result["status"] == approval.ApprovalStatus.APPROVED.value
+    assert executions[0]["arguments"]["market_id"] == "m"
 
 
-async def test_mcp_process_does_not_resurrect_approved_trade(approvals_dir: Path) -> None:
-    first = await approval.submit_for_approval(
-        order_type="submit_order",
-        arguments={"market_id": "m", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
-    )
-    mcp_memory = _simulate_new_process()
-
-    # A human approves in a separate CLI process.
-    await approval.approve_trade(first["id"], approved_by="cli_operator")
-
-    # Back in the MCP process (stale memory still says "pending"), the agent
-    # submits another trade. The first one must stay approved on disk.
-    approval._pending_approvals.clear()
-    approval._pending_approvals.update(mcp_memory)
-    await approval.submit_for_approval(
-        order_type="submit_order",
-        arguments={"market_id": "m2", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
-    )
-
-    on_disk = json.loads((approvals_dir / "data" / "mcp_approvals.json").read_text())
-    assert on_disk[first["id"]]["status"] == approval.ApprovalStatus.APPROVED.value
+async def test_mcp_process_does_not_resurrect_approved_trade(executions: list) -> None:
+    first = await _submit()
+    await approval.approve_trade(first, approved_by="cli_operator")
+    second = await _submit()
+    assert [a["id"] for a in approval.get_pending_approvals()] == [second]
+    with closing(sqlite3.connect(get_settings().database.sqlite_path)) as db:
+        assert db.execute("SELECT status FROM mcp_approvals WHERE id = ?", (first,)).fetchone() == (
+            "approved",
+        )
     with pytest.raises(ValueError):
-        await approval.approve_trade(first["id"])
+        await approval.approve_trade(first)
+    assert len(executions) == 1
+
+
+async def test_concurrent_approvals_execute_once(executions: list) -> None:
+    trade_id = await _submit()
+    start = Barrier(2)
+
+    def approve() -> str:
+        start.wait(timeout=5)
+        try:
+            return asyncio.run(approval.approve_trade(trade_id))["status"]
+        except ValueError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(approve) for _ in range(2)]
+    assert sorted(f.result() for f in results) == ["Approval is not pending: approved", "approved"]
+    assert [a["id"] for a in executions] == [trade_id]
+
+
+async def test_expired_and_rejected_trades_cannot_execute(executions: list) -> None:
+    expired = await approval.submit_for_approval(
+        "submit_order", {}, datetime.utcnow() - timedelta(seconds=1)
+    )
+    with pytest.raises(ValueError, match="expired"):
+        await approval.approve_trade(expired["id"])
+    assert approval.get_approval(expired["id"])["status"] == "expired"
+    rejected = await _submit()
+    await approval.reject_trade(rejected, reason="cancelled")
+    with pytest.raises(ValueError, match="rejected"):
+        await approval.approve_trade(rejected)
+    assert approval.get_approval(rejected)["rejection_reason"] == "cancelled"
+    assert approval.get_pending_approvals() == []
+    assert executions == []

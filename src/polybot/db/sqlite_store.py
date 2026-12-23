@@ -7,6 +7,9 @@ Implements the StateStore interface for database abstraction.
 
 import json
 import logging
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,7 +25,24 @@ from polybot.models.trade import Trade
 
 logger = logging.getLogger(__name__)
 
-SCHEMA = """
+APPROVAL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS mcp_approvals (
+    id TEXT PRIMARY KEY,
+    order_type TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    approved_by TEXT,
+    approved_at TEXT,
+    rejection_reason TEXT
+);
+"""
+
+SCHEMA = (
+    APPROVAL_SCHEMA
+    + """
 -- Markets
 CREATE TABLE IF NOT EXISTS markets (
     id TEXT PRIMARY KEY,
@@ -143,6 +163,18 @@ CREATE INDEX IF NOT EXISTS idx_trades_market ON trades(market_id);
 CREATE INDEX IF NOT EXISTS idx_trades_timestamp ON trades(timestamp);
 CREATE INDEX IF NOT EXISTS idx_markets_active ON markets(active);
 """
+)
+
+
+@contextmanager
+def approval_transaction() -> Iterator[sqlite3.Connection]:
+    """Open the state DB for standalone MCP and CLI calls, even before service startup."""
+    path = get_settings().database.sqlite_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute(APPROVAL_SCHEMA)
+        yield db
 
 
 class SQLiteStore(StateStore):
