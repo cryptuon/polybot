@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Migrated Polymarket positions, trades and leaderboard reads to Data API v2. Copy trading now
+  checks all pages of open positions and uses leaderboard volume measured in shares.
 - Updated PyPI package metadata in `pyproject.toml` to reflect the project's current alpha status (description, `Development Status :: 3 - Alpha`, and trimmed keywords).
 
 ### Fixed

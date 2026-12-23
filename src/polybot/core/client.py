@@ -48,7 +48,7 @@ class PolymarketClient:
         settings = get_settings()
 
         self._gamma_url = settings.gamma_base_url
-        self._data_url = settings.data_base_url
+        self._data_url = f"{settings.data_base_url.rstrip('/')}/v2"
         self._rate_limiter = get_rate_limiter()
         self._http_client = httpx.AsyncClient(timeout=30.0)
 
@@ -388,18 +388,22 @@ class PolymarketClient:
 
     async def get_positions(self, address: str | None = None) -> list[dict[str, Any]]:
         """Get positions for an address."""
-        await self._rate_limiter.acquire(EndpointType.DATA_POSITIONS)
-
         addr = address or self._address
         if not addr:
             raise ValueError("Address required")
 
-        response = await self._http_client.get(
-            f"{self._data_url}/positions",
-            params={"user": addr},
-        )
-        response.raise_for_status()
-        return response.json()
+        positions: list[dict[str, Any]] = []
+        params = {"user": addr}
+        while True:
+            await self._rate_limiter.acquire(EndpointType.DATA_POSITIONS)
+            response = await self._http_client.get(f"{self._data_url}/positions", params=params)
+            response.raise_for_status()
+            page = response.json()
+            positions.extend(page["data"] or [])
+            cursor = page.get("pagination", {}).get("next_cursor")
+            if not cursor:
+                return positions
+            params = {"user": addr, "cursor": cursor}
 
     async def get_trades(
         self,
@@ -416,22 +420,22 @@ class PolymarketClient:
         if addr:
             params["user"] = addr
         if market:
-            params["market"] = market
+            params["condition"] = market
 
         response = await self._http_client.get(
             f"{self._data_url}/trades",
             params=params,
         )
         response.raise_for_status()
-        return response.json()
+        return response.json()["data"] or []
 
     async def get_leaderboard(self, limit: int = 100) -> list[dict[str, Any]]:
         """Get trader leaderboard."""
         await self._rate_limiter.acquire(EndpointType.DATA_GENERAL)
 
         response = await self._http_client.get(
-            f"{self._data_url}/v1/leaderboard",
+            f"{self._data_url}/leaderboard",
             params={"limit": limit},
         )
         response.raise_for_status()
-        return response.json()
+        return response.json()["data"] or []
