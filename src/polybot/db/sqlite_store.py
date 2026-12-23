@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS positions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     market_id TEXT NOT NULL,
     token_id TEXT NOT NULL,
-    side TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    outcome TEXT,
     size REAL NOT NULL,
     entry_price REAL NOT NULL,
     current_price REAL,
@@ -183,6 +184,28 @@ class SQLiteStore(StateStore):
         """
         if not self._conn:
             return
+
+        async with self._conn.execute("PRAGMA table_info(positions)") as cursor:
+            position_columns = {col["name"] for col in await cursor.fetchall()}
+        if "side" in position_columns:
+            # Prefer token metadata since older executors labelled every buy YES.
+            await self._conn.execute("BEGIN")
+            await self._conn.execute("ALTER TABLE positions RENAME COLUMN side TO direction")
+            await self._conn.execute("ALTER TABLE positions ADD COLUMN outcome TEXT")
+            await self._conn.execute(
+                """
+                UPDATE positions SET
+                    outcome = COALESCE(
+                        (SELECT CASE positions.token_id
+                            WHEN outcome_yes_token THEN 'YES'
+                            WHEN outcome_no_token THEN 'NO'
+                         END FROM markets WHERE markets.id = positions.market_id),
+                        CASE WHEN direction IN ('YES', 'NO') THEN direction END
+                    ),
+                    direction = CASE direction WHEN 'SELL' THEN 'short' ELSE 'long' END
+                """
+            )
+            await self._conn.commit()
 
         # Get existing columns in strategy_configs
         async with self._conn.execute("PRAGMA table_info(strategy_configs)") as cursor:
@@ -472,15 +495,16 @@ class SQLiteStore(StateStore):
             cursor = await self._conn.execute(
                 """
                 INSERT INTO positions (
-                    market_id, token_id, side, size, entry_price,
+                    market_id, token_id, direction, outcome, size, entry_price,
                     current_price, status, realized_pnl, unrealized_pnl,
                     strategy, opened_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     position.market_id,
                     position.token_id,
-                    position.side,
+                    position.direction.value,
+                    position.outcome,
                     position.size,
                     position.entry_price,
                     position.current_price,
@@ -517,7 +541,8 @@ class SQLiteStore(StateStore):
             id=row["id"],
             market_id=row["market_id"],
             token_id=row["token_id"],
-            side=row["side"],
+            direction=row["direction"],
+            outcome=row["outcome"],
             size=row["size"],
             entry_price=row["entry_price"],
             current_price=row["current_price"],
@@ -777,17 +802,7 @@ class SQLiteStore(StateStore):
         if not position or position.status != PositionStatus.OPEN:
             return None
 
-        # Calculate realized PnL. Live positions are recorded with side
-        # "YES"/"NO" (a long holding of that outcome token) and shadow
-        # positions with "BUY"/"SELL"; only "SELL" is a short.
-        if position.side != "SELL":
-            realized_pnl = (exit_price - position.entry_price) * position.size
-        else:
-            realized_pnl = (position.entry_price - exit_price) * position.size
-
-        # Preserve PnL already realized by partial sells and fees.
-        realized_pnl += position.realized_pnl
-        now = datetime.utcnow()
+        position.close(exit_price)
         await self._conn.execute(
             """
             UPDATE positions SET
@@ -798,8 +813,8 @@ class SQLiteStore(StateStore):
             (
                 PositionStatus.CLOSED.value,
                 exit_price,
-                realized_pnl,
-                now.isoformat(),
+                position.realized_pnl,
+                position.closed_at.isoformat(),
                 position_id,
             ),
         )

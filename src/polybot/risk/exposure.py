@@ -49,12 +49,12 @@ class VenueExposure:
     @property
     def long_exposure_usd(self) -> float:
         """Total long exposure."""
-        return sum(p.notional_usd for p in self._positions.values() if p.side == "long")
+        return sum(p.notional_usd for p in self._positions.values() if p.is_long)
 
     @property
     def short_exposure_usd(self) -> float:
         """Total short exposure (as positive value)."""
-        return sum(abs(p.notional_usd) for p in self._positions.values() if p.side == "short")
+        return sum(abs(p.notional_usd) for p in self._positions.values() if not p.is_long)
 
     @property
     def net_exposure_usd(self) -> float:
@@ -191,7 +191,7 @@ class VenueExposure:
                 # Recalculate unrealized PnL
                 if position.entry_price > 0:
                     price_change = new_price - position.entry_price
-                    if position.side == "long":
+                    if position.is_long:
                         position.unrealized_pnl = position.size * price_change
                     else:
                         position.unrealized_pnl = -position.size * price_change
@@ -219,7 +219,7 @@ class VenueExposure:
             position.current_price = price
             if position.entry_price > 0:
                 price_change = price - position.entry_price
-                if position.side == "long":
+                if position.is_long:
                     position.unrealized_pnl = position.size * price_change
                 else:
                     position.unrealized_pnl = -position.size * price_change

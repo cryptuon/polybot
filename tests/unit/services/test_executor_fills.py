@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from polybot.models.market import Market
 from polybot.models.messages import EventType, Signal, SignalAction
 from polybot.models.order import Order, OrderSide, OrderStatus
-from polybot.models.position import Position, PositionStatus
+from polybot.models.position import Position, PositionSide, PositionStatus
 from polybot.models.trade import Trade
 from polybot.risk.manager import RiskManager
 from polybot.services.executor import ExecutorService
@@ -20,6 +21,9 @@ class MemoryState:
         self.orders = {}
         self.trades = {}
         self.positions = {}
+
+    async def get_market(self, market_id: str) -> Market:
+        return Market(id=market_id, question="?", outcome_yes_token="yes", outcome_no_token="token")
 
     async def get_order(self, order_id: str) -> Order | None:
         return self.orders.get(order_id)
@@ -565,3 +569,15 @@ async def test_partial_position_restores_mark_and_exposure(executor: ExecutorSer
     assert risk["unrealized_pnl"] == pytest.approx(1.6)
     assert risk["total_exposure_usd"] == pytest.approx(4.8)
     assert risk["net_delta"] == 8
+
+
+@pytest.mark.parametrize(("token", "outcome"), [("yes", "YES"), ("token", "NO"), ("other", None)])
+async def test_buy_records_token_outcome(
+    executor: ExecutorService, token: str, outcome: str | None
+) -> None:
+    fill = trade(side=OrderSide.BUY)
+    fill.token_id = token
+    await executor._update_position(fill)
+    position = executor._state_client.positions[1]
+    assert position.direction is PositionSide.LONG
+    assert position.outcome == outcome

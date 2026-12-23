@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
-from polybot.models.position import Position
+from polybot.models.position import Position, PositionSide
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
 
@@ -271,7 +271,7 @@ class MomentumStrategy(BaseStrategy):
             return False
 
         # Calculate P&L
-        if position.side == "BUY":
+        if position.direction is PositionSide.LONG:
             current_value = update.bid if update.bid else update.mid
             pnl_pct = (current_value - position.entry_price) / position.entry_price
 

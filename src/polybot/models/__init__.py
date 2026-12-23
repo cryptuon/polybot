@@ -9,7 +9,7 @@ from polybot.models.messages import (
     SystemEvent,
 )
 from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
-from polybot.models.position import Position, PositionStatus
+from polybot.models.position import Position, PositionSide, PositionStatus
 from polybot.models.trade import Trade
 
 __all__ = [
@@ -21,6 +21,7 @@ __all__ = [
     "OrderStatus",
     "OrderType",
     "Position",
+    "PositionSide",
     "PositionStatus",
     "Trade",
     "PriceUpdate",

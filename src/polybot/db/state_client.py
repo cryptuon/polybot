@@ -13,7 +13,7 @@ from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
 from polybot.models.market import Market
 from polybot.models.order import Order, OrderSide, OrderStatus, OrderType
-from polybot.models.position import Position, PositionStatus
+from polybot.models.position import Position
 from polybot.models.trade import Trade
 
 logger = logging.getLogger(__name__)
@@ -355,43 +355,11 @@ class StateClient:
 
     def _position_to_dict(self, position: Position) -> dict[str, Any]:
         """Convert Position to dict."""
-        return {
-            "id": position.id,
-            "market_id": position.market_id,
-            "token_id": position.token_id,
-            "side": position.side,
-            "size": position.size,
-            "entry_price": position.entry_price,
-            "current_price": position.current_price,
-            "status": position.status.value,
-            "realized_pnl": position.realized_pnl,
-            "unrealized_pnl": position.unrealized_pnl,
-            "strategy": position.strategy,
-            "opened_at": position.opened_at.isoformat(),
-            "closed_at": position.closed_at.isoformat() if position.closed_at else None,
-            "exit_price": position.exit_price,
-        }
+        return position.model_dump(mode="json")
 
     def _dict_to_position(self, data: dict[str, Any]) -> Position:
         """Convert dict to Position."""
-        return Position(
-            id=data.get("id"),
-            market_id=data.get("market_id", ""),
-            token_id=data.get("token_id", ""),
-            side=data.get("side", "BUY"),
-            size=data.get("size", 0),
-            entry_price=data.get("entry_price", 0),
-            current_price=data.get("current_price"),
-            status=PositionStatus(data.get("status", "OPEN")),
-            realized_pnl=data.get("realized_pnl", 0),
-            unrealized_pnl=data.get("unrealized_pnl"),
-            strategy=data.get("strategy"),
-            opened_at=datetime.fromisoformat(data["opened_at"])
-            if data.get("opened_at")
-            else datetime.utcnow(),
-            closed_at=datetime.fromisoformat(data["closed_at"]) if data.get("closed_at") else None,
-            exit_price=data.get("exit_price"),
-        )
+        return Position.model_validate(data)
 
     def _trade_to_dict(self, trade: Trade) -> dict[str, Any]:
         """Convert Trade to dict."""
