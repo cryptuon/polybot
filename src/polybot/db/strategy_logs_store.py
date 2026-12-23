@@ -342,6 +342,8 @@ class StrategyLogsStore:
         log_type: LogType | None = None,
         level: LogLevel | None = None,
         start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        market_id: str | None = None,
     ) -> int:
         """Get count of log entries matching criteria."""
         if not self._conn:
@@ -362,6 +364,12 @@ class StrategyLogsStore:
         if start_time:
             query += " AND timestamp >= ?"
             params.append(start_time)
+        if end_time:
+            query += " AND timestamp <= ?"
+            params.append(end_time)
+        if market_id:
+            query += " AND market_id = ?"
+            params.append(market_id)
 
         result = self._conn.execute(query, params).fetchone()
         return result[0] if result else 0

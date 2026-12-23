@@ -214,12 +214,15 @@ class StrategyLogsService(BaseService):
         start_time = (
             datetime.fromisoformat(params["start_time"]) if params.get("start_time") else None
         )
+        end_time = datetime.fromisoformat(params["end_time"]) if params.get("end_time") else None
 
         return self._store.get_log_count(
             strategy=params.get("strategy"),
             log_type=log_type,
             level=level,
             start_time=start_time,
+            end_time=end_time,
+            market_id=params.get("market_id"),
         )
 
     # =========================================================================
