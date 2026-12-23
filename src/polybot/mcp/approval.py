@@ -6,11 +6,13 @@ for human approval before execution.
 
 import json
 import logging
+import sqlite3
 import uuid
 from datetime import datetime
 from enum import Enum
-from pathlib import Path
 from typing import Any
+
+from polybot.db.sqlite_store import approval_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +26,13 @@ class ApprovalStatus(str, Enum):
     EXPIRED = "expired"
 
 
-# In-memory pending approvals (in production, use database)
-_pending_approvals: dict[str, dict[str, Any]] = {}
+def _decode(row: sqlite3.Row) -> dict[str, Any]:
+    record = dict(row)
+    record["arguments"] = json.loads(record["arguments"])
+    for key in ("created_at", "expires_at", "approved_at"):
+        if record[key] is not None:
+            record[key] = datetime.fromisoformat(record[key])
+    return record
 
 
 async def submit_for_approval(
@@ -45,10 +52,6 @@ async def submit_for_approval(
     Returns:
         Approval record with ID
     """
-    # Merge state written by other processes (e.g. the CLI) before saving,
-    # otherwise this process would overwrite their approvals/rejections.
-    _load_approvals()
-
     approval_id = str(uuid.uuid4())[:8]
 
     approval = {
@@ -64,10 +67,18 @@ async def submit_for_approval(
         "rejection_reason": None,
     }
 
-    _pending_approvals[approval_id] = approval
-
-    # Also persist to file for durability
-    _save_approvals()
+    with approval_transaction() as db:
+        db.execute(
+            """INSERT INTO mcp_approvals
+               (id, order_type, arguments, agent_id, status, created_at, expires_at)
+               VALUES (:id, :order_type, :arguments, :agent_id, :status, :created_at, :expires_at)""",
+            {
+                **approval,
+                "arguments": json.dumps(arguments),
+                "created_at": approval["created_at"].isoformat(),
+                "expires_at": expires_at.isoformat(),
+            },
+        )
 
     logger.info(f"Trade submitted for approval: {approval_id}")
 
@@ -84,30 +95,7 @@ async def approve_trade(approval_id: str, approved_by: str = "operator") -> dict
     Returns:
         Updated approval record
     """
-    # The approval was most likely created by another process (the MCP
-    # server); read the shared file first.
-    _load_approvals()
-
-    if approval_id not in _pending_approvals:
-        raise ValueError(f"Approval not found: {approval_id}")
-
-    approval = _pending_approvals[approval_id]
-
-    if approval["status"] != ApprovalStatus.PENDING.value:
-        raise ValueError(f"Approval is not pending: {approval['status']}")
-
-    # Check expiration
-    if datetime.utcnow() > approval["expires_at"]:
-        approval["status"] = ApprovalStatus.EXPIRED.value
-        _save_approvals()
-        raise ValueError("Approval has expired")
-
-    # Mark as approved
-    approval["status"] = ApprovalStatus.APPROVED.value
-    approval["approved_by"] = approved_by
-    approval["approved_at"] = datetime.utcnow()
-
-    _save_approvals()
+    approval = _decide(approval_id, ApprovalStatus.APPROVED, approved_by)
 
     # Execute the trade
     result = await _execute_approved_trade(approval)
@@ -132,69 +120,68 @@ async def reject_trade(
     Returns:
         Updated approval record
     """
-    # The approval was most likely created by another process (the MCP
-    # server); read the shared file first.
-    _load_approvals()
-
-    if approval_id not in _pending_approvals:
-        raise ValueError(f"Approval not found: {approval_id}")
-
-    approval = _pending_approvals[approval_id]
-
-    if approval["status"] != ApprovalStatus.PENDING.value:
-        raise ValueError(f"Approval is not pending: {approval['status']}")
-
-    approval["status"] = ApprovalStatus.REJECTED.value
-    approval["rejection_reason"] = reason
-    approval["approved_by"] = rejected_by
-    approval["approved_at"] = datetime.utcnow()
-
-    _save_approvals()
+    approval = _decide(approval_id, ApprovalStatus.REJECTED, rejected_by, reason)
 
     logger.info(f"Trade rejected: {approval_id} - {reason}")
 
     return approval
 
 
+def _decide(
+    approval_id: str, status: ApprovalStatus, operator: str, reason: str | None = None
+) -> dict[str, Any]:
+    # Acquire the write lock before checking the deadline. Commit before execution.
+    with approval_transaction() as db:
+        db.execute("BEGIN IMMEDIATE")
+        now = datetime.utcnow()
+        row = db.execute("SELECT * FROM mcp_approvals WHERE id = ?", (approval_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Approval not found: {approval_id}")
+        approval = _decode(row)
+        if now > approval["expires_at"]:
+            status = ApprovalStatus.EXPIRED
+        expired = status == ApprovalStatus.EXPIRED
+        approval.update(
+            status=status.value,
+            approved_by=None if expired else operator,
+            approved_at=None if expired else now,
+            rejection_reason=None if expired else reason,
+        )
+        changed = db.execute(
+            """UPDATE mcp_approvals
+               SET status = :status, approved_by = :approved_by, approved_at = :approved_at,
+                   rejection_reason = :rejection_reason
+               WHERE id = :id AND status = 'pending'""",
+            {**approval, "approved_at": None if expired else now.isoformat()},
+        )
+        if changed.rowcount != 1:
+            raise ValueError(f"Approval is not pending: {row['status']}")
+
+    if expired:
+        raise ValueError("Approval has expired")
+    return approval
+
+
 def get_pending_approvals() -> list[dict[str, Any]]:
-    """Get all pending approvals.
-
-    Returns:
-        List of pending approval records
-    """
-    _load_approvals()
-    _expire_old_approvals()
-
-    pending = [
-        a for a in _pending_approvals.values() if a["status"] == ApprovalStatus.PENDING.value
-    ]
-
-    # Sort by creation time (oldest first)
-    pending.sort(key=lambda x: x["created_at"])
-
-    return pending
+    """Expire stale requests and list pending approvals oldest first."""
+    with approval_transaction() as db:
+        db.execute(
+            "UPDATE mcp_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?",
+            (datetime.utcnow().isoformat(),),
+        )
+        return [
+            _decode(row)
+            for row in db.execute(
+                "SELECT * FROM mcp_approvals WHERE status = 'pending' ORDER BY created_at"
+            )
+        ]
 
 
 def get_approval(approval_id: str) -> dict[str, Any] | None:
-    """Get a specific approval by ID.
-
-    Args:
-        approval_id: ID of the approval
-
-    Returns:
-        Approval record or None
-    """
-    _load_approvals()
-    return _pending_approvals.get(approval_id)
-
-
-def _expire_old_approvals() -> None:
-    """Mark expired approvals."""
-    now = datetime.utcnow()
-    for approval in _pending_approvals.values():
-        if approval["status"] == ApprovalStatus.PENDING.value and now > approval["expires_at"]:
-            approval["status"] = ApprovalStatus.EXPIRED.value
-    _save_approvals()
+    """Get a specific approval by ID."""
+    with approval_transaction() as db:
+        row = db.execute("SELECT * FROM mcp_approvals WHERE id = ?", (approval_id,)).fetchone()
+        return _decode(row) if row else None
 
 
 async def _execute_approved_trade(approval: dict[str, Any]) -> dict[str, Any]:
@@ -236,57 +223,3 @@ async def _execute_approved_trade(approval: dict[str, Any]) -> dict[str, Any]:
         return result
     finally:
         await client.close()
-
-
-def _save_approvals() -> None:
-    """Persist approvals to file."""
-    data_dir = Path("./data")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    approvals_file = data_dir / "mcp_approvals.json"
-
-    # Convert datetime objects to ISO strings for JSON
-    data = {}
-    for aid, approval in _pending_approvals.items():
-        data[aid] = {
-            **approval,
-            "created_at": approval["created_at"].isoformat()
-            if isinstance(approval["created_at"], datetime)
-            else approval["created_at"],
-            "expires_at": approval["expires_at"].isoformat()
-            if isinstance(approval["expires_at"], datetime)
-            else approval["expires_at"],
-            "approved_at": approval["approved_at"].isoformat()
-            if isinstance(approval.get("approved_at"), datetime)
-            else approval.get("approved_at"),
-        }
-
-    try:
-        with open(approvals_file, "w") as f:
-            json.dump(data, f, indent=2)
-    except Exception as e:
-        logger.error(f"Failed to save approvals: {e}")
-
-
-def _load_approvals() -> None:
-    """Load approvals from file."""
-    global _pending_approvals
-
-    data_dir = Path("./data")
-    approvals_file = data_dir / "mcp_approvals.json"
-
-    if not approvals_file.exists():
-        return
-
-    try:
-        with open(approvals_file) as f:
-            data = json.load(f)
-
-        # Convert ISO strings back to datetime
-        for aid, approval in data.items():
-            approval["created_at"] = datetime.fromisoformat(approval["created_at"])
-            approval["expires_at"] = datetime.fromisoformat(approval["expires_at"])
-            if approval.get("approved_at"):
-                approval["approved_at"] = datetime.fromisoformat(approval["approved_at"])
-            _pending_approvals[aid] = approval
-    except Exception as e:
-        logger.error(f"Failed to load approvals: {e}")

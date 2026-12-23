@@ -1162,6 +1162,8 @@ def mcp_reject(approval_id: str, reason: str) -> None:
 @mcp.command("pending")
 def mcp_pending() -> None:
     """List pending AI trade approvals."""
+    from datetime import datetime
+
     from polybot.mcp.approval import get_pending_approvals
 
     pending = get_pending_approvals()
@@ -1180,18 +1182,14 @@ def mcp_pending() -> None:
 
     for p in pending:
         args = p["arguments"]
-        expires_in = (
-            (p["expires_at"] - asyncio.get_event_loop().time()).total_seconds()
-            if hasattr(p["expires_at"], "total_seconds")
-            else "?"
-        )
+        expires_in = max(0, int((p["expires_at"] - datetime.utcnow()).total_seconds()))
 
         table.add_row(
             p["id"],
             p["order_type"],
             f"${args.get('size', 'N/A')}",
             args.get("market_id", "N/A")[:20] + "...",
-            f"{expires_in}s" if isinstance(expires_in, (int, float)) else str(p["expires_at"])[:16],
+            f"{expires_in}s",
             args.get("reason", "")[:30],
         )
 
