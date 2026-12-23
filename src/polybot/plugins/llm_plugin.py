@@ -10,6 +10,7 @@ import json
 import logging
 import math
 from collections import deque
+from contextlib import AbstractContextManager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -17,6 +18,7 @@ import httpx
 
 from polybot.config import get_settings
 from polybot.plugins.base import AIModelPlugin, MarketContext, Prediction
+from polybot.tracing import span
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,15 @@ def _usage_int(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
+
+
+def _trace_usage(attrs: dict[str, Any], data: Any, input_key: str, output_key: str) -> None:
+    usage = data.get("usage") if isinstance(data, dict) else None
+    if isinstance(usage, dict):
+        for direction, key in (("input", input_key), ("output", output_key)):
+            count = _usage_int(usage.get(key))
+            if count is not None:
+                attrs[f"gen_ai.usage.{direction}_tokens"] = count
 
 
 def _anthropic_usage_tokens(data: Any) -> int | None:
@@ -443,6 +454,16 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
 """
         return prompt
 
+    def _chat_span(self) -> AbstractContextManager[dict[str, Any]]:
+        return span(
+            f"chat {self._model}",
+            **{
+                "gen_ai.operation.name": "chat",
+                "gen_ai.request.model": self._model,
+                "gen_ai.provider.name": self._provider,
+            },
+        )
+
     async def _call_anthropic(self, prompt: str) -> Prediction:
         """Call Anthropic Claude API (or configured Anthropic-compatible gateway)."""
         assert self._client is not None
@@ -460,24 +481,26 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
         if self._temperature is not None:
             payload["temperature"] = self._temperature
 
-        response = await self._client.post(
-            self._anthropic_endpoint(),
-            headers=headers,
-            json=payload,
-        )
-        response.raise_for_status()
-        data = self._read_json_and_count(
-            response,
-            _anthropic_usage_tokens,
-            prompt=prompt,
-            max_tokens=self._max_tokens,
-            provider=self._provider,
-            model=self._model,
-        )
+        with self._chat_span() as attrs:
+            response = await self._client.post(
+                self._anthropic_endpoint(),
+                headers=headers,
+                json=payload,
+            )
+            response.raise_for_status()
+            data = self._read_json_and_count(
+                response,
+                _anthropic_usage_tokens,
+                prompt=prompt,
+                max_tokens=self._max_tokens,
+                provider=self._provider,
+                model=self._model,
+            )
+            _trace_usage(attrs, data, "input_tokens", "output_tokens")
 
-        # Extract text from response
-        content = data["content"][0]["text"]
-        return self._parse_response(content)
+            # Extract text from response
+            content = data["content"][0]["text"]
+            return self._parse_response(content)
 
     async def _call_openai(self, prompt: str) -> Prediction:
         """Call OpenAI, Azure OpenAI, or OpenAI-compatible chat completions API."""
@@ -502,25 +525,27 @@ Be calibrated in your predictions - don't be overconfident. If you're uncertain,
 
         params = {"api-version": self._api_version} if is_azure else None
 
-        response = await self._client.post(
-            self._openai_endpoint(),
-            headers=headers,
-            params=params,
-            json=payload,
-        )
-        response.raise_for_status()
-        data = self._read_json_and_count(
-            response,
-            _openai_usage_tokens,
-            prompt=prompt,
-            max_tokens=self._max_tokens,
-            provider=self._provider,
-            model=self._model,
-        )
+        with self._chat_span() as attrs:
+            response = await self._client.post(
+                self._openai_endpoint(),
+                headers=headers,
+                params=params,
+                json=payload,
+            )
+            response.raise_for_status()
+            data = self._read_json_and_count(
+                response,
+                _openai_usage_tokens,
+                prompt=prompt,
+                max_tokens=self._max_tokens,
+                provider=self._provider,
+                model=self._model,
+            )
+            _trace_usage(attrs, data, "prompt_tokens", "completion_tokens")
 
-        # Extract text from response
-        content = data["choices"][0]["message"]["content"]
-        return self._parse_response(content)
+            # Extract text from response
+            content = data["choices"][0]["message"]["content"]
+            return self._parse_response(content)
 
     def _now(self) -> datetime:
         """Current UTC time (a method so tests can control the clock)."""

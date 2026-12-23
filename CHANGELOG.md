@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional OpenTelemetry traces for signal execution, MCP tools and LLM calls (`otel` extra).
+
 ### Changed
 - Updated PyPI package metadata in `pyproject.toml` to reflect the project's current alpha status (description, `Development Status :: 3 - Alpha`, and trimmed keywords).
 

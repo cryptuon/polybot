@@ -82,6 +82,49 @@ NNG_EXECUTOR_ADDRESS=ipc:///tmp/polybot/executor.req
 
 ---
 
+## Optional OpenTelemetry tracing
+
+Install `pip install 'polybot-trader[otel]'` or run `uv sync --extra otel` in a checkout.
+Set these variables in the environment or `.env` before starting PolyBot.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty (off) | OTLP/HTTP base URL. PolyBot appends `/v1/traces`. |
+| `OTEL_SERVICE_NAME` | `polybot` | Service name shown in the trace viewer. |
+
+Traces cover executor decisions, MCP tool names and outcomes, and model calls with
+provider-reported token counts. They omit prompts, completions and tool arguments.
+Traces stay within each process and do not cross NNG messages.
+
+### View one shadow trade in Jaeger
+
+Start Jaeger locally and send a synthetic signal directly to an unstarted executor.
+Without a state client it defaults to shadow mode. No wallet or market feed is needed.
+
+```sh
+docker run --rm -d --name polybot-jaeger -p 127.0.0.1:16686:16686 \
+  -p 127.0.0.1:4318:4318 -e COLLECTOR_OTLP_ENABLED=true jaegertracing/all-in-one:1.57
+
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=polybot-demo \
+  POLYMARKET_PRIVATE_KEY= python - <<'PYTHON'
+import asyncio
+from polybot.models.messages import Signal, SignalAction
+from polybot.services.executor import ExecutorService
+
+signal = Signal(strategy="demo", market_id="demo-market", token_id="demo-token",
+                action=SignalAction.BUY, price=0.5, size=1)
+result = asyncio.run(ExecutorService()._execute_signal(signal))
+assert result["shadow"]
+print(result["shadow_trade_id"])
+PYTHON
+```
+
+Use the Python interpreter from the installed environment. Open
+[Jaeger](http://127.0.0.1:16686), select **polybot-demo** and click **Find Traces**.
+Expand `executor.execute_signal` to see `shadow=true` and `executor.simulate_signal`.
+Shadow trades skip live risk validation and order placement.
+Stop Jaeger with `docker stop polybot-jaeger`.
+
 ## Strategy Configuration
 
 ### Arbitrage
