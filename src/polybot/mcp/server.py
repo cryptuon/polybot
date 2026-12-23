@@ -23,6 +23,7 @@ from polybot.mcp.tools import (
     get_shadow_tools,
     handle_tool_call,
 )
+from polybot.tracing import span
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,16 @@ async def run_tool_call(
     name: str, arguments: dict[str, Any], limiter: ToolCallRateLimiter
 ) -> list[TextContent] | CallToolResult:
     """Run one tool call with rate limiting and audit logging."""
+    with span("mcp.call_tool", **{"tool.name": name, "outcome": "error"}) as attrs:
+        result = await _run_tool_call(name, arguments, limiter)
+        if not isinstance(result, CallToolResult) or not result.isError:
+            attrs["outcome"] = "success"
+        return result
+
+
+async def _run_tool_call(
+    name: str, arguments: dict[str, Any], limiter: ToolCallRateLimiter
+) -> list[TextContent] | CallToolResult:
     settings = get_settings()
 
     if not limiter.allow():

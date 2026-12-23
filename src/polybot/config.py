@@ -352,6 +352,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    otel_exporter_otlp_endpoint: str = ""
+    otel_service_name: str = "polybot"
+
     # Nested configurations
     polymarket: PolymarketCredentials = Field(default_factory=PolymarketCredentials)
     arbitrage: ArbitrageConfig = Field(default_factory=ArbitrageConfig)

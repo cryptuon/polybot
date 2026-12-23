@@ -36,6 +36,7 @@ from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
 from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manager
 from polybot.services.base import BaseService
+from polybot.tracing import span
 
 logger = logging.getLogger(__name__)
 
@@ -339,10 +340,36 @@ class ExecutorService(BaseService):
         Returns:
             Execution result dict
         """
-        # Check if strategy is in shadow mode
-        is_shadow = await self._is_shadow_mode(signal.strategy)
+        with span(
+            "executor.execute_signal", strategy=signal.strategy, market_id=signal.market_id
+        ) as attrs:
+            is_shadow = await self._is_shadow_mode(signal.strategy)
+            attrs["shadow"] = is_shadow
+            if is_shadow:
+                return await self._simulate_signal(signal)
 
-        if is_shadow:
+            self._logger.info(
+                f"Executing signal: {signal.strategy} {signal.action.value} "
+                f"{signal.size}@{signal.price} for {signal.market_id}"
+            )
+
+            with span("executor.validate_risk", **attrs) as risk:
+                approved = self._validate_risk(signal)
+                risk["risk.approved"] = attrs["risk.approved"] = approved
+            if not approved:
+                return {"success": False, "error": "Risk limit exceeded"}
+
+            if signal.action == SignalAction.CLOSE:
+                return await self._close_position(signal)
+            return await self._place_order(signal)
+
+    async def _simulate_signal(self, signal: Signal) -> dict[str, Any]:
+        with span(
+            "executor.simulate_signal",
+            strategy=signal.strategy,
+            market_id=signal.market_id,
+            shadow=True,
+        ):
             self._logger.info(
                 f"[SHADOW] Signal from {signal.strategy}: {signal.action.value} "
                 f"{signal.size}@{signal.price} for {signal.market_id} "
@@ -423,21 +450,6 @@ class ExecutorService(BaseService):
                 "shadow_stats": shadow_stats,
             }
 
-        self._logger.info(
-            f"Executing signal: {signal.strategy} {signal.action.value} "
-            f"{signal.size}@{signal.price} for {signal.market_id}"
-        )
-
-        # Validate risk limits
-        if not self._validate_risk(signal):
-            return {"success": False, "error": "Risk limit exceeded"}
-
-        # Execute based on action
-        if signal.action == SignalAction.CLOSE:
-            return await self._close_position(signal)
-        else:
-            return await self._place_order(signal)
-
     def _validate_risk(self, signal: Signal) -> bool:
         """Validate signal against risk limits using RiskManager.
 
@@ -486,6 +498,18 @@ class ExecutorService(BaseService):
         Returns:
             Execution result
         """
+        with span(
+            "executor.place_order",
+            strategy=signal.strategy,
+            market_id=signal.market_id,
+            shadow=False,
+            **{"risk.approved": True},
+        ) as attrs:
+            result = await self._submit_order(signal)
+            attrs["success"] = result["success"]
+            return result
+
+    async def _submit_order(self, signal: Signal) -> dict[str, Any]:
         if not self._client or not self._state_client:
             return {"success": False, "error": "Client not initialized"}
 
