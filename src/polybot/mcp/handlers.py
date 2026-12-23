@@ -544,7 +544,7 @@ async def handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
 
 
 async def _handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
-    from polybot.db.state_client import StateClient
+    from polybot.db.executor_client import ExecutorClient
     from polybot.mcp.audit import audit_log
 
     settings = get_settings()
@@ -560,62 +560,26 @@ async def _handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
     if refusal:
         return refusal
 
-    if name == "shadow_buy":
-        market_id = arguments["market_id"]
-        side = arguments["side"]
-        reason = arguments["reason"]
-
-        # Log shadow trade (raises if it cannot be recorded, so it is not made uncounted)
+    if name in ("shadow_buy", "shadow_sell"):
         await record_trade(name, arguments)
-
-        # Create shadow position via state service
-        client = StateClient()
-        await client.connect()
+        client = ExecutorClient()
         try:
-            result = await client.create_shadow_position(
-                market_id=market_id,
-                side=side,
+            result = await client.submit_order(
+                market_id=arguments["market_id"],
+                side=arguments["side"],
+                action="BUY" if name == "shadow_buy" else "SELL",
                 size=size,
-                reason=reason,
+                price=None,
+                reason=arguments["reason"],
                 source="ai_agent",
+                shadow=True,
             )
             return json.dumps(
                 {
                     "success": True,
-                    "action": "shadow_buy",
-                    "market_id": market_id,
-                    "side": side,
-                    "size": size,
-                    "position_id": result.get("position_id"),
-                },
-                indent=2,
-            )
-        finally:
-            await client.close()
-
-    elif name == "shadow_sell":
-        market_id = arguments["market_id"]
-        side = arguments["side"]
-        reason = arguments["reason"]
-
-        await record_trade(name, arguments)
-
-        client = StateClient()
-        await client.connect()
-        try:
-            result = await client.create_shadow_position(
-                market_id=market_id,
-                side=side,
-                size=-size,  # Negative for sell
-                reason=reason,
-                source="ai_agent",
-            )
-            return json.dumps(
-                {
-                    "success": True,
-                    "action": "shadow_sell",
-                    "market_id": market_id,
-                    "side": side,
+                    "action": name,
+                    "market_id": arguments["market_id"],
+                    "side": arguments["side"],
                     "size": size,
                     "position_id": result.get("position_id"),
                 },
@@ -634,10 +598,9 @@ async def _handle_shadow_tool(name: str, arguments: dict[str, Any]) -> str:
             timestamp=datetime.utcnow(),
         )
 
-        client = StateClient()
-        await client.connect()
+        client = ExecutorClient()
         try:
-            result = await client.close_shadow_position(position_id=position_id)
+            result = await client.close_position(position_id, "Shadow close", shadow=True)
             return json.dumps(
                 {
                     "success": True,
@@ -718,6 +681,7 @@ async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
                 action=arguments["action"],
                 size=arguments["size"],
                 price=arguments.get("price"),
+                confidence=arguments.get("confidence", 1.0),
                 reason=arguments["reason"],
                 source="ai_agent",
             )

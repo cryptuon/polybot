@@ -264,7 +264,8 @@ def strategy_shadow(name: str, shadow_enabled: bool | None) -> None:
     from polybot.db.state_client import StateClient
     from polybot.strategies import STRATEGY_REGISTRY
 
-    if name not in STRATEGY_REGISTRY:
+    # MCP submits signals directly, without a registered strategy runner.
+    if name != "mcp_agent" and name not in STRATEGY_REGISTRY:
         console.print(f"[red]Unknown strategy: {name}[/]")
         sys.exit(1)
 

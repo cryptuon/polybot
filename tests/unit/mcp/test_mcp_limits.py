@@ -51,26 +51,28 @@ def _trade_entries(count: int, when: datetime, action: str = "shadow_buy") -> li
 
 
 @pytest.fixture
-def fake_state_client(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+def fake_executor_client(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     created: list[dict[str, Any]] = []
 
-    class FakeStateClient:
+    class FakeExecutorClient:
         async def connect(self) -> None:
             pass
 
         async def close(self) -> None:
             pass
 
-        async def create_shadow_position(self, **kwargs: Any) -> dict[str, Any]:
+        async def submit_order(self, **kwargs: Any) -> dict[str, Any]:
             created.append(kwargs)
             return {"position_id": f"p{len(created)}"}
 
-        async def close_shadow_position(self, position_id: str) -> dict[str, Any]:
+        async def close_position(
+            self, position_id: str, reason: str, *, shadow: bool
+        ) -> dict[str, Any]:
             return {"realized_pnl": 0.0}
 
-    import polybot.db.state_client as state_client
+    import polybot.db.executor_client as executor_client
 
-    monkeypatch.setattr(state_client, "StateClient", FakeStateClient)
+    monkeypatch.setattr(executor_client, "ExecutorClient", FakeExecutorClient)
     return created
 
 
@@ -143,7 +145,7 @@ def test_count_trades_today_counts_only_todays_trades(audit_dir: Path) -> None:
 
 
 async def test_51st_agent_trade_in_a_utc_day_is_refused(
-    audit_dir: Path, fake_state_client: list[dict[str, Any]]
+    audit_dir: Path, fake_executor_client: list[dict[str, Any]]
 ) -> None:
     limit = get_settings().mcp.max_daily_trades
     assert limit == 50  # the default the issue refers to
@@ -156,7 +158,7 @@ async def test_51st_agent_trade_in_a_utc_day_is_refused(
 
     refused = json.loads(await handle_shadow_tool("shadow_sell", SHADOW_BUY))
     assert "Daily trade limit reached" in refused["error"]
-    assert len(fake_state_client) == 1  # the refused trade never reached the state service
+    assert len(fake_executor_client) == 1  # the refused trade never reached the executor
 
     latest = get_audit_logs(tail=1)[0]
     assert latest["action"] == "trade_limit_reached"
@@ -165,7 +167,7 @@ async def test_51st_agent_trade_in_a_utc_day_is_refused(
 
 
 async def test_closing_is_allowed_at_the_trade_limit(
-    audit_dir: Path, fake_state_client: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+    audit_dir: Path, fake_executor_client: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 2)
     _write_audit(_trade_entries(2, datetime.utcnow()))
@@ -201,7 +203,7 @@ async def test_submit_order_is_counted_and_limited(
 
 async def test_trade_is_refused_when_audit_logging_is_disabled(
     audit_dir: Path,
-    fake_state_client: list[dict[str, Any]],
+    fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 5)
@@ -209,7 +211,7 @@ async def test_trade_is_refused_when_audit_logging_is_disabled(
 
     refused = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
     assert "MCP_AUDIT_LOG_ENABLED is false" in refused["error"]
-    assert fake_state_client == []
+    assert fake_executor_client == []
 
     # Closing is not a trade and stays available
     closed = json.loads(
@@ -220,7 +222,7 @@ async def test_trade_is_refused_when_audit_logging_is_disabled(
 
 async def test_trade_is_allowed_without_audit_log_when_the_limit_is_off(
     audit_dir: Path,
-    fake_state_client: list[dict[str, Any]],
+    fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 0)
@@ -232,7 +234,7 @@ async def test_trade_is_allowed_without_audit_log_when_the_limit_is_off(
 
 async def test_trade_is_refused_when_the_audit_log_cannot_be_read(
     audit_dir: Path,
-    fake_state_client: list[dict[str, Any]],
+    fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _write_audit(_trade_entries(1, datetime.utcnow()))
@@ -247,7 +249,7 @@ async def test_trade_is_refused_when_the_audit_log_cannot_be_read(
 
     refused = json.loads(await handle_shadow_tool("shadow_buy", SHADOW_BUY))
     assert "audit log could not be read" in refused["error"]
-    assert fake_state_client == []
+    assert fake_executor_client == []
     with real_open(audit_log_path()) as f:
         last = json.loads(f.readlines()[-1])
     assert last["action"] == "trade_limit_unavailable"
@@ -282,14 +284,14 @@ def _fail_audit_writes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_shadow_trade_is_not_made_when_its_audit_entry_cannot_be_written(
     audit_dir: Path,
-    fake_state_client: list[dict[str, Any]],
+    fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fail_audit_writes(monkeypatch)
 
     with pytest.raises(AuditWriteError, match="disk full"):
         await handle_shadow_tool("shadow_buy", SHADOW_BUY)
-    assert fake_state_client == []
+    assert fake_executor_client == []
 
 
 async def test_submit_order_is_not_queued_when_its_audit_entry_cannot_be_written(
@@ -315,7 +317,7 @@ async def test_submit_order_is_not_queued_when_its_audit_entry_cannot_be_written
 
 async def test_concurrent_trades_cannot_overshoot_the_daily_limit(
     audit_dir: Path,
-    fake_state_client: list[dict[str, Any]],
+    fake_executor_client: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings().mcp, "max_daily_trades", 3)
@@ -333,5 +335,5 @@ async def test_concurrent_trades_cannot_overshoot_the_daily_limit(
     outcomes = [json.loads(r) for r in results]
     assert sum(1 for o in outcomes if o.get("success")) == 3
     assert sum(1 for o in outcomes if "Daily trade limit reached" in o.get("error", "")) == 5
-    assert len(fake_state_client) == 3
+    assert len(fake_executor_client) == 3
     assert count_trades_today() == 3

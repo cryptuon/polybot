@@ -19,6 +19,8 @@ class ApprovalStatus(str, Enum):
     """Status of a pending approval."""
 
     PENDING = "pending"
+    EXECUTING = "executing"
+    FAILED = "failed"
     APPROVED = "approved"
     REJECTED = "rejected"
     EXPIRED = "expired"
@@ -102,15 +104,27 @@ async def approve_trade(approval_id: str, approved_by: str = "operator") -> dict
         _save_approvals()
         raise ValueError("Approval has expired")
 
-    # Mark as approved
-    approval["status"] = ApprovalStatus.APPROVED.value
+    # Reserve the request before awaiting execution to prevent a second approval.
+    approval["status"] = ApprovalStatus.EXECUTING.value
     approval["approved_by"] = approved_by
     approval["approved_at"] = datetime.utcnow()
 
     _save_approvals()
 
-    # Execute the trade
-    result = await _execute_approved_trade(approval)
+    try:
+        result = await _execute_approved_trade(approval)
+        if not result.get("success"):
+            raise RuntimeError(result.get("error") or "Execution failed")
+    except Exception as exc:
+        approval["status"] = ApprovalStatus.FAILED.value
+        approval["execution_error"] = str(exc)
+        raise
+    else:
+        approval["status"] = ApprovalStatus.APPROVED.value
+    finally:
+        _load_approvals()
+        _pending_approvals[approval_id] = approval
+        _save_approvals()
 
     logger.info(f"Trade approved and executed: {approval_id}")
 
@@ -222,6 +236,7 @@ async def _execute_approved_trade(approval: dict[str, Any]) -> dict[str, Any]:
                 action=args["action"],
                 size=args["size"],
                 price=args.get("price"),
+                confidence=args.get("confidence", 1.0),
                 reason=args["reason"],
                 source="ai_agent_approved",
             )

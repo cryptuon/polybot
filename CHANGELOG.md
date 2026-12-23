@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated PyPI package metadata in `pyproject.toml` to reflect the project's current alpha status (description, `Development Status :: 3 - Alpha`, and trimmed keywords).
 
 ### Fixed
+- MCP paper orders use the executor's shadow tracker. Live tools use the `mcp_agent`
+  strategy, which defaults to shadow mode. Failed executions are recorded as failed
+  in the human approval queue (#9).
 - MCP guardrails `MCP_RATE_LIMIT_PER_MIN` and `MCP_MAX_DAILY_TRADES` are now enforced: tool calls over
   the per-minute limit and agent trades (`shadow_buy`, `shadow_sell`, `submit_order`) over the daily
   limit return an error and are audit-logged. Closing and cancelling stay available. The daily
