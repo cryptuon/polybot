@@ -318,22 +318,22 @@ class PolymarketVenue(BaseVenue):
         positions = []
 
         for p in raw_positions:
-            size = float(p.get("size", 0))
+            size = float(p.get("current_size", 0))
             if abs(size) < 0.001:
                 continue  # Skip dust
 
-            entry_price = float(p.get("avgPrice", 0) or 0)
-            current_price = float(p.get("curPrice", entry_price) or entry_price)
+            entry_price = float(p.get("avg_price", 0) or 0)
+            current_price = float(p.get("current_price", entry_price) or entry_price)
 
             position = Position(
-                symbol=p.get("asset", ""),
+                symbol=p.get("token_id", ""),
                 venue=VenueType.POLYMARKET,
                 side="long" if size > 0 else "short",
                 size=abs(size),
                 entry_price=entry_price,
                 current_price=current_price,
-                unrealized_pnl=float(p.get("unrealizedPnl", 0) or 0),
-                realized_pnl=float(p.get("realizedPnl", 0) or 0),
+                unrealized_pnl=float(p.get("unrealized_pnl", 0) or 0),
+                realized_pnl=float(p.get("realized_pnl", 0) or 0),
             )
             positions.append(position)
 
@@ -358,7 +358,8 @@ class PolymarketVenue(BaseVenue):
         positions = await self._client.get_positions()
 
         total_value = sum(
-            float(p.get("size", 0)) * float(p.get("curPrice", 0) or 0) for p in positions
+            float(p.get("current_size", 0)) * float(p.get("current_price", 0) or 0)
+            for p in positions
         )
 
         return Balance(

@@ -100,7 +100,7 @@ class CopyTradeConfig(StrategyConfig):
         base_confidence: Base confidence level before adjustments.
     """
 
-    min_whale_balance: float = 100000.0  # Min $100k volume
+    min_whale_balance: float = 100000.0  # Min 100k shares of volume
     proportional_size: float = 0.01  # Copy 1% of whale size
     max_position_size: float = 500.0  # Max $500 per copy
     scan_interval_sec: float = 60.0  # 1 minute scan interval
@@ -251,14 +251,13 @@ class CopyTradeStrategy(BaseStrategy):
             whales_added = 0
 
             for entry in leaderboard:
-                # Extract address (API returns different field names)
-                address = entry.get("proxyWallet", entry.get("user", entry.get("address", "")))
+                address = entry.get("user_id")
                 if not address:
                     continue
 
                 # Parse performance metrics
-                volume = float(entry.get("vol", 0))
-                pnl = float(entry.get("pnl", entry.get("profit", 0)))
+                volume = float(entry.get("volume", 0))
+                pnl = float(entry.get("pnl", 0))
 
                 # Filter: must meet minimum volume
                 if volume < self.copy_config.min_whale_balance:
@@ -275,7 +274,7 @@ class CopyTradeStrategy(BaseStrategy):
                 # Add to tracking
                 self._whales[address] = WalletInfo(
                     address=address,
-                    label=entry.get("userName", entry.get("username")),
+                    label=entry.get("user_name"),
                     balance=volume,
                     pnl_30d=pnl,
                 )
@@ -314,15 +313,10 @@ class CopyTradeStrategy(BaseStrategy):
             whale.positions = {}
 
             for pos in positions:
-                # API returns conditionId as the market identifier
-                market_id = pos.get("conditionId", pos.get("market", ""))
-                size = float(pos.get("size", 0))
-                token_id = pos.get("asset", pos.get("token_id", ""))
-
-                # Determine if this is a YES or NO position
-                # outcomeIndex: 0 = YES (first outcome), 1 = NO (second outcome)
-                outcome = pos.get("outcome", pos.get("side", "")).lower()
-                is_yes = outcome == "yes" or pos.get("outcomeIndex", 0) == 0
+                market_id = pos.get("condition_id", "")
+                size = float(pos.get("current_size", 0))
+                token_id = pos.get("token_id", "")
+                is_yes = pos.get("outcome", "").lower() == "yes" or pos.get("outcome_index") == 0
 
                 if size > 0 and market_id:
                     whale.positions[market_id] = WhalePosition(
