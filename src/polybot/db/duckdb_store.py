@@ -262,10 +262,10 @@ class DuckDBStore(AnalyticsStore):
         query = f"""
         SELECT
             time_bucket(INTERVAL '{db_interval}', timestamp) as time,
-            FIRST(mid) as open,
+            FIRST(mid ORDER BY timestamp ASC) as open,
             MAX(mid) as high,
             MIN(mid) as low,
-            LAST(mid) as close,
+            LAST(mid ORDER BY timestamp ASC) as close,
             SUM(volume) as volume
         FROM price_history
         WHERE market_id = ?
