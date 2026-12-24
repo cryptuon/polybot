@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from polybot.cli import cli
-from polybot.config import get_settings
+from polybot.config import ShadowFillAssumption, get_settings
 from polybot.core.nng import NNGRequester
 from polybot.core.shadow_tracker import ShadowPositionTracker
 from polybot.db.state_client import StateClient
@@ -22,6 +22,21 @@ from polybot.services.executor import ExecutorService
 
 BUY = {"market_id": "m", "side": "NO", "size": 4, "reason": "test"}
 ORDER = {**BUY, "action": "BUY", "confidence": 0.7}
+SLIPPAGE_BPS = 25
+FEE_RATE = 0.07
+
+
+def paper_pnl(action: str, entry: float, exit: float, size: float) -> float:
+    """Realized PnL after shadow slippage and taker fees on both fills."""
+    sign = 1 if action == "BUY" else -1
+    slip = SLIPPAGE_BPS / 10000
+    entry_fill = entry * (1 + sign * slip)
+    exit_fill = exit * (1 - sign * slip)
+
+    def fee(price: float) -> float:
+        return FEE_RATE * price * (1 - price) * size
+
+    return sign * (exit_fill - entry_fill) * size - fee(entry_fill) - fee(exit_fill)
 
 
 @pytest.fixture
@@ -35,7 +50,12 @@ def executor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ExecutorService
     monkeypatch.setattr(settings, "audit_log_enabled", True)
     service = ExecutorService()
     service._running = True
-    service._shadow_tracker = ShadowPositionTracker()
+    service._shadow_tracker = ShadowPositionTracker(
+        fill_assumption=ShadowFillAssumption.CROSS_SPREAD,
+        slippage_bps=SLIPPAGE_BPS,
+        apply_fees=True,
+        fee_rate=FEE_RATE,
+    )
     service._state_client = StateClient()
     service._validate_risk = Mock(return_value=True)
     service._place_order = AsyncMock(return_value={"success": True, "order_id": "o"})
@@ -87,7 +107,11 @@ async def test_shadow_tools_always_simulate(executor: ExecutorService) -> None:
         closed = json.loads(
             await handle_tool_call("shadow_close_position", {"position_id": position["id"]})
         )
-        assert closed["realized_pnl"] == pytest.approx(1 if action == "BUY" else -1)
+        # Paper fills cross the spread with slippage and pay fees, so PnL is
+        # below the frictionless 0.4 -> 0.5 move of +/-1.
+        expected = paper_pnl(action, 0.4, 0.5, 10)
+        assert closed["realized_pnl"] == pytest.approx(expected, abs=1e-4)
+        assert closed["realized_pnl"] < (1 if action == "BUY" else -1)
         assert not executor.get_shadow_positions("mcp_agent")
     executor._place_order.assert_not_awaited()
 

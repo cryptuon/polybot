@@ -165,6 +165,10 @@ class SQLiteStore(StateStore):
 
         self._conn = await aiosqlite.connect(self._db_path)
         self._conn.row_factory = aiosqlite.Row
+        # SQLite's own LOWER() only handles ASCII
+        await self._conn.create_function(
+            "py_lower", 1, lambda text: text.lower() if text else text, deterministic=True
+        )
 
         # Initialize schema
         await self._conn.executescript(SCHEMA)
@@ -295,11 +299,46 @@ class SQLiteStore(StateStore):
             raise RuntimeError("Database not connected")
 
         async with self._conn.execute(
-            "SELECT * FROM markets WHERE active = 1 AND closed = 0 ORDER BY volume_24h DESC LIMIT ?",
+            "SELECT * FROM markets WHERE active = 1 AND closed = 0 "
+            "ORDER BY volume_24h DESC, id LIMIT ?",
             (limit,),
         ) as cursor:
             rows = await cursor.fetchall()
             return [self._row_to_market(row) for row in rows]
+
+    async def search_active_markets(
+        self,
+        search: str | None = None,
+        tag: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[Market], int]:
+        """Get a page of active markets matching the filters, and the total match count."""
+        if not self._conn:
+            raise RuntimeError("Database not connected")
+
+        where = "WHERE active = 1 AND closed = 0"
+        params: list[Any] = []
+
+        if search:
+            where += " AND instr(py_lower(question), ?) > 0"
+            params.append(search.lower())
+        if tag:
+            where += (
+                " AND EXISTS (SELECT 1 FROM json_each(NULLIF(markets.tags, '')) WHERE value = ?)"
+            )
+            params.append(tag)
+
+        async with self._conn.execute(f"SELECT COUNT(*) FROM markets {where}", params) as cursor:
+            row = await cursor.fetchone()
+            total = row[0] if row else 0
+
+        async with self._conn.execute(
+            f"SELECT * FROM markets {where} ORDER BY volume_24h DESC, id LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        ) as cursor:
+            rows = await cursor.fetchall()
+            return [self._row_to_market(r) for r in rows], total
 
     def _row_to_market(self, row: aiosqlite.Row) -> Market:
         """Convert database row to Market model."""

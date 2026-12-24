@@ -14,9 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shadow trades now cross the spread by default, respect price bounds and known ticks, and deduct taker fees from realized PnL. Configure these assumptions with `SHADOW_*` settings (#39).
 
 ### Fixed
+- `polybot start --no-api` now starts every registered service except the API; the state,
+  strategy runner and strategy logs services were left out before (#126).
 - MCP paper orders use the executor's shadow tracker. Live tools use the `mcp_agent`
   strategy, which defaults to shadow mode. Failed executions are recorded as failed
   in the human approval queue (#9).
+- `GET /api/markets` applies `search` and `tag` before paging, so later pages are no longer empty and
+  `total` counts every match.
 - MCP guardrails `MCP_RATE_LIMIT_PER_MIN` and `MCP_MAX_DAILY_TRADES` are now enforced: tool calls over
   the per-minute limit and agent trades (`shadow_buy`, `shadow_sell`, `submit_order`) over the daily
   limit return an error and are audit-logged. Closing and cancelling stay available. The daily
@@ -40,8 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RISK_MAX_OPEN_ORDERS`); the unprefixed names were silently ignored. `.env.example` drops the
   `*_ENABLED` strategy lines (strategies are enabled with `polybot strategy enable`), lists every
   setting, and `tests/unit/test_env_example.py` keeps it in step with `Settings`.
+- CLOB requests no longer send a browser `User-Agent`: the patch of `py-clob-client` request
+  headers is removed, so the library's own header is sent (#12).
 
 ### Added
+- Optional `ccxt` extra (`pip install "polybot-trader[ccxt]"`; ccxt >= 4.5.66 for the prediction
+  namespace) plus sanitized Kalshi demo fixtures under `tests/fixtures/ccxt/` for offline venue tests.
 - LLM plugin budget and model allow-list: `max_tokens_per_day` (resets at UTC midnight) and
   `max_requests_per_hour` return a no-trade prediction once used up, `allowed_models` rejects other
   models at start-up, and the Prometheus counters `polybot_llm_tokens_total` and

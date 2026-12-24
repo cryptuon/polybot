@@ -31,6 +31,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Office/Business :: Financial :: Investment",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Typing :: Typed",
@@ -60,6 +61,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# 4.5.66 is the first ccxt release with the prediction namespace (ccxt.prediction.kalshi).
+ccxt = [
+    "ccxt>=4.5.66",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
