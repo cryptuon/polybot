@@ -263,7 +263,7 @@ class BaseStrategy(ABC):
         """Handle a price update.
 
         Args:
-            update: Price update from scanner
+            update: Price update from scanner (``update.outcome`` is "YES" or "NO")
         """
         # Cache price
         self._prices[update.token_id] = update

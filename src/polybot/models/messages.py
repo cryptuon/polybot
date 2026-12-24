@@ -2,7 +2,7 @@
 
 import time
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -35,6 +35,7 @@ class PriceUpdate(BaseModel):
     type: str = MessageType.PRICE.value
     market_id: str
     token_id: str
+    outcome: Literal["YES", "NO"] | None = None
     bid: float
     ask: float
     mid: float

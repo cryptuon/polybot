@@ -47,6 +47,7 @@ class ScannerService(BaseService):
         # Tracked markets
         self._markets: dict[str, Market] = {}
         self._token_to_market: dict[str, str] = {}  # token_id -> market_id
+        self._token_outcome: dict[str, str] = {}  # token_id -> YES or NO
 
         # Price cache
         self._prices: dict[str, dict[str, float]] = {}  # token_id -> {bid, ask, mid}
@@ -193,15 +194,19 @@ class ScannerService(BaseService):
             return
 
         token_to_market: dict[str, str] = {}
+        token_outcome: dict[str, str] = {}
         for market in loaded.values():
             token_to_market[market.outcome_yes_token] = market.id
             token_to_market[market.outcome_no_token] = market.id
+            token_outcome[market.outcome_yes_token] = "YES"
+            token_outcome[market.outcome_no_token] = "NO"
 
         added = [t for t in token_to_market if t not in self._token_to_market]
         removed = [t for t in self._token_to_market if t not in token_to_market]
 
         self._markets = dict(loaded)
         self._token_to_market = token_to_market
+        self._token_outcome = token_outcome
         for token_id in removed:
             self._prices.pop(token_id, None)
 
@@ -417,6 +422,7 @@ class ScannerService(BaseService):
             update = PriceUpdate(
                 market_id=market_id,
                 token_id=token_id,
+                outcome=self._token_outcome.get(token_id),
                 bid=best_bid,
                 ask=best_ask,
                 mid=mid,
