@@ -9,7 +9,6 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
-from typing import Any
 
 from eth_account import Account
 from eth_account.messages import encode_typed_data
@@ -45,12 +44,7 @@ AUTH_MESSAGE = "This message attests that I control the given wallet"
 
 
 class L1Auth:
-    """L1 authentication using wallet private key.
-
-    Used for:
-    - Creating/deriving API keys
-    - Signing orders locally
-    """
+    """Wallet-based authentication for creating or deriving API keys."""
 
     def __init__(self, private_key: str) -> None:
         """Initialize with wallet private key.
@@ -114,51 +108,6 @@ class L1Auth:
             "POLY_NONCE": str(nonce),
         }
 
-    def sign_order(self, order_data: dict[str, Any]) -> str:
-        """Sign an order using EIP-712.
-
-        Args:
-            order_data: Order data to sign
-
-        Returns:
-            Hex-encoded signature
-        """
-        # Order signing types for Polymarket
-        order_types = {
-            "Order": [
-                {"name": "salt", "type": "uint256"},
-                {"name": "maker", "type": "address"},
-                {"name": "signer", "type": "address"},
-                {"name": "taker", "type": "address"},
-                {"name": "tokenId", "type": "uint256"},
-                {"name": "makerAmount", "type": "uint256"},
-                {"name": "takerAmount", "type": "uint256"},
-                {"name": "expiration", "type": "uint256"},
-                {"name": "nonce", "type": "uint256"},
-                {"name": "feeRateBps", "type": "uint256"},
-                {"name": "side", "type": "uint8"},
-                {"name": "signatureType", "type": "uint8"},
-            ],
-        }
-
-        order_domain = {
-            "name": "Polymarket CTF Exchange",
-            "version": "1",
-            "chainId": 137,
-        }
-
-        typed_data = {
-            "types": order_types,
-            "primaryType": "Order",
-            "domain": order_domain,
-            "message": order_data,
-        }
-
-        signable = encode_typed_data(full_message=typed_data)
-        signed = self._account.sign_message(signable)
-        # Polymarket requires 0x prefix on signature
-        return "0x" + signed.signature.hex()
-
 
 class L2Auth:
     """L2 authentication using API credentials.
@@ -220,7 +169,6 @@ class L2Auth:
             message.encode("utf-8"),
             hashlib.sha256,
         )
-        # Must match py_clob_client.signing.hmac.build_hmac_signature (URL-safe).
         return base64.urlsafe_b64encode(signature.digest()).decode("utf-8")
 
     def ws_auth_payload(self) -> dict[str, str]:
