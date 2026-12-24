@@ -55,3 +55,49 @@ def test_mcp_mode_explains_restart_and_does_not_change_runtime_setting(
     assert "MCP_AI_TRADING_MODE=live" in output
     assert "restart the MCP server" in output
     assert "will be enabled after the server restarts" in output
+
+
+def _capture_start_selection(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> list[str] | None:
+    """Invoke ``polybot start`` with ``ServiceManager.run`` mocked; return the selection it got."""
+    from polybot.services import manager
+
+    calls: list[list[str] | None] = []
+
+    async def fake_run(self: manager.ServiceManager, services: list[str] | None = None) -> None:
+        calls.append(services)
+
+    monkeypatch.setattr(manager.ServiceManager, "run", fake_run)
+    result = CliRunner().invoke(cli, ["start", *args])
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+    return calls[0]
+
+
+def test_start_no_api_selects_every_registered_service_except_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polybot.services.manager import SERVICE_REGISTRY
+
+    selected = _capture_start_selection(monkeypatch, ["--no-api"])
+
+    assert selected == [name for name in SERVICE_REGISTRY if name != "api"]
+    assert set(selected) == {
+        "state",
+        "scanner",
+        "executor",
+        "analytics",
+        "strategy_logs",
+        "strategy_runner",
+    }
+
+
+def test_start_without_options_selects_all_services(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _capture_start_selection(monkeypatch, []) is None
+
+
+def test_start_explicit_services_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    selected = _capture_start_selection(
+        monkeypatch, ["-s", "scanner", "-s", "executor", "--no-api"]
+    )
+
+    assert selected == ["scanner", "executor"]

@@ -44,10 +44,10 @@ def cli(log_level: str) -> None:
 
 @cli.command()
 @click.option("--services", "-s", multiple=True, help="Services to start (default: all)")
-@click.option("--no-api", is_flag=True, help="Don't start the API server")
+@click.option("--no-api", is_flag=True, help="Start every registered service except the API server")
 def start(services: tuple, no_api: bool) -> None:
-    """Start all services (scanner, executor, analytics, api)."""
-    from polybot.services.manager import ServiceManager
+    """Start all registered services, or the ones given with --services."""
+    from polybot.services.manager import SERVICE_REGISTRY, ServiceManager
 
     console.print("[bold green]Starting PolyBot services...[/]")
 
@@ -56,7 +56,7 @@ def start(services: tuple, no_api: bool) -> None:
     if services:
         service_list = list(services)
     elif no_api:
-        service_list = ["scanner", "executor", "analytics"]
+        service_list = [name for name in SERVICE_REGISTRY if name != "api"]
     else:
         service_list = None  # All services including API
 

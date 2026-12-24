@@ -24,12 +24,12 @@ polybot start [OPTIONS]
 
 Options:
   -s, --services  Specific services to start (can be repeated)
-  --no-api        Don't start the API server
+  --no-api        Start every registered service except the API server
 
 Examples:
   polybot start                    # Start all services
   polybot start -s scanner -s executor
-  polybot start --no-api
+  polybot start --no-api           # Start every service except api
 ```
 
 ### api
