@@ -102,6 +102,15 @@ class StateService(BaseService):
             markets = await self._sqlite.get_active_markets(limit=params.get("limit", 100))
             return [self._market_to_dict(m) for m in markets]
 
+        elif query_type == "search_active_markets":
+            markets, total = await self._sqlite.search_active_markets(
+                search=params.get("search"),
+                tag=params.get("tag"),
+                limit=params.get("limit", 100),
+                offset=params.get("offset", 0),
+            )
+            return {"markets": [self._market_to_dict(m) for m in markets], "total": total}
+
         elif query_type == "save_market":
             market = self._dict_to_market(params.get("market", {}))
             await self._sqlite.save_market(market)

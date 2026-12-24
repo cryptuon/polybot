@@ -19,7 +19,7 @@ router = APIRouter(prefix="/markets", tags=["markets"])
 
 @router.get("", response_model=MarketListResponse)
 async def list_markets(
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=2**31 - 1),
     limit: int = Query(50, ge=1, le=200),
     active: bool = Query(True),
     search: str | None = None,
@@ -27,20 +27,9 @@ async def list_markets(
     client: StateClient = Depends(get_state_client),
 ) -> MarketListResponse:
     """List markets with optional filters."""
-    markets = await client.get_active_markets(limit=limit)
-
-    # Apply search filter
-    if search:
-        search_lower = search.lower()
-        markets = [m for m in markets if search_lower in m.question.lower()]
-
-    # Apply tag filter
-    if tag:
-        markets = [m for m in markets if tag in m.tags]
-
-    # Apply offset
-    total = len(markets)
-    markets = markets[offset : offset + limit]
+    markets, total = await client.search_active_markets(
+        search=search, tag=tag, limit=limit, offset=offset
+    )
 
     return MarketListResponse(
         markets=[
