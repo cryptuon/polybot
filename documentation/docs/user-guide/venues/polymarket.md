@@ -2,12 +2,11 @@
 
 Polymarket is the primary venue supported by PolyBot. It's the largest crypto-native prediction market, built on the Polygon blockchain.
 
-!!! warning "Live trading blocked on CLOB V2 migration"
-    Polymarket moved to CLOB V2 on 28 April 2026 (new order struct and EIP-712 domain, pUSD
-    collateral) and archived `py-clob-client`, which PolyBot still uses for order placement.
-    Market data and shadow (paper) trading work; live orders will not until PolyBot migrates to
-    the official `polymarket-client` SDK. See the
-    [Polymarket changelog](https://docs.polymarket.com/changelog) and the PolyBot issue tracker.
+!!! warning "Live trading is blocked"
+    Use public market data and shadow (paper) trading without a wallet. PolyBot still uses
+    the archived `py-clob-client` for live orders. The [CLOB V2 migration](https://github.com/cryptuon/polybot/issues/8)
+    to `polymarket-client` is pending. Before release, a maintainer must also verify the
+    live order path with a dedicated wallet.
 
 ## Execution updates
 
@@ -39,57 +38,54 @@ REST recovery and provisional-fill accounting are not implemented by this change
 | Feature | Details |
 |---------|---------|
 | Type | Crypto prediction market |
-| Blockchain | Polygon (MATIC) |
-| Settlement | pUSD (USDC-backed, since CLOB V2) |
+| Blockchain | Polygon mainnet (chain ID `137`) |
+| Collateral | [pUSD (Polymarket USD)](https://docs.polymarket.com/polymarket-101) |
 | Regulation | Offshore (not US-regulated) |
 | Volume | $3+ billion monthly |
 
 ## Setup
 
-### 1. Create a Polymarket Account
+Copy `.env.example` to `.env` and keep the defaults below for public data and shadow trading.
+No account, deposit or API credentials are required. Strategies start in shadow mode.
 
-1. Visit [polymarket.com](https://polymarket.com)
-2. Connect your Ethereum wallet
-3. Deposit USDC to your Polymarket proxy wallet
-
-### 2. Get Your Credentials
-
-```bash
-# Your wallet private key (keep secret!)
-POLYMARKET_PRIVATE_KEY=your_private_key_without_0x
-
-# Your proxy address (shown in Polymarket profile)
-POLYMARKET_PROXY_ADDRESS=0x...
-```
-
-### 3. Generate API Credentials
-
-```bash
-# Auto-generate L2 API credentials
-polybot auth --derive
-```
-
-This will output:
-```
-API Key: ...
-Secret: ...
-Passphrase: ...
-```
-
-Add these to your `.env`:
-```bash
-POLYMARKET_API_KEY=...
-POLYMARKET_API_SECRET=...
-POLYMARKET_API_PASSPHRASE=...
-```
-
-## Configuration
-
-```bash
-# Signature type (most users use 2)
-# 0=EOA, 1=POLY_PROXY, 2=GNOSIS_SAFE
+```dotenv
+POLYMARKET_PRIVATE_KEY=
 POLYMARKET_SIGNATURE_TYPE=2
+POLYMARKET_PROXY_ADDRESS=
+POLYMARKET_API_KEY=
+POLYMARKET_API_SECRET=
+POLYMARKET_API_PASSPHRASE=
 ```
+
+### Wallet and funder
+
+PolyBot currently targets the international CLOB at `https://clob.polymarket.com`
+on Polygon. Polymarket US uses a separate API. The wallet options below may change
+with the [authenticated client migration](https://github.com/cryptuon/polybot/issues/149).
+
+The **signer** authorizes requests. The **funder** holds the pUSD collateral and outcome
+tokens. Choose the signature type that matches the account holding the funds.
+
+| `POLYMARKET_SIGNATURE_TYPE` | Wallet | `POLYMARKET_PROXY_ADDRESS` |
+| --- | --- | --- |
+| `0` | Externally owned account (EOA) | Leave blank. The signer holds the funds. |
+| `1` | `POLY_PROXY` | Proxy wallet address (`0x` prefix) |
+| `2` (default) | `GNOSIS_SAFE` | Safe address (`0x` prefix) |
+
+Polymarket also defines [deposit wallets](https://docs.polymarket.com/trading/place-orders)
+(`3`, `POLY_1271`). The current PolyBot client does not support them.
+
+### API credentials
+
+`POLYMARKET_PRIVATE_KEY` is the signer's private key (without the `0x` prefix).
+Keep it and all API credentials out of version control. For an authenticated client,
+use the API key, secret and passphrase for the same signer. Supply all three together
+or leave all three blank.
+
+If a private key is configured and the API key is blank, the executor calls
+`create_or_derive_api_key()` at startup. It keeps the resulting L2 credentials in
+memory for the client and user WebSocket channel. It does not write them to `.env`.
+Configuring credentials does not enable live trading.
 
 ## API Endpoints
 
@@ -143,23 +139,24 @@ Supported order types:
 
 ## Best Practices
 
-1. **Start with testnet** - Practice before using real funds
-2. **Use shadow mode** - Test strategies without real trades
-3. **Monitor positions** - Check the dashboard regularly
-4. **Understand settlement** - Know how markets resolve
-5. **Check liquidity** - Ensure sufficient volume before trading
+1. **Use shadow mode** - Test strategies without real trades
+2. **Monitor positions** - Check the dashboard regularly
+3. **Understand settlement** - Know how markets resolve
+4. **Check liquidity** - Ensure sufficient volume before trading
 
 ## Troubleshooting
 
 ### "Invalid signature" errors
 
-- Verify `POLYMARKET_SIGNATURE_TYPE` matches your wallet type
-- Regenerate API credentials with `polybot auth --derive`
+- Match the signature type and funder to the [wallet table](#wallet-and-funder).
+- Check that the L2 credentials belong to the signer. Changing credentials cannot
+  resolve an incompatible order signature from the archived SDK.
 
 ### "Insufficient balance" errors
 
-- Check your USDC balance on Polymarket
-- Ensure funds are in your proxy wallet, not main wallet
+- For buys, check the available **pUSD** balance on the funder. For type `0` this is
+  the signer. For types `1` and `2`, check the proxy or Safe in `POLYMARKET_PROXY_ADDRESS`.
+- For sells, check the available shares of the outcome token in that same wallet.
 
 ### Orders not filling
 
