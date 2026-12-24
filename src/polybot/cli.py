@@ -1,6 +1,7 @@
 """Command-line interface for PolyBot."""
 
 import asyncio
+import json
 import logging
 import sys
 
@@ -828,13 +829,28 @@ def show_plugin_info(plugin_name: str) -> None:
             console.print(f"  {key}: {value}")
 
 
+def _parse_plugin_config(ctx: click.Context, param: click.Parameter, value: str) -> dict:
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise click.BadParameter(f"invalid JSON: {exc.msg}") from exc
+    if not isinstance(parsed, dict):
+        raise click.BadParameter("must be a JSON object")
+    return parsed
+
+
 @ai.command("predict")
 @click.argument("market_id")
 @click.option("--plugin", "-p", default="simple_heuristic", help="Plugin to use")
-@click.option("--config", "-c", default="{}", help="Plugin config JSON")
-def test_prediction(market_id: str, plugin: str, config: str) -> None:
+@click.option(
+    "--config",
+    "-c",
+    default="{}",
+    callback=_parse_plugin_config,
+    help="Plugin config JSON",
+)
+def test_prediction(market_id: str, plugin: str, config: dict) -> None:
     """Test AI prediction for a market."""
-    import json
     from datetime import datetime
 
     from polybot.db.sqlite_store import SQLiteStore
@@ -846,12 +862,6 @@ def test_prediction(market_id: str, plugin: str, config: str) -> None:
 
         if plugin not in plugins:
             console.print(f"[red]Plugin not found: {plugin}[/]")
-            return
-
-        try:
-            plugin_config = json.loads(config)
-        except json.JSONDecodeError:
-            console.print("[red]Invalid JSON config[/]")
             return
 
         # Get market from database
@@ -871,7 +881,7 @@ def test_prediction(market_id: str, plugin: str, config: str) -> None:
         # Initialize plugin
         plugin_instance = plugins[plugin]()
         try:
-            await plugin_instance.initialize(plugin_config)
+            await plugin_instance.initialize(config)
         except Exception as e:
             console.print(f"[red]Plugin init failed: {e}[/]")
             await sqlite.close()
