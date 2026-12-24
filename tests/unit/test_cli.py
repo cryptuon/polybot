@@ -101,3 +101,44 @@ def test_start_explicit_services_are_kept(monkeypatch: pytest.MonkeyPatch) -> No
     )
 
     assert selected == ["scanner", "executor"]
+
+
+@pytest.mark.parametrize("raw", ["{not json", "[]", "null", '"text"', "5"])
+def test_ai_predict_rejects_invalid_config_before_touching_db(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("must not run for invalid config")
+
+    monkeypatch.setattr("polybot.db.sqlite_store.SQLiteStore", fail)
+    monkeypatch.setattr("polybot.plugins.example_plugin.get_all_plugins", fail)
+
+    result = CliRunner().invoke(cli, ["ai", "predict", "m1", "--config", raw])
+
+    assert result.exit_code == 2
+    assert "--config" in result.output
+
+
+@pytest.mark.parametrize("args", [[], ["--config", '{"threshold": 0.6}']])
+def test_ai_predict_accepts_default_and_object_config(
+    monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    calls: list[str] = []
+
+    class _Store:
+        async def connect(self) -> None:
+            calls.append("connect")
+
+        async def close(self) -> None:
+            calls.append("close")
+
+        async def get_market(self, market_id: str) -> None:
+            return None
+
+    monkeypatch.setattr("polybot.db.sqlite_store.SQLiteStore", _Store)
+
+    result = CliRunner().invoke(cli, ["ai", "predict", "m1", *args])
+
+    assert result.exit_code == 0, result.output
+    assert "Market not found" in result.output
+    assert calls == ["connect", "close"]
