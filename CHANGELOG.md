@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers is removed, so the library's own header is sent (#12).
 
 ### Added
+- Read-only `CcxtPredictionVenue` adapter for Kalshi markets and quotes through the optional
+  `ccxt` extra; trading and order methods raise `NotImplementedError` until #103 (#142).
 - Optional `ccxt` extra (`pip install "polybot-trader[ccxt]"`; ccxt >= 4.5.66 for the prediction
   namespace) plus sanitized Kalshi demo fixtures under `tests/fixtures/ccxt/` for offline venue tests.
 - LLM plugin budget and model allow-list: `max_tokens_per_day` (resets at UTC midnight) and
