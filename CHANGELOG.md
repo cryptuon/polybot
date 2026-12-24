@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RISK_MAX_OPEN_ORDERS`); the unprefixed names were silently ignored. `.env.example` drops the
   `*_ENABLED` strategy lines (strategies are enabled with `polybot strategy enable`), lists every
   setting, and `tests/unit/test_env_example.py` keeps it in step with `Settings`.
+- CLOB requests no longer send a browser `User-Agent`: the patch of `py-clob-client` request
+  headers is removed, so the library's own header is sent (#12).
 
 ### Added
 - LLM plugin budget and model allow-list: `max_tokens_per_day` (resets at UTC midnight) and
