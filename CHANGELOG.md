@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers is removed, so the library's own header is sent (#12).
 
 ### Added
+- Optional `ccxt` extra (`pip install "polybot-trader[ccxt]"`; ccxt >= 4.5.66 for the prediction
+  namespace) plus sanitized Kalshi demo fixtures under `tests/fixtures/ccxt/` for offline venue tests.
 - LLM plugin budget and model allow-list: `max_tokens_per_day` (resets at UTC midnight) and
   `max_requests_per_hour` return a no-trade prediction once used up, `allowed_models` rejects other
   models at start-up, and the Prometheus counters `polybot_llm_tokens_total` and
