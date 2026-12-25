@@ -1,6 +1,7 @@
 """Binance Spot WebSocket client."""
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -120,10 +121,8 @@ class BinanceSpotWebSocket(BaseWebSocketClient):
         # Cancel tasks
         for task in self._tasks:
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
         self._tasks.clear()
 
         # Close WebSocket

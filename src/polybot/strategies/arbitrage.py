@@ -497,10 +497,7 @@ class ArbitrageStrategy(BaseStrategy):
             return False
 
         # Check NO price bounds
-        if no_ask < min_price or no_ask > max_price:
-            return False
-
-        return True
+        return not (no_ask < min_price or no_ask > max_price)
 
     async def should_exit(self, position: Position, update: PriceUpdate) -> bool:
         """Determine if arb position should exit early.

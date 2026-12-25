@@ -5,6 +5,7 @@ and logging.
 """
 
 import asyncio
+import contextlib
 import logging
 import signal
 from abc import ABC, abstractmethod
@@ -86,10 +87,8 @@ class BaseService(ABC):
         # Cancel all tasks
         for task in self._tasks:
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
 
         self._tasks.clear()
 

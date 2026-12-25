@@ -4,6 +4,7 @@ Combines REST and WebSocket clients into a single interface.
 """
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -109,10 +110,8 @@ class BinanceSpotConnector(BaseExchangeConnector):
         # Stop message processor
         if self._process_task:
             self._process_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._process_task
-            except asyncio.CancelledError:
-                pass
             self._process_task = None
 
         # Close WebSocket

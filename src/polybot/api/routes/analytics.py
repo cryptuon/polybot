@@ -123,7 +123,7 @@ async def get_strategy_analytics(
 
     results = {}
 
-    for strategy_name in STRATEGY_REGISTRY.keys():
+    for strategy_name in STRATEGY_REGISTRY:
         summary = await client.get_performance_summary(strategy=strategy_name, days=days)
         daily = await client.get_daily_stats(strategy=strategy_name, days=days)
 

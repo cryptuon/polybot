@@ -237,24 +237,23 @@ class CalendarSpreadStrategy(BaseStrategy):
                     ask=market_b.ask,
                 )
 
-        elif constraint == "A >= B":
+        elif constraint == "A >= B" and price_a + self.cal_config.min_spread < price_b:
             # A should be >= B
-            if price_a + self.cal_config.min_spread < price_b:
-                # Buy A (underpriced)
-                size = self.cal_config.order_size / market_a.ask if market_a.ask else 0
+            # Buy A (underpriced)
+            size = self.cal_config.order_size / market_a.ask if market_a.ask else 0
 
-                return Signal(
-                    strategy=self.name,
-                    market_id=market_a.market_id,
-                    token_id=market_a.token_id,
-                    action=SignalAction.BUY,
-                    price=market_a.ask,
-                    size=size,
-                    reason=f"Calendar spread: {relationship.relationship_type}, A={price_a:.3f} < B={price_b:.3f}, constraint={constraint}",
-                    confidence=relationship.confidence * 0.8,
-                    bid=market_a.bid,
-                    ask=market_a.ask,
-                )
+            return Signal(
+                strategy=self.name,
+                market_id=market_a.market_id,
+                token_id=market_a.token_id,
+                action=SignalAction.BUY,
+                price=market_a.ask,
+                size=size,
+                reason=f"Calendar spread: {relationship.relationship_type}, A={price_a:.3f} < B={price_b:.3f}, constraint={constraint}",
+                confidence=relationship.confidence * 0.8,
+                bid=market_a.bid,
+                ask=market_a.ask,
+            )
 
         return None
 

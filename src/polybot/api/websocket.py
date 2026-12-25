@@ -1,6 +1,7 @@
 """WebSocket handler for real-time frontend updates."""
 
 import asyncio
+import contextlib
 import json
 import logging
 from datetime import datetime
@@ -102,10 +103,8 @@ class ConnectionManager:
 
         for task in self._tasks:
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
 
         self._tasks.clear()
 
