@@ -1,82 +1,103 @@
 """Polymarket API client.
 
-Wraps the official py-clob-client for CLOB operations and provides
+Wraps the official polymarket-client SDK for CLOB operations and provides
 additional methods for Gamma and Data APIs.
 """
 
-import asyncio
-from typing import Any
+from typing import Any, Literal
 
 import httpx
-from py_clob_client.client import ClobClient
-from py_clob_client.clob_types import ApiCreds, OrderArgs
+from eth_account import Account
+from polymarket import (
+    PRODUCTION,
+    AcceptedOrder,
+    ApiKeyCreds,
+    AsyncPublicClient,
+    AsyncSecureClient,
+    CancelOrdersResponse,
+    OpenOrder,
+    OrderBook,
+)
 
 from polybot.config import get_settings
 from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.rate_limiter import EndpointType, get_rate_limiter
 
+POLYGON_MAINNET_CHAIN_ID = 137
+
 
 class PolymarketClient:
     """Unified client for Polymarket APIs.
 
-    Uses the official py-clob-client for CLOB operations (auth, orders)
-    and httpx for Gamma/Data API calls.
+    Uses the official polymarket-client SDK for CLOB operations (market data,
+    credentials, orders) and httpx for Gamma/Data API calls.
     """
 
     def __init__(self) -> None:
-        """Initialize the client from settings."""
+        """Initialize the client from settings without performing network I/O."""
         settings = get_settings()
 
         self._gamma_url = settings.gamma_base_url
         self._data_url = f"{settings.data_base_url.rstrip('/')}/v2"
         self._rate_limiter = get_rate_limiter()
         self._http_client = httpx.AsyncClient(timeout=30.0)
+        self._chain_id = settings.chain_id
 
-        # Initialize CLOB client if we have credentials
-        self._clob: ClobClient | None = None
+        # Public (read-only) CLOB client works without a wallet or credentials.
+        self._clob: AsyncPublicClient = AsyncPublicClient(environment=PRODUCTION)
+        self._secure_clob: AsyncSecureClient | None = None
+
+        self._private_key: str | None = None
         self._address: str | None = None
+        self._wallet: str | None = None
+        self._signature_type: int = settings.polymarket.signature_type
+        self._creds: ApiKeyCreds | None = None
 
         pk = settings.polymarket.private_key
         if pk:
-            # Determine signature type and funder
-            sig_type = settings.polymarket.signature_type
-            funder = settings.polymarket.proxy_address or None
+            if self._chain_id != POLYGON_MAINNET_CHAIN_ID:
+                raise ValueError(
+                    f"Unsupported chain_id {self._chain_id}: "
+                    f"polymarket-client PRODUCTION requires Polygon mainnet ({POLYGON_MAINNET_CHAIN_ID})"
+                )
 
-            # Check if we have existing API creds
-            creds = None
+            self._private_key = pk
+            self._address = Account.from_key(pk).address
+            self._wallet = self._resolve_configured_wallet(
+                signer_address=self._address,
+                signature_type=self._signature_type,
+                proxy_address=settings.polymarket.proxy_address,
+            )
+
             if settings.polymarket.api_key:
-                creds = ApiCreds(
-                    api_key=settings.polymarket.api_key,
-                    api_secret=settings.polymarket.api_secret,
-                    api_passphrase=settings.polymarket.api_passphrase,
+                self._creds = ApiKeyCreds(
+                    key=settings.polymarket.api_key,
+                    secret=settings.polymarket.api_secret,
+                    passphrase=settings.polymarket.api_passphrase,
                 )
 
-            # Initialize with appropriate parameters based on signature type
-            if sig_type == 0:
-                # EOA direct trading - no funder needed
-                self._clob = ClobClient(
-                    host=settings.clob_base_url,
-                    chain_id=settings.chain_id,
-                    key=pk,
-                    creds=creds,
-                )
-            else:
-                # Browser wallet or Magic (sig_type 1 or 2) - needs funder
-                self._clob = ClobClient(
-                    host=settings.clob_base_url,
-                    chain_id=settings.chain_id,
-                    key=pk,
-                    creds=creds,
-                    signature_type=sig_type,
-                    funder=funder,
-                )
+    @staticmethod
+    def _resolve_configured_wallet(
+        *,
+        signer_address: str,
+        signature_type: int,
+        proxy_address: str,
+    ) -> str | None:
+        """Map PolyBot signature_type and proxy_address to the SDK wallet parameter.
 
-            self._address = self._clob.get_address()
-        else:
-            # No wallet configured: use a level-0 (public, read-only) client so
-            # market data and shadow (paper) trading work without a private key.
-            # Order placement still requires a key and API credentials.
-            self._clob = ClobClient(host=settings.clob_base_url)
+        In polymarket-client, wallet=None resolves to the signer's V2 Deposit
+        Wallet (signature type 3). Direct EOA trading (signature type 0)
+        requires passing the signer's own address as wallet. Proxy (type 1)
+        and Safe (type 2) wallets pass the configured funder/proxy address.
+        """
+        funder = proxy_address.strip() or None
+        if signature_type == 0:
+            return signer_address
+        if signature_type in (1, 2):
+            return funder
+        if signature_type == 3:
+            return funder
+        raise ValueError(f"Unsupported signature_type: {signature_type}")
 
     @property
     def has_private_key(self) -> bool:
@@ -85,27 +106,56 @@ class PolymarketClient:
 
     @property
     def address(self) -> str | None:
-        """Get the wallet address."""
+        """Get the signer wallet address."""
         return self._address
+
+    @property
+    def wallet(self) -> str | None:
+        """Get the active trading wallet/funder address, if resolved."""
+        return self._wallet
 
     @property
     def has_credentials(self) -> bool:
         """Check if API credentials are set."""
-        return self._clob is not None and self._clob.creds is not None
+        return self._creds is not None
 
     def get_ws_auth(self) -> L2Auth | None:
         """Return user-channel auth using the currently installed API credentials."""
-        if self._address is None or not self._clob or not self._clob.creds:
+        if self._address is None or self._creds is None:
             return None
-        creds = self._clob.creds
         return L2Auth(
-            ApiCredentials(creds.api_key, creds.api_secret, creds.api_passphrase),
+            ApiCredentials(
+                api_key=self._creds.key,
+                secret=self._creds.secret,
+                passphrase=self._creds.passphrase,
+            ),
             self._address,
         )
 
+    async def _get_secure_client(self) -> AsyncSecureClient:
+        """Lazily initialize the authenticated polymarket-client instance."""
+        if self._secure_clob is not None:
+            return self._secure_clob
+        if not self._private_key or not self.has_private_key:
+            raise ValueError("Private key required")
+
+        self._secure_clob = await AsyncSecureClient.create(
+            private_key=self._private_key,
+            wallet=self._wallet,
+            environment=PRODUCTION,
+            credentials=self._creds,
+        )
+        self._creds = self._secure_clob.credentials
+        self._wallet = str(self._secure_clob.wallet)
+        return self._secure_clob
+
     async def close(self) -> None:
-        """Close the HTTP client."""
+        """Close the HTTP and SDK clients."""
         await self._http_client.aclose()
+        await self._clob.close()
+        if self._secure_clob is not None:
+            await self._secure_clob.close()
+            self._secure_clob = None
 
     async def __aenter__(self) -> "PolymarketClient":
         return self
@@ -117,97 +167,109 @@ class PolymarketClient:
     # API Key Management
     # =========================================================================
 
-    async def create_or_derive_api_key(self) -> ApiCreds:
-        """Create or derive API credentials.
+    async def create_or_derive_api_key(self) -> ApiCredentials:
+        """Create or derive API credentials via the official SDK.
 
         Returns:
-            API credentials
+            API credentials compatible with local L2 WebSocket authentication.
         """
-        if not self._clob or not self.has_private_key:
+        if not self._private_key or not self.has_private_key:
             raise ValueError("Private key required")
 
         await self._rate_limiter.acquire(EndpointType.CLOB_GENERAL)
 
-        # Run sync method in executor
-        loop = asyncio.get_event_loop()
-        creds = await loop.run_in_executor(None, self._clob.create_or_derive_api_creds)
-        self._clob.set_api_creds(creds)
-        return creds
+        if self._secure_clob is not None:
+            await self._secure_clob.close()
+            self._secure_clob = None
+
+        secure = await AsyncSecureClient.create(
+            private_key=self._private_key,
+            wallet=self._wallet,
+            environment=PRODUCTION,
+            credentials=None,
+        )
+        self._secure_clob = secure
+        self._creds = secure.credentials
+        self._wallet = str(secure.wallet)
+        return ApiCredentials(
+            api_key=secure.credentials.key,
+            secret=secure.credentials.secret,
+            passphrase=secure.credentials.passphrase,
+        )
 
     # =========================================================================
     # CLOB Methods (orderbook, prices)
     # =========================================================================
 
+    @staticmethod
+    def _orderbook_to_dict(book: OrderBook) -> dict[str, Any]:
+        """Convert an SDK OrderBook model to the dict shape expected by callers."""
+        return {
+            "asset_id": str(book.asset_id),
+            "bids": [{"price": str(b.price), "size": str(b.size)} for b in (book.bids or ())],
+            "asks": [{"price": str(a.price), "size": str(a.size)} for a in (book.asks or ())],
+        }
+
     async def get_orderbook(self, token_id: str) -> dict[str, Any]:
         """Get orderbook for a token."""
-        if not self._clob:
-            raise ValueError("Client not initialized")
-
         await self._rate_limiter.acquire(EndpointType.CLOB_BOOK)
-
-        loop = asyncio.get_event_loop()
-
-        def fetch_book():
-            book = self._clob.get_order_book(token_id)
-            # Convert OrderBookSummary to dict for compatibility
-            return {
-                "asset_id": book.asset_id,
-                "bids": [{"price": b.price, "size": b.size} for b in (book.bids or [])],
-                "asks": [{"price": a.price, "size": a.size} for a in (book.asks or [])],
-            }
-
-        return await loop.run_in_executor(None, fetch_book)
+        book = await self._clob.get_order_book(token_id=token_id)
+        return self._orderbook_to_dict(book)
 
     async def get_orderbooks(self, token_ids: list[str]) -> list[dict[str, Any]]:
         """Get orderbooks for multiple tokens."""
-        if not self._clob:
-            raise ValueError("Client not initialized")
-
         await self._rate_limiter.acquire(EndpointType.CLOB_BOOKS)
-
-        loop = asyncio.get_event_loop()
-
-        def fetch_books():
-            from py_clob_client.clob_types import BookParams
-
-            params = [BookParams(token_id=tid) for tid in token_ids]
-            books = self._clob.get_order_books(params)
-            # Convert OrderBookSummary objects to dicts for compatibility
-            return [
-                {
-                    "asset_id": book.asset_id,
-                    "bids": [{"price": b.price, "size": b.size} for b in (book.bids or [])],
-                    "asks": [{"price": a.price, "size": a.size} for a in (book.asks or [])],
-                }
-                for book in books
-            ]
-
-        return await loop.run_in_executor(None, fetch_books)
+        if not token_ids:
+            return []
+        books = await self._clob.get_order_books(token_ids=token_ids)
+        return [self._orderbook_to_dict(book) for book in books]
 
     async def get_midpoint(self, token_id: str) -> float:
         """Get midpoint price for a token."""
-        if not self._clob:
-            raise ValueError("Client not initialized")
-
         await self._rate_limiter.acquire(EndpointType.CLOB_PRICE)
-
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, self._clob.get_midpoint, token_id)
-        return float(result.get("mid", 0))
+        mid = await self._clob.get_midpoint(token_id=token_id)
+        return float(mid)
 
     async def get_spread(self, token_id: str) -> dict[str, Any]:
         """Get spread for a token."""
-        if not self._clob:
-            raise ValueError("Client not initialized")
-
         await self._rate_limiter.acquire(EndpointType.CLOB_PRICE)
-
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._clob.get_spread, token_id)
+        spread = await self._clob.get_spread(token_id=token_id)
+        return {"spread": str(spread)}
 
     # =========================================================================
     # Order Methods (require API credentials)
     # =========================================================================
+
+    @staticmethod
+    def _cancel_response_to_dict(response: CancelOrdersResponse) -> dict[str, Any]:
+        """Convert an SDK CancelOrdersResponse to the legacy dict interface."""
+        return {
+            "canceled": [str(order_id) for order_id in response.canceled],
+            "not_canceled": {
+                str(order_id): reason for order_id, reason in response.not_canceled.items()
+            },
+        }
+
+    @staticmethod
+    def _open_order_to_dict(order: OpenOrder) -> dict[str, Any]:
+        """Convert an SDK OpenOrder model to the legacy dict interface."""
+        return {
+            "id": order.id,
+            "market": str(order.market),
+            "asset_id": str(order.asset_id),
+            "owner": order.owner,
+            "maker_address": order.maker_address,
+            "side": str(order.side),
+            "price": str(order.price),
+            "original_size": str(order.original_size),
+            "size_matched": str(order.size_matched),
+            "outcome": order.outcome,
+            "order_type": order.order_type,
+            "status": order.status,
+            "associate_trades": list(order.associate_trades),
+            "created_at": order.created_at.isoformat(),
+            "expiration": order.expires_at.isoformat() if order.expires_at else None,
+        }
 
     async def place_order(
         self,
@@ -225,63 +287,73 @@ class PolymarketClient:
             size: Order size in shares
 
         Returns:
-            Order response
+            Order response dict compatible with ExecutorService and venues.
         """
-        if not self._clob or not self.has_credentials:
+        if not self.has_private_key or not self.has_credentials:
             raise ValueError("API credentials required")
 
+        normalized_side = side.upper()
+        if normalized_side not in ("BUY", "SELL"):
+            raise ValueError(f"Invalid order side: {side}")
+        order_side: Literal["BUY", "SELL"] = "BUY" if normalized_side == "BUY" else "SELL"
+
         await self._rate_limiter.acquire(EndpointType.CLOB_ORDER_POST)
+        secure = await self._get_secure_client()
+        response = await secure.place_limit_order(
+            token_id=token_id,
+            price=price,
+            size=size,
+            side=order_side,
+        )
 
-        # Build order using official client
-        loop = asyncio.get_event_loop()
+        if isinstance(response, AcceptedOrder):
+            return {
+                "success": True,
+                "orderID": str(response.order_id),
+                "status": str(response.status),
+                "makingAmount": str(response.making_amount),
+                "takingAmount": str(response.taking_amount),
+                "tradeIDs": list(response.trade_ids),
+                "transactionsHashes": [str(tx) for tx in response.transactions_hashes],
+            }
 
-        # Create order args
-        from py_clob_client.order_builder.constants import BUY, SELL
-
-        order_side = BUY if side.upper() == "BUY" else SELL
-
-        # Build and sign order using OrderArgs dataclass
-        def build_and_post():
-            order_args = OrderArgs(
-                token_id=token_id,
-                price=price,
-                size=size,
-                side=order_side,
-            )
-            signed_order = self._clob.create_order(order_args)
-            return self._clob.post_order(signed_order)
-
-        return await loop.run_in_executor(None, build_and_post)
+        return {
+            "success": False,
+            "errorMsg": response.message,
+            "errorCode": str(response.code),
+        }
 
     async def cancel_order(self, order_id: str) -> dict[str, Any]:
         """Cancel an order."""
-        if not self._clob or not self.has_credentials:
+        if not self.has_private_key or not self.has_credentials:
             raise ValueError("API credentials required")
 
         await self._rate_limiter.acquire(EndpointType.CLOB_ORDER_DELETE)
-
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._clob.cancel, order_id)
+        secure = await self._get_secure_client()
+        response = await secure.cancel_order(order_id=order_id)
+        return self._cancel_response_to_dict(response)
 
     async def cancel_all_orders(self) -> dict[str, Any]:
         """Cancel all open orders."""
-        if not self._clob or not self.has_credentials:
+        if not self.has_private_key or not self.has_credentials:
             raise ValueError("API credentials required")
 
         await self._rate_limiter.acquire(EndpointType.CLOB_CANCEL_ALL)
-
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._clob.cancel_all)
+        secure = await self._get_secure_client()
+        response = await secure.cancel_all()
+        return self._cancel_response_to_dict(response)
 
     async def get_orders(self) -> list[dict[str, Any]]:
         """Get user's open orders."""
-        if not self._clob or not self.has_credentials:
+        if not self.has_private_key or not self.has_credentials:
             raise ValueError("API credentials required")
 
         await self._rate_limiter.acquire(EndpointType.CLOB_GENERAL)
-
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._clob.get_orders)
+        secure = await self._get_secure_client()
+        orders: list[dict[str, Any]] = []
+        async for order in secure.list_open_orders().iter_items():
+            orders.append(self._open_order_to_dict(order))
+        return orders
 
     # =========================================================================
     # Gamma API Methods (market data - no auth required)

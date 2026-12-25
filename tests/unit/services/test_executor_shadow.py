@@ -116,3 +116,67 @@ async def test_shadow_fill_uses_market_tick_and_fee_schedule(
     trade = executor._shadow_tracker.get_trades()[0]
     assert trade["simulated_fill_price"] == 0.5
     assert trade["fee"] == pytest.approx(fee)
+
+
+async def test_shadow_mode_never_reaches_polymarket_sdk(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Orders in shadow mode must be simulated locally and never reach the SDK."""
+    from unittest.mock import AsyncMock
+
+    from polybot.config import reload_settings
+    from polybot.core import client as client_module
+    from polybot.core.client import PolymarketClient
+    from polybot.core.shadow_tracker import ShadowPositionTracker
+    from polybot.models.messages import Signal, SignalAction
+
+    monkeypatch.setenv("POLYMARKET_PRIVATE_KEY", "a" * 64)
+    monkeypatch.setenv("POLYMARKET_API_KEY", "test-key")
+    monkeypatch.setenv("POLYMARKET_API_SECRET", "test-secret")
+    monkeypatch.setenv("POLYMARKET_API_PASSPHRASE", "test-pass")
+    reload_settings()
+
+    secure_create = AsyncMock(side_effect=AssertionError("SDK secure client must not be created"))
+    monkeypatch.setattr(client_module.AsyncSecureClient, "create", secure_create)
+
+    mock_secure_sdk = AsyncMock()
+    mock_secure_sdk.place_limit_order = AsyncMock(
+        side_effect=AssertionError("SDK place_limit_order must not be called in shadow mode")
+    )
+
+    state = AsyncMock()
+    state.get_strategy_config.return_value = {"shadow": True}
+    state.get_market.return_value = None
+
+    pm_client = PolymarketClient()
+    pm_client._secure_clob = mock_secure_sdk
+    place_order_spy = AsyncMock(wraps=pm_client.place_order)
+    monkeypatch.setattr(pm_client, "place_order", place_order_spy)
+
+    executor._client = pm_client
+    executor._state_client = state
+    executor._shadow_tracker = ShadowPositionTracker()
+
+    try:
+        result = await executor._execute_signal(
+            Signal(
+                strategy="arbitrage",
+                market_id="m-shadow",
+                token_id="tok-yes",
+                action=SignalAction.BUY,
+                price=0.52,
+                size=10.0,
+                bid=0.50,
+                ask=0.52,
+            )
+        )
+    finally:
+        pm_client._secure_clob = None
+        await pm_client.close()
+        reload_settings()
+
+    assert result["success"] is True
+    assert result["shadow"] is True
+    place_order_spy.assert_not_called()
+    secure_create.assert_not_called()
+    mock_secure_sdk.place_limit_order.assert_not_called()

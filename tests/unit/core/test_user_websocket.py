@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from polymarket import ApiKeyCreds
 
 from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.client import PolymarketClient
@@ -141,12 +142,11 @@ async def test_running_subscription_waits_for_initial_frame(
 def test_client_auth_uses_active_credentials(address: str | None, has_credentials: bool) -> None:
     client = object.__new__(PolymarketClient)
     client._address = address
-    client._clob = MagicMock()
-    client._clob.creds = (
-        MagicMock(
-            api_key="derived-key",
-            api_secret="c2VjcmV0",
-            api_passphrase="derived-pass",
+    client._creds = (
+        ApiKeyCreds(
+            key="derived-key",
+            secret="c2VjcmV0",
+            passphrase="derived-pass",
         )
         if has_credentials
         else None
