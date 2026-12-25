@@ -242,10 +242,7 @@ class SpreadFarmStrategy(BaseStrategy):
         if update.ask > self.spread_config.max_price:
             return False
 
-        if update.bid >= update.ask:
-            return False  # Invalid spread
-
-        return True
+        return not (update.bid >= update.ask)  # Reject a crossed or locked book
 
     def _is_valid_spread(self, spread: float, update: PriceUpdate) -> bool:
         """Check if spread is within acceptable bounds."""
@@ -254,10 +251,7 @@ class SpreadFarmStrategy(BaseStrategy):
             return False
 
         # Too wide - likely illiquid, orders won't fill
-        if spread > self.spread_config.max_spread:
-            return False
-
-        return True
+        return not (spread > self.spread_config.max_spread)
 
     def _update_spread_history(self, quote: QuoteState, spread: float) -> None:
         """Update spread history for stability calculation."""

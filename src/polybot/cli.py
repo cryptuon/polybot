@@ -123,7 +123,7 @@ def strategy_list() -> None:
         await client.connect()
         try:
             status = {}
-            for name in STRATEGY_REGISTRY.keys():
+            for name in STRATEGY_REGISTRY:
                 try:
                     config = await client.get_strategy_config(name)
                     status[name] = {
@@ -141,9 +141,7 @@ def strategy_list() -> None:
         strategy_status = asyncio.run(get_strategy_status())
     except Exception:
         # If database query fails, show all as unknown
-        strategy_status = {
-            name: {"enabled": False, "shadow": True} for name in STRATEGY_REGISTRY.keys()
-        }
+        strategy_status = {name: {"enabled": False, "shadow": True} for name in STRATEGY_REGISTRY}
 
     table = Table(title="Available Strategies")
     table.add_column("Name", style="cyan")

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/shadow", tags=["shadow"])
 async def get_shadow_mode_strategies(client: StateClient) -> list[str]:
     """Get list of strategies currently configured in shadow mode."""
     shadow_strategies = []
-    for name in STRATEGY_REGISTRY.keys():
+    for name in STRATEGY_REGISTRY:
         config = await client.get_strategy_config(name)
         if config and config.get("shadow", True):
             shadow_strategies.append(name)

@@ -414,7 +414,7 @@ class PatternMatcher:
             logger.info(f"Added pattern: {pattern_def.get('pattern_id')}")
         except re.error as e:
             logger.error(f"Invalid regex: {e}")
-            raise ValueError(f"Invalid regex pattern: {e}")
+            raise ValueError(f"Invalid regex pattern: {e}") from e
 
     def add_asset_alias(self, alias: str, symbol: str) -> None:
         """Add an asset alias.

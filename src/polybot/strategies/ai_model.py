@@ -456,10 +456,7 @@ class AIModelStrategy(BaseStrategy):
             return False
 
         # Check for invalid spread
-        if update.bid >= update.ask:
-            return False
-
-        return True
+        return not (update.bid >= update.ask)
 
     async def _get_prediction(self, market: Any, update: PriceUpdate) -> Prediction | None:
         """Get prediction for a market, using cache if fresh.

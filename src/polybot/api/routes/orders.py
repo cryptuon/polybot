@@ -101,7 +101,7 @@ async def create_order(
             new_order.status = OrderStatus.FAILED
             new_order.error_message = str(e)
             await client.save_order(new_order)
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
     # Save to database
     await client.save_order(new_order)
@@ -174,7 +174,7 @@ async def cancel_order(
         try:
             await client.cancel_order(order_id)
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
     # Update in database
     order.status = OrderStatus.CANCELLED
@@ -191,6 +191,6 @@ async def cancel_all_orders() -> dict:
         try:
             await client.cancel_all_orders()
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
     return {"message": "All orders cancelled"}

@@ -5,6 +5,7 @@ Monitors strategy health and supports dynamic start/stop.
 """
 
 import asyncio
+import contextlib
 import logging
 from dataclasses import dataclass
 from enum import Enum
@@ -242,10 +243,8 @@ class StrategyRunnerService(BaseService):
             # Cancel the task
             if info.task:
                 info.task.cancel()
-                try:
+                with contextlib.suppress(TimeoutError, asyncio.CancelledError):
                     await asyncio.wait_for(info.task, timeout=10.0)
-                except (TimeoutError, asyncio.CancelledError):
-                    pass
 
             info.status = StrategyStatus.STOPPED
             info.instance = None
@@ -281,30 +280,28 @@ class StrategyRunnerService(BaseService):
 
                 for name, info in self._strategies.items():
                     # Check if strategy task died unexpectedly
-                    if info.status == StrategyStatus.RUNNING and info.task:
-                        if info.task.done():
-                            # Task completed/failed
-                            try:
-                                info.task.result()
-                            except Exception as e:
-                                info.status = StrategyStatus.FAILED
-                                info.error = str(e)
+                    if info.status == StrategyStatus.RUNNING and info.task and info.task.done():
+                        # Task completed/failed
+                        try:
+                            info.task.result()
+                        except Exception as e:
+                            info.status = StrategyStatus.FAILED
+                            info.error = str(e)
 
                     # Auto-restart failed strategies if enabled
-                    if info.status == StrategyStatus.FAILED:
-                        if await self._is_strategy_enabled(name):
-                            if info.restart_count < self._max_restarts:
-                                self._logger.warning(
-                                    f"Strategy {name} failed, attempting restart "
-                                    f"({info.restart_count + 1}/{self._max_restarts})"
-                                )
-                                info.restart_count += 1
-                                await asyncio.sleep(self._restart_delay * info.restart_count)
-                                await self._start_strategy(name)
-                            else:
-                                self._logger.error(
-                                    f"Strategy {name} exceeded max restarts, giving up"
-                                )
+                    if info.status == StrategyStatus.FAILED and await self._is_strategy_enabled(
+                        name
+                    ):
+                        if info.restart_count < self._max_restarts:
+                            self._logger.warning(
+                                f"Strategy {name} failed, attempting restart "
+                                f"({info.restart_count + 1}/{self._max_restarts})"
+                            )
+                            info.restart_count += 1
+                            await asyncio.sleep(self._restart_delay * info.restart_count)
+                            await self._start_strategy(name)
+                        else:
+                            self._logger.error(f"Strategy {name} exceeded max restarts, giving up")
 
             except asyncio.CancelledError:
                 break
