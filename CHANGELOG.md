@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shadow trades now cross the spread by default, respect price bounds and known ticks, and deduct taker fees from realized PnL. Configure these assumptions with `SHADOW_*` settings (#39).
 
 ### Fixed
+- `MomentumStrategy` and `VolumeSpikeStrategy` now count the positions loaded in strategy
+  state against their position caps, so the caps and `get_stats()` no longer report zero
+  positions (#176).
 - `polybot ai predict --config` now rejects malformed JSON and non-object values with a Click
   usage error before opening the database (#128).
 - `polybot start --no-api` now starts every registered service except the API; the state,

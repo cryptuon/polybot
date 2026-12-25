@@ -87,8 +87,14 @@ class MomentumStrategy(BaseStrategy):
         super().__init__(settings)
 
         self._momentum: dict[str, MarketMomentum] = {}  # token_id -> state
-        self._long_positions: int = 0
-        self._short_positions: int = 0
+
+    @property
+    def _long_positions(self) -> int:
+        return sum(1 for p in self._state.positions.values() if p.side in ("BUY", "YES"))
+
+    @property
+    def _short_positions(self) -> int:
+        return sum(1 for p in self._state.positions.values() if p.side in ("SELL", "NO"))
 
     def _get_config(self) -> StrategyConfig:
         """Get momentum config."""
