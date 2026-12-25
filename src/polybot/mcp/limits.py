@@ -8,6 +8,10 @@
   logging off, or the log cannot be read) the trade is refused.
 - ``trade_lock`` serialises trade tools, so the check, the trade and its
   audit record are not interleaved with another trade.
+- ``check_daily_loss_limit`` enforces ``MCP_DAILY_LOSS_LIMIT_USD`` from the
+  agent positions in the state database: realised PnL closed today (UTC)
+  plus realised and unrealised PnL of open positions. It fails closed when
+  the database cannot be read; ``0`` turns the limit off.
 """
 
 import asyncio
@@ -27,6 +31,11 @@ logger = logging.getLogger(__name__)
 # Tools that open or add to a position. Closing and cancelling are not
 # counted, so an agent at its limit can still reduce risk.
 TRADE_TOOLS = frozenset({"shadow_buy", "shadow_sell", "submit_order"})
+
+# Labels under which agent-sourced orders are recorded. The MCP order tools
+# pass source="ai_agent" / "ai_agent_approved"; the executor stores MCP orders
+# under the mcp_agent strategy.
+AGENT_STRATEGIES = frozenset({"mcp_agent", "ai_agent", "ai_agent_approved"})
 
 _trade_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
     weakref.WeakKeyDictionary()
@@ -125,6 +134,71 @@ async def record_trade(tool: str, arguments: dict) -> None:
         timestamp=datetime.utcnow(),
         raise_on_error=True,
     )
+
+
+async def agent_daily_pnl(now: datetime | None = None) -> float:
+    """Realised and unrealised PnL today (UTC) from agent positions."""
+    from polybot.db.sqlite_store import SQLiteStore
+    from polybot.models.position import PositionStatus
+
+    now = now or datetime.utcnow()
+    store = SQLiteStore()
+    await store.connect()
+    try:
+        positions = await store.get_positions(limit=100_000)
+    finally:
+        await store.close()
+
+    total = 0.0
+    for position in positions:
+        if position.strategy not in AGENT_STRATEGIES:
+            continue
+        if position.status == PositionStatus.CLOSED:
+            if position.closed_at and position.closed_at.date() == now.date():
+                total += position.realized_pnl
+        else:
+            total += position.realized_pnl + (position.unrealized_pnl or 0.0)
+    return total
+
+
+async def check_daily_loss_limit(tool: str, arguments: dict) -> str | None:
+    """Return a JSON error if today's agent loss reached MCP_DAILY_LOSS_LIMIT_USD.
+
+    Returns None when the trade may go ahead. A refusal is audit-logged.
+    """
+    settings = get_settings()
+    limit = settings.mcp.daily_loss_limit_usd
+    if tool not in TRADE_TOOLS or limit <= 0:
+        return None
+    now = datetime.utcnow()
+    try:
+        pnl = await agent_daily_pnl(now)
+    except Exception as e:
+        message = f"Daily loss limit cannot be checked: agent PnL could not be read ({e})"
+        logger.error(message)
+        await audit_log(
+            action="loss_limit_unavailable",
+            tool=tool,
+            arguments=arguments,
+            timestamp=now,
+            error=message,
+        )
+        return json.dumps({"error": message})
+    if pnl > -limit:
+        return None
+
+    message = (
+        f"Daily loss limit reached: agent PnL today (UTC) is ${pnl:.2f}, "
+        f"loss ${-pnl:.2f} reached MCP_DAILY_LOSS_LIMIT_USD of ${limit:.2f}"
+    )
+    await audit_log(
+        action="loss_limit_reached",
+        tool=tool,
+        arguments=arguments,
+        timestamp=now,
+        error=message,
+    )
+    return json.dumps({"error": message})
 
 
 async def check_daily_trade_limit(tool: str, arguments: dict) -> str | None:

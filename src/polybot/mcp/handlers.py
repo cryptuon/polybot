@@ -12,7 +12,13 @@ from typing import Any
 
 from polybot.config import get_settings
 from polybot.mcp.approval import submit_for_approval
-from polybot.mcp.limits import TRADE_TOOLS, check_daily_trade_limit, record_trade, trade_lock
+from polybot.mcp.limits import (
+    TRADE_TOOLS,
+    check_daily_loss_limit,
+    check_daily_trade_limit,
+    record_trade,
+    trade_lock,
+)
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -642,6 +648,10 @@ async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
         return json.dumps(
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
+
+    refusal = await check_daily_loss_limit(name, arguments)
+    if refusal:
+        return refusal
 
     refusal = await check_daily_trade_limit(name, arguments)
     if refusal:
