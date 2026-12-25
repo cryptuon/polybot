@@ -311,6 +311,12 @@ class AIModelStrategy(BaseStrategy):
         if not market:
             return signals
 
+        # The model predicts the YES probability, so edges are measured
+        # against the YES token's price. NO-token updates share the market_id
+        # and must not be read as the YES price.
+        if update.token_id != market.outcome_yes_token:
+            return signals
+
         # =================================================================
         # Step 6: Get or refresh prediction
         # =================================================================
@@ -377,8 +383,10 @@ class AIModelStrategy(BaseStrategy):
         else:
             # Model thinks YES is overpriced -> BUY NO (short proxy)
             token_id = market.outcome_no_token
-            # NO price = 1 - YES bid (what we pay for NO)
-            price = 1.0 - update.bid
+            # Pay the NO token's own ask when we have a quote for it;
+            # otherwise approximate it as 1 - YES bid.
+            no_quote = self._prices.get(token_id)
+            price = no_quote.ask if no_quote and no_quote.ask else 1.0 - update.bid
             side = "NO"
             size = position_size_usd / price
 
@@ -544,11 +552,15 @@ class AIModelStrategy(BaseStrategy):
         # Exit condition 1: Edge disappeared
         # -----------------------------------------------------------------
 
-        if position.side == "YES":
+        # should_exit is called with the update for the position's own token,
+        # so update.mid is the YES price for a YES position and the NO price
+        # for a NO position. Prefer the outcome we recorded at entry: shared
+        # Position objects may carry the order side (BUY/SELL) instead.
+        side = ai_pos.side if ai_pos and ai_pos.token_id == position.token_id else position.side
+        if side == "YES":
             current_edge = prediction.yes_probability - update.mid
         else:
-            # For NO position, edge is inverted
-            current_edge = update.mid - prediction.yes_probability
+            current_edge = prediction.no_probability - update.mid
 
         # Apply time decay to entry edge
         hours_open = 0

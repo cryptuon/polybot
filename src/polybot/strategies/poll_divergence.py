@@ -156,6 +156,12 @@ class PollDivergenceStrategy(BaseStrategy):
         if not self._is_political_market(market.question):
             return signals
 
+        # Poll data estimates the YES outcome, so only the YES token's price is
+        # comparable. NO-token updates share the market_id; reading them as the
+        # YES price would trade the wrong token and set the market's cooldown.
+        if update.token_id != market.outcome_yes_token:
+            return signals
+
         # Check if we have recent poll data
         poll_data = self._poll_cache.get(update.market_id)
 
