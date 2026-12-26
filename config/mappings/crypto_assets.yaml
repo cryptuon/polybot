@@ -48,6 +48,9 @@ aliases:
   litecoin: LTC
   ltc: LTC
 
+  # Nano (ticker only: the bare word "nano" also appears in model names)
+  xno: XNO
+
   # Uniswap
   uniswap: UNI
   uni: UNI
@@ -136,6 +139,12 @@ hedge_instruments:
   LTC:
     - venue: binance
       symbol: LTCUSDT
+      type: spot
+      weight: 1.0
+
+  XNO:
+    - venue: binance
+      symbol: XNOUSDT
       type: spot
       weight: 1.0
 
