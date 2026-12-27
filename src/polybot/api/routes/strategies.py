@@ -138,7 +138,7 @@ async def list_strategies(
     except Exception:
         runner_status = None
 
-    for name in STRATEGY_REGISTRY.keys():
+    for name in STRATEGY_REGISTRY:
         db_config = await client.get_strategy_config(name)
         strategies.append(get_strategy_info(name, db_config, runner_status))
 
@@ -274,7 +274,7 @@ async def start_strategy(
         await runner.start_strategy(name)
         return {"success": True, "message": f"Strategy {name} started"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/{name}/stop")
@@ -290,7 +290,7 @@ async def stop_strategy(
         await runner.stop_strategy(name)
         return {"success": True, "message": f"Strategy {name} stopped"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/{name}/restart")
@@ -306,7 +306,7 @@ async def restart_strategy(
         await runner.restart_strategy(name)
         return {"success": True, "message": f"Strategy {name} restarted"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/runner/start-all")
@@ -318,7 +318,7 @@ async def start_all_strategies(
         await runner.start_all()
         return {"success": True, "message": "All enabled strategies started"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/runner/stop-all")
@@ -330,7 +330,7 @@ async def stop_all_strategies(
         await runner.stop_all()
         return {"success": True, "message": "All strategies stopped"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # =============================================================================
@@ -650,15 +650,15 @@ async def get_ai_prediction(
 
     try:
         config = json.loads(plugin_config)
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid plugin config JSON")
+    except json.JSONDecodeError as err:
+        raise HTTPException(status_code=400, detail="Invalid plugin config JSON") from err
 
     plugin = plugins[plugin_name]()
 
     try:
         await plugin.initialize(config)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Plugin initialization failed: {e}")
+        raise HTTPException(status_code=400, detail=f"Plugin initialization failed: {e}") from e
 
     # Build context
     context = MarketContext(
@@ -683,7 +683,7 @@ async def get_ai_prediction(
     try:
         prediction = await plugin.predict(context)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}") from e
     finally:
         await plugin.shutdown()
 
@@ -740,8 +740,8 @@ async def batch_ai_predict(
 
     try:
         config = json.loads(plugin_config)
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid plugin config JSON")
+    except json.JSONDecodeError as err:
+        raise HTTPException(status_code=400, detail="Invalid plugin config JSON") from err
 
     plugin = plugins[plugin_name]()
     await plugin.initialize(config)

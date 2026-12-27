@@ -714,7 +714,8 @@ class SQLiteStore(StateStore):
                 return {
                     "name": row["name"],
                     "enabled": bool(row["enabled"]),
-                    "shadow": bool(row["shadow"]) if "shadow" in row.keys() else True,
+                    # aiosqlite.Row: `in row` checks values, `in row.keys()` checks column names.
+                    "shadow": bool(row["shadow"]) if "shadow" in row.keys() else True,  # noqa: SIM118
                     "config": json.loads(row["config"]) if row["config"] else {},
                 }
             return None

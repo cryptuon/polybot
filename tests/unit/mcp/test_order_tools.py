@@ -188,3 +188,132 @@ def test_only_human_can_enable_live_mcp(
     result = CliRunner().invoke(cli, ["strategy", "shadow", "mcp_agent", "--disable"])
     assert result.exit_code == 0, result.output
     save.assert_awaited_once_with(name="mcp_agent", enabled=False, config={}, shadow=False)
+
+
+@pytest.mark.parametrize("tool", ["shadow_buy", "shadow_sell"])
+async def test_paper_tools_skip_the_approval_queue(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    """Current behaviour (#178): paper orders and closes run at once, with nothing to approve."""
+    settings = get_settings().mcp
+    monkeypatch.setattr(settings, "ai_trading_mode", "shadow")
+    monkeypatch.setattr(settings, "require_approval", True)
+
+    opened = json.loads(await handle_tool_call(tool, BUY))
+    assert approval.get_pending_approvals() == []
+    (position,) = executor.get_shadow_positions("mcp_agent")
+    assert position["id"] == opened["position_id"]
+
+    closed = json.loads(
+        await handle_tool_call("shadow_close_position", {"position_id": position["id"]})
+    )
+    assert closed["success"]
+    assert approval.get_pending_approvals() == []
+    assert executor.get_shadow_positions("mcp_agent") == []
+
+
+@pytest.mark.parametrize("stored_shadow", [True, False])
+@pytest.mark.parametrize("tool", ["shadow_buy", "shadow_sell"])
+async def test_paper_orders_stay_paper_through_approval(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch, tool: str, stored_shadow: bool
+) -> None:
+    """Invariant (#178): holds whether or not the paper tools use the approval queue."""
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    executor._state_client.get_strategy_config = AsyncMock(return_value={"shadow": stored_shadow})
+
+    async def approve_pending() -> None:
+        for record in approval.get_pending_approvals():
+            await approval.approve_trade(record["id"])
+
+    await handle_tool_call(tool, BUY)
+    await approve_pending()
+    executor._place_order.assert_not_awaited()
+    (position,) = executor.get_shadow_positions("mcp_agent")
+
+    await handle_tool_call("shadow_close_position", {"position_id": position["id"]})
+    await approve_pending()
+    executor._place_order.assert_not_awaited()
+    assert executor.get_shadow_positions("mcp_agent") == []
+
+
+@pytest.mark.parametrize(
+    ("shadow_when_queued", "shadow_when_approved"),
+    [(True, True), (True, False), (False, True), (False, False)],
+)
+async def test_queued_order_follows_the_flag_stored_at_approval(
+    executor: ExecutorService,
+    monkeypatch: pytest.MonkeyPatch,
+    shadow_when_queued: bool,
+    shadow_when_approved: bool,
+) -> None:
+    """Current behaviour (#178): the queue does not record paper or live.
+
+    In the (True, False) case an order queued while the agent was on paper goes out live.
+    """
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    stored = {"shadow": shadow_when_queued}
+    executor._state_client.get_strategy_config = AsyncMock(return_value=stored)
+    queued = json.loads(await handle_tool_call("submit_order", ORDER))
+
+    stored["shadow"] = shadow_when_approved
+    result = await approval.approve_trade(queued["approval_id"])
+
+    assert "shadow" not in result["arguments"]
+    if shadow_when_approved:
+        assert result["execution_result"]["status"] == "shadow"
+        executor._place_order.assert_not_awaited()
+        assert len(executor.get_shadow_positions("mcp_agent")) == 1
+    else:
+        assert result["execution_result"]["status"] == "submitted"
+        executor._place_order.assert_awaited_once()
+        assert executor.get_shadow_positions("mcp_agent") == []
+
+
+async def test_approval_ignores_a_paper_marker(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Current behaviour (#178): a queued order marked as paper is still sent as a live one."""
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    queued = json.loads(await handle_tool_call("submit_order", {**ORDER, "shadow": True}))
+    result = await approval.approve_trade(queued["approval_id"])
+    assert result["arguments"]["shadow"] is True
+    executor._place_order.assert_awaited_once()
+    assert result["execution_result"]["status"] == "submitted"
+    assert executor.get_shadow_positions("mcp_agent") == []
+
+
+async def test_approved_close_does_not_find_a_paper_position(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Current behaviour (#178): an approved close only looks at live positions."""
+    opened = json.loads(await handle_tool_call("shadow_buy", BUY))
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    queued = json.loads(
+        await handle_tool_call(
+            "close_position", {"position_id": opened["position_id"], "reason": "exit"}
+        )
+    )
+    with pytest.raises(RuntimeError, match="MCP position not found"):
+        await approval.approve_trade(queued["approval_id"])
+    assert approval.get_approval(queued["approval_id"])["status"] == "failed"
+    executor._place_order.assert_not_awaited()
+    (position,) = executor.get_shadow_positions("mcp_agent")
+    assert position["id"] == opened["position_id"]
+
+
+async def test_approved_close_is_refused_while_the_agent_is_on_paper(
+    executor: ExecutorService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Current behaviour: closing a live position fails if the stored flag is paper."""
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+    executor._state_client.get_strategy_config = AsyncMock(return_value={"shadow": True})
+    executor._open_positions["m:n"] = Position(
+        id=7, market_id="m", token_id="n", side="NO", size=3, entry_price=0.3, strategy="mcp_agent"
+    )
+    queued = json.loads(
+        await handle_tool_call("close_position", {"position_id": "7", "reason": "exit"})
+    )
+    with pytest.raises(RuntimeError, match="MCP live trading disabled"):
+        await approval.approve_trade(queued["approval_id"])
+    assert approval.get_approval(queued["approval_id"])["status"] == "failed"
+    executor._place_order.assert_not_awaited()

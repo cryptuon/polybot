@@ -315,7 +315,7 @@ The default mode is `shadow`. An agent cannot move real money until you explicit
 - **Paper-trading default**: agents start in `shadow`; live trading is opt-in, per-strategy.
 - **Human-in-the-loop**: live trades require human approval by default (`MCP_REQUIRE_APPROVAL`).
 - **Position limits**: AI order size is checked against `MCP_MAX_POSITION_USD`.
-- **Daily loss limit**: `MCP_DAILY_LOSS_LIMIT_USD` is reported to agents; automatic disable on breach is planned, not yet enforced.
+- **Daily loss limit**: new live agent orders are refused once today's realised and unrealised agent loss reaches `MCP_DAILY_LOSS_LIMIT_USD` (`0` turns it off).
 - **Approval queue**: pending live trades wait for a human at the CLI.
 - **Audit logging**: all AI actions logged for review.
 - **CLI whitelist**: only read-only and housekeeping commands are allowed via MCP; `mcp approve/reject/mode` and `strategy shadow` are human-only.

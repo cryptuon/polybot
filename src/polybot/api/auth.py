@@ -111,11 +111,11 @@ def create_jwt_token(
     # Import jose here to make it optional
     try:
         from jose import jwt
-    except ImportError:
+    except ImportError as err:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="JWT library not installed. Run: pip install python-jose[cryptography]",
-        )
+        ) from err
 
     now = datetime.now(UTC)
     expire = now + (expires_delta or timedelta(minutes=settings.auth.jwt_expire_minutes))
@@ -152,11 +152,11 @@ def verify_jwt_token(token: str) -> TokenData:
 
     try:
         from jose import JWTError, jwt
-    except ImportError:
+    except ImportError as err:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="JWT library not installed",
-        )
+        ) from err
 
     try:
         payload = jwt.decode(
@@ -176,7 +176,7 @@ def verify_jwt_token(token: str) -> TokenData:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from e
 
 
 async def authenticate_request(

@@ -30,7 +30,7 @@ async def get_current_settings(
 
     # Get strategy configs from database
     strategy_configs = {}
-    for name in STRATEGY_REGISTRY.keys():
+    for name in STRATEGY_REGISTRY:
         db_config = await client.get_strategy_config(name)
         if db_config:
             strategy_configs[name] = StrategyConfig(

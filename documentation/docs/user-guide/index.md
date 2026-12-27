@@ -11,6 +11,11 @@ PolyBot includes 10 trading strategies:
 - **[AI Model](strategies/ai-model.md)** - ML-predicted mispricing
 - **[Spread Farming](strategies/spread-farm.md)** - Market making
 - **[Copy Trading](strategies/copy-trade.md)** - Follow whale traders
+- **[Resolution Arbitrage](strategies/resolution-arb.md)** - Buy the winning token of an event that already happened
+- **[Calendar Spread](strategies/calendar-spread.md)** - Related markets whose prices must keep an order
+- **[Momentum](strategies/momentum.md)** - Trend following
+- **[Poll Divergence](strategies/poll-divergence.md)** - Poll estimate vs market price in political markets
+- **[Volume Spike](strategies/volume-spike.md)** - Trade the reversal after a sharp move
 
 [View all strategies](strategies/index.md)
 
