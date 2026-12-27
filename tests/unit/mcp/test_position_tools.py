@@ -50,6 +50,9 @@ async def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         async def get_positions(self, **kwargs: Any) -> list[Position]:
             return await db.get_positions(**kwargs)
 
+        async def get_open_positions(self, strategy: str | None = None) -> list[Position]:
+            return await db.get_open_positions(strategy=strategy)
+
     monkeypatch.setattr(state_client, "StateClient", _StoreBackedStateClient)
     yield db
     await db.close()
@@ -95,3 +98,15 @@ async def test_get_risk_status_counts_open_exposure(store: SQLiteStore) -> None:
 
     assert result["open_positions"] == 2
     assert result["total_exposure_usd"] == pytest.approx(10 * 0.4 + 5 * 0.2)
+
+
+async def test_get_risk_status_counts_more_than_100_open_positions(store: SQLiteStore) -> None:
+    for i in range(99):
+        await store.save_position(
+            Position(market_id=f"x{i}", token_id=f"y{i}", side="YES", size=2, entry_price=0.5)
+        )
+
+    result = await _call("get_risk_status", {})
+
+    assert result["open_positions"] == 101
+    assert result["total_exposure_usd"] == pytest.approx(10 * 0.4 + 5 * 0.2 + 99 * 2 * 0.5)

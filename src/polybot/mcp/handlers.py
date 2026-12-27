@@ -19,7 +19,6 @@ from polybot.mcp.limits import (
     record_trade,
     trade_lock,
 )
-from polybot.models.position import PositionStatus
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -219,7 +218,7 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
         client = StateClient()
         await client.connect()
         try:
-            positions = await client.get_positions(status=PositionStatus.OPEN.value)
+            positions = await client.get_open_positions()
             total_exposure = sum(p.size * p.entry_price for p in positions)
             return json.dumps(
                 {
