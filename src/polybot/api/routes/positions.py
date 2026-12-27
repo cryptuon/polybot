@@ -127,7 +127,7 @@ async def close_position(
             }
 
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/summary")

@@ -100,6 +100,11 @@ nav:
       - AI Model: user-guide/strategies/ai-model.md
       - Spread Farming: user-guide/strategies/spread-farm.md
       - Copy Trading: user-guide/strategies/copy-trade.md
+      - Resolution Arbitrage: user-guide/strategies/resolution-arb.md
+      - Calendar Spread: user-guide/strategies/calendar-spread.md
+      - Momentum: user-guide/strategies/momentum.md
+      - Poll Divergence: user-guide/strategies/poll-divergence.md
+      - Volume Spike: user-guide/strategies/volume-spike.md
     - Venues:
       - user-guide/venues/index.md
       - Polymarket: user-guide/venues/polymarket.md

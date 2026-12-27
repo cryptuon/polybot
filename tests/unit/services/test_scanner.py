@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from polybot.models.messages import PriceUpdate
 from polybot.services.scanner import ScannerService
 
 
@@ -111,9 +112,36 @@ async def test_poll_requests_and_publishes_both_outcome_tokens() -> None:
     assert set(quotes) == {"y1", "n1"}
     assert quotes["y1"]["bid"] == pytest.approx(0.42)
     assert quotes["y1"]["ask"] == pytest.approx(0.45)
+    assert quotes["y1"]["outcome"] == "YES"
     assert quotes["n1"]["market_id"] == "m1"
     assert quotes["n1"]["bid"] == pytest.approx(0.53)
     assert quotes["n1"]["ask"] == pytest.approx(0.56)
+    assert quotes["n1"]["outcome"] == "NO"
+
+
+async def test_price_updates_carry_the_token_outcome() -> None:
+    scanner = _scanner([_gamma_market("m1", "y1", "n1"), _gamma_market("m2", "y2", "n2")])
+    await scanner._load_markets()
+
+    for token in ("y1", "n1", "y2", "n2"):
+        assert await scanner._process_book(_book(token, ["0.40"], ["0.60"])) is True
+
+    outcomes = {m["token_id"]: m["outcome"] for m in _published(scanner)}
+    assert outcomes == {"y1": "YES", "n1": "NO", "y2": "YES", "n2": "NO"}
+
+
+def test_price_update_from_dict_without_outcome() -> None:
+    update = PriceUpdate.from_dict(
+        {
+            "market_id": "m1",
+            "token_id": "y1",
+            "bid": 0.40,
+            "ask": 0.45,
+            "mid": 0.425,
+            "spread": 0.05,
+        }
+    )
+    assert update.outcome is None
 
 
 async def test_price_change_event_publishes_the_best_bid_and_ask() -> None:
@@ -226,6 +254,7 @@ async def test_refresh_subscribes_new_markets_and_drops_closed_ones() -> None:
 
     assert set(scanner._markets) == {"m1", "m4"}
     assert set(scanner._token_to_market) == {"y1", "n1", "y4", "n4"}
+    assert scanner._token_outcome == {"y1": "YES", "n1": "NO", "y4": "YES", "n4": "NO"}
     assert ws.subscribed == {"y1", "n1", "y4", "n4"}
     assert set(ws.unsubscribed) == {"y2", "n2", "y3", "n3"}
     assert scanner.get_price("y2") is None

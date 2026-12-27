@@ -11,11 +11,11 @@ PolyBot includes 10 trading strategies for prediction markets, ranging from low-
 | [AI Model](ai-model.md) | Medium | ML-predicted mispricing | Alpha generation |
 | [Spread Farming](spread-farm.md) | Low | Market making | Consistent income |
 | [Copy Trading](copy-trade.md) | Medium | Follow whale traders | Passive strategy |
-| Resolution Arb | Low | Near-expiry opportunities | Quick profits |
-| Calendar Spread | Medium | Time-based discrepancies | Event trading |
-| Momentum | High | Trend following | Volatile markets |
-| Poll Divergence | Medium | Poll vs price divergence | Political markets |
-| Volume Spike | High | Unusual volume patterns | Breakout trading |
+| [Resolution Arb](resolution-arb.md) | Low | Near-expiry opportunities | Quick profits |
+| [Calendar Spread](calendar-spread.md) | Medium | Time-based discrepancies | Event trading |
+| [Momentum](momentum.md) | High | Trend following | Volatile markets |
+| [Poll Divergence](poll-divergence.md) | Medium | Poll vs price divergence | Political markets |
+| [Volume Spike](volume-spike.md) | High | Unusual volume patterns | Breakout trading |
 
 ## Managing Strategies
 

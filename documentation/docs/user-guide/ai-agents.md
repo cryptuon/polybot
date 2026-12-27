@@ -148,7 +148,7 @@ Trade calls run one at a time, from the limit check to the audit entry, so calls
 
 ### Daily Loss Limit
 
-`MCP_DAILY_LOSS_LIMIT_USD` is reported to agents by `get_risk_status` and `get_config`, but it is not enforced yet ([#11](https://github.com/cryptuon/polybot/issues/11)).
+Before a live MCP trade is queued or sent (`submit_order`), the server sums today's (UTC) agent PnL from the state database: realised PnL of agent positions closed today, plus realised and unrealised PnL of open agent positions. If the total loss is at or above `MCP_DAILY_LOSS_LIMIT_USD` (default `200`), the call is refused, nothing is queued or sent, and a `loss_limit_reached` entry is written to the audit log. Closing positions and cancelling orders stay available. `0` turns the limit off. If the state database cannot be read, trade calls are refused.
 
 ### Rate Limiting
 

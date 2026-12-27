@@ -41,7 +41,7 @@ PolyBot is **alpha** software (December 2026).
 | | |
 |---|---|
 | ✅ **Works** | Polymarket market data, the scanner, 10 strategies in shadow (paper) mode, risk checks, the read-only / assessment / strategy-management MCP tools, the human approval CLI, audit log, FastAPI + dashboard, Claude Code / Codex plugin |
-| 🚧 **In progress** | **Live Polymarket trading is blocked.** Order placement uses `py-clob-client`, which Polymarket archived after the CLOB V2 cutover on 28 April 2026 (new EIP-712 domain and order struct, pUSD collateral); migration to `polymarket-client` is [#8](https://github.com/cryptuon/polybot/issues/8). MCP `shadow_*`, `submit_order`, `cancel_order` and `close_position` call client methods that do not exist yet ([#9](https://github.com/cryptuon/polybot/issues/9)). Binance spot is partial. |
+| 🚧 **In progress** | **Live Polymarket trading is blocked.** PolyBot still uses the archived `py-clob-client`. The [CLOB V2 migration to `polymarket-client`](https://github.com/cryptuon/polybot/issues/8) and a maintainer smoke test with a dedicated wallet are pending. See the [wallet and pUSD guide](documentation/docs/user-guide/venues/polymarket.md#setup). MCP `shadow_*`, `submit_order`, `cancel_order` and `close_position` call client methods that do not exist yet ([#9](https://github.com/cryptuon/polybot/issues/9)). Binance spot is partial. |
 | 📋 **Planned** | **Kalshi and Opinion venues are stubs** ([#13](https://github.com/cryptuon/polybot/issues/13), [#103](https://github.com/cryptuon/polybot/issues/103)), and the multi-venue `BaseVenue` layer is not yet wired into the scanner/executor. Enforced daily loss limit for agents ([#11](https://github.com/cryptuon/polybot/issues/11)), a replay/backtest harness ([#14](https://github.com/cryptuon/polybot/issues/14)). |
 
 > [!IMPORTANT]
@@ -66,7 +66,7 @@ flowchart LR
     RM["Risk manager (risk/manager.py)"]
     EX["Executor (services/executor.py)"]
     SH["Shadow tracker: paper fills (core/shadow_tracker.py)"]
-    LIVE["Live orders: blocked on CLOB V2 migration"]
+    LIVE["Live orders blocked<br/>CLOB V2 migration and wallet test pending"]
     DB["State + analytics (services/state.py, db/)"]
     API["FastAPI + WebSocket, localhost (api/)"]
     UI["Vue dashboard (frontend/)"]
@@ -115,7 +115,7 @@ Dashed boxes and arrows are blocked or not yet wired. The safety rules (shadow b
 | FastAPI + WebSocket API and Vue dashboard (localhost only) | ✅ works | [`api/`](src/polybot/api/), [`frontend/`](frontend/) |
 | AI model plugins (LLM, Perplexity, baselines) | ✅ works | [`plugins/`](src/polybot/plugins/) |
 | MCP paper/live order tools | 🚧 in progress | [#9](https://github.com/cryptuon/polybot/issues/9) |
-| Live Polymarket trading (CLOB V2) | 🚧 blocked | [#8](https://github.com/cryptuon/polybot/issues/8) |
+| Live Polymarket trading (CLOB V2) | 🚧 blocked pending migration and wallet test | [#8](https://github.com/cryptuon/polybot/issues/8) |
 | Binance spot venue | 🚧 partial | [`venues/binance.py`](src/polybot/venues/binance.py) |
 | Enforced daily loss limit for agents | 📋 planned | [#11](https://github.com/cryptuon/polybot/issues/11) |
 | Kalshi and Opinion venues | 📋 planned (stubs) | [#13](https://github.com/cryptuon/polybot/issues/13) |
@@ -132,8 +132,8 @@ cd polybot
 uv sync
 
 # Configuration: every variable is listed in .env.example.
-# POLYMARKET_PRIVATE_KEY / POLYMARKET_PROXY_ADDRESS are only for live trading,
-# which is currently blocked (see Status). Leave them empty.
+# Leave all Polymarket credentials and the funder address blank.
+# Public market data and shadow trading work without a wallet.
 cp .env.example .env
 
 # Initialise the SQLite and DuckDB stores
@@ -315,7 +315,7 @@ The default mode is `shadow`. An agent cannot move real money until you explicit
 - **Paper-trading default**: agents start in `shadow`; live trading is opt-in, per-strategy.
 - **Human-in-the-loop**: live trades require human approval by default (`MCP_REQUIRE_APPROVAL`).
 - **Position limits**: AI order size is checked against `MCP_MAX_POSITION_USD`.
-- **Daily loss limit**: `MCP_DAILY_LOSS_LIMIT_USD` is reported to agents; automatic disable on breach is planned, not yet enforced.
+- **Daily loss limit**: new live agent orders are refused once today's realised and unrealised agent loss reaches `MCP_DAILY_LOSS_LIMIT_USD` (`0` turns it off).
 - **Approval queue**: pending live trades wait for a human at the CLI.
 - **Audit logging**: all AI actions logged for review.
 - **CLI whitelist**: only read-only and housekeeping commands are allowed via MCP; `mcp approve/reject/mode` and `strategy shadow` are human-only.

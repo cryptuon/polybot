@@ -107,7 +107,7 @@ async def get_orderbook(
         try:
             book = await client.get_orderbook(token)
         except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Failed to fetch orderbook: {e}")
+            raise HTTPException(status_code=502, detail=f"Failed to fetch orderbook: {e}") from e
 
     # IMPORTANT: CLOB API does NOT return bids/asks sorted by price!
     # Sort bids descending (highest first), asks ascending (lowest first)

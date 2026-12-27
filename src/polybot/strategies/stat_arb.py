@@ -516,10 +516,7 @@ class StatArbStrategy(BaseStrategy):
         if update.bid < min_price or update.ask > max_price:
             return False
 
-        if update.bid >= update.ask:
-            return False  # Invalid spread
-
-        return True
+        return not (update.bid >= update.ask)  # Reject a crossed or locked book
 
     def _are_prices_valid(self, price_a: MarketPrice | None, price_b: MarketPrice | None) -> bool:
         """Validate that both prices exist and are not stale.
@@ -547,10 +544,7 @@ class StatArbStrategy(BaseStrategy):
         if price_a.mid < min_price or price_a.mid > max_price:
             return False
 
-        if price_b.mid < min_price or price_b.mid > max_price:
-            return False
-
-        return True
+        return not (price_b.mid < min_price or price_b.mid > max_price)
 
     def _is_yes_update(self, update: PriceUpdate) -> bool:
         """Return True if the update is for the market's YES token.

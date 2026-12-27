@@ -238,9 +238,8 @@ class ServiceManager:
 
         # Stop in reverse order
         for name in reversed(list(self._services.keys())):
-            if self._services[name].status == ServiceStatus.RUNNING:
-                if not self.stop_service(name):
-                    success = False
+            if self._services[name].status == ServiceStatus.RUNNING and not self.stop_service(name):
+                success = False
 
         return success
 
@@ -280,19 +279,25 @@ class ServiceManager:
             True if all expected services are running
         """
         for info in self._services.values():
-            if info.status == ServiceStatus.RUNNING:
-                if info.process and not info.process.is_alive():
-                    return False
+            if (
+                info.status == ServiceStatus.RUNNING
+                and info.process
+                and not info.process.is_alive()
+            ):
+                return False
         return True
 
     def check_and_restart_failed(self) -> None:
         """Check for failed services and restart them."""
         for name, info in self._services.items():
-            if info.status == ServiceStatus.RUNNING:
-                if info.process and not info.process.is_alive():
-                    logger.warning(f"Service {name} died, restarting...")
-                    info.status = ServiceStatus.FAILED
-                    self.start_service(name)
+            if (
+                info.status == ServiceStatus.RUNNING
+                and info.process
+                and not info.process.is_alive()
+            ):
+                logger.warning(f"Service {name} died, restarting...")
+                info.status = ServiceStatus.FAILED
+                self.start_service(name)
 
     async def run(self, services: list[str] | None = None) -> None:
         """Run the service manager with health monitoring.

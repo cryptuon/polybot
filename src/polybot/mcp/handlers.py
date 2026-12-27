@@ -12,7 +12,13 @@ from typing import Any
 
 from polybot.config import get_settings
 from polybot.mcp.approval import submit_for_approval
-from polybot.mcp.limits import TRADE_TOOLS, check_daily_trade_limit, record_trade, trade_lock
+from polybot.mcp.limits import (
+    TRADE_TOOLS,
+    check_daily_loss_limit,
+    check_daily_trade_limit,
+    record_trade,
+    trade_lock,
+)
 from polybot.strategies import STRATEGY_REGISTRY
 
 logger = logging.getLogger(__name__)
@@ -413,7 +419,7 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
 
         comparisons = []
 
-        for strat_name in STRATEGY_REGISTRY.keys():
+        for strat_name in STRATEGY_REGISTRY:
             perf = _strategy_performance(strat_name, days)
             comparisons.append(
                 {
@@ -475,25 +481,23 @@ async def handle_assessment_tool(name: str, arguments: dict[str, Any]) -> str:
         suggestions = []
 
         # Generate suggestions based on focus area
-        if focus in ("general", "entry"):
-            if perf.get("win_rate", 0) < 0.5:
-                suggestions.append(
-                    {
-                        "area": "entry",
-                        "suggestion": "Consider tightening entry criteria - current win rate is below 50%",
-                        "priority": "high",
-                    }
-                )
+        if focus in ("general", "entry") and perf.get("win_rate", 0) < 0.5:
+            suggestions.append(
+                {
+                    "area": "entry",
+                    "suggestion": "Consider tightening entry criteria - current win rate is below 50%",
+                    "priority": "high",
+                }
+            )
 
-        if focus in ("general", "exit"):
-            if perf.get("avg_hold_time", 0) > 24:  # hours
-                suggestions.append(
-                    {
-                        "area": "exit",
-                        "suggestion": "Average hold time is high - consider adding time-based exit conditions",
-                        "priority": "medium",
-                    }
-                )
+        if focus in ("general", "exit") and perf.get("avg_hold_time", 0) > 24:  # hours
+            suggestions.append(
+                {
+                    "area": "exit",
+                    "suggestion": "Average hold time is high - consider adding time-based exit conditions",
+                    "priority": "medium",
+                }
+            )
 
         if focus in ("general", "risk"):
             suggestions.append(
@@ -642,6 +646,10 @@ async def _handle_live_tool(name: str, arguments: dict[str, Any]) -> str:
         return json.dumps(
             {"error": f"Position size ${size} exceeds AI limit ${settings.mcp.max_position_usd}"}
         )
+
+    refusal = await check_daily_loss_limit(name, arguments)
+    if refusal:
+        return refusal
 
     refusal = await check_daily_trade_limit(name, arguments)
     if refusal:

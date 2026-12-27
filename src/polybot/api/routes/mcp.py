@@ -138,7 +138,7 @@ async def approve_pending_trade(approval_id: str, request: ApproveRequest) -> di
             "execution_result": result.get("execution_result"),
         }
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.post("/pending/{approval_id}/reject")
@@ -153,7 +153,7 @@ async def reject_pending_trade(approval_id: str, request: RejectRequest) -> dict
             "reason": request.reason,
         }
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.put("/settings")

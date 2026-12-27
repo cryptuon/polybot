@@ -338,3 +338,92 @@ async def test_concurrent_trades_cannot_overshoot_the_daily_limit(
     assert sum(1 for o in outcomes if "Daily trade limit reached" in o.get("error", "")) == 5
     assert len(fake_executor_client) == 3
     assert count_trades_today() == 3
+
+
+# -- daily loss -------------------------------------------------------------
+
+
+async def _save_agent_position(
+    *,
+    strategy: str = "mcp_agent",
+    realized_pnl: float = 0.0,
+    unrealized_pnl: float | None = None,
+    closed_at: datetime | None = None,
+) -> None:
+    from polybot.db.sqlite_store import SQLiteStore
+    from polybot.models.position import Position, PositionStatus
+
+    store = SQLiteStore()
+    await store.connect()
+    try:
+        position = Position(
+            market_id="m1",
+            token_id="t1",
+            side="YES",
+            size=10.0,
+            entry_price=0.5,
+            strategy=strategy,
+            realized_pnl=realized_pnl,
+            unrealized_pnl=unrealized_pnl,
+        )
+        position_id = await store.save_position(position)
+        if closed_at is not None:
+            stored = await store.get_position(position_id)
+            assert stored is not None
+            stored.status = PositionStatus.CLOSED
+            stored.closed_at = closed_at
+            await store.save_position(stored)
+    finally:
+        await store.close()
+
+
+def _queue_submits(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    queued: list[dict[str, Any]] = []
+    monkeypatch.setattr(get_settings().mcp, "require_approval", True)
+
+    async def fake_submit_for_approval(**kwargs: Any) -> dict[str, Any]:
+        queued.append(kwargs)
+        return {"id": f"a{len(queued)}", "expires_at": kwargs["expires_at"]}
+
+    monkeypatch.setattr(handlers, "submit_for_approval", fake_submit_for_approval)
+    return queued
+
+
+async def test_live_order_refused_at_daily_loss_limit(
+    audit_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings().mcp, "daily_loss_limit_usd", 50.0)
+    queued = _queue_submits(monkeypatch)
+    await _save_agent_position(unrealized_pnl=-49.5)
+
+    allowed = json.loads(await handle_live_tool("submit_order", SUBMIT_ORDER))
+    assert allowed["status"] == "pending_approval"
+    assert len(queued) == 1
+
+    await _save_agent_position(realized_pnl=-0.5)
+    refused = json.loads(await handle_live_tool("submit_order", SUBMIT_ORDER))
+    assert "Daily loss limit reached" in refused["error"]
+    assert "MCP_DAILY_LOSS_LIMIT_USD" in refused["error"]
+    assert len(queued) == 1
+    latest = get_audit_logs(tail=1)[0]
+    assert latest["action"] == "loss_limit_reached"
+    assert latest["tool"] == "submit_order"
+
+
+async def test_closed_agent_losses_count_only_for_the_current_utc_day(
+    audit_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings().mcp, "daily_loss_limit_usd", 50.0)
+    queued = _queue_submits(monkeypatch)
+    now = datetime.utcnow()
+    await _save_agent_position(realized_pnl=-100.0, closed_at=now - timedelta(days=1))
+    await _save_agent_position(strategy="momentum", realized_pnl=-100.0, closed_at=now)
+
+    allowed = json.loads(await handle_live_tool("submit_order", SUBMIT_ORDER))
+    assert allowed["status"] == "pending_approval"
+    assert len(queued) == 1
+
+    await _save_agent_position(strategy="ai_agent_approved", realized_pnl=-50.0, closed_at=now)
+    refused = json.loads(await handle_live_tool("submit_order", SUBMIT_ORDER))
+    assert "Daily loss limit reached" in refused["error"]
+    assert len(queued) == 1
