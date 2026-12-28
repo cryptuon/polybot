@@ -52,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setting, and `tests/unit/test_env_example.py` keeps it in step with `Settings`.
 - CLOB requests no longer send a browser `User-Agent`: the patch of `py-clob-client` request
   headers is removed, so the library's own header is sent (#12).
+- The MCP tools `get_positions` and `get_risk_status` now see stored positions. They passed
+  `open`/`closed`/`all` to a store that keeps `OPEN`/`CLOSED`, so both always found none.
+  `get_positions` also filters by strategy in the query and returns positions as JSON, and
+  `get_risk_status` counts every open position, without the 100-row limit (#181).
 
 ### Added
 - Read-only `CcxtPredictionVenue` adapter for Kalshi markets and quotes through the optional
