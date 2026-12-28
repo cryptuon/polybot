@@ -156,7 +156,7 @@ EXAMPLE_PLUGINS = {
 
 
 # Import LLM and Perplexity plugins for registry
-def get_all_plugins() -> dict:
+def get_all_plugins() -> dict[str, Any]:
     """Get all available plugins including LLM and Perplexity."""
     from polybot.plugins.llm_plugin import LLMPlugin
     from polybot.plugins.perplexity_plugin import PerplexityPlugin

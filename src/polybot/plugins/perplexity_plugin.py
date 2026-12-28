@@ -54,7 +54,7 @@ class PerplexityPlugin(AIModelPlugin):
         """
         settings = get_settings()
 
-        self._api_key = config.get("api_key") or getattr(settings, "perplexity_api_key", "")
+        self._api_key = config.get("api_key") or settings.perplexity_api_key
         self._model = config.get("model", "sonar")
         self._temperature = config.get("temperature", 0.2)
         self._search_recency = config.get("search_recency", "week")
