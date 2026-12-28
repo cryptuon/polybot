@@ -83,6 +83,13 @@ def _strategy_performance(strategy: str, days: int) -> dict[str, Any]:
 # =============================================================================
 
 
+def _position_status_filter(status: str | None) -> str | None:
+    """Map the tool's ``open``/``closed``/``all`` to the stored PositionStatus value."""
+    if not status or status.lower() == "all":
+        return None
+    return status.upper()
+
+
 async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
     """Handle read-only tool calls."""
     from polybot.db.duckdb_store import get_duckdb_store
@@ -148,7 +155,7 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
             await store.close()
 
     elif name == "get_positions":
-        status = arguments.get("status", "open")
+        status = arguments.get("status") or "open"
         strategy = arguments.get("strategy")
 
         from polybot.db.state_client import StateClient
@@ -156,10 +163,16 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
         client = StateClient()
         await client.connect()
         try:
-            positions = await client.get_positions(status=status)
-            if strategy:
-                positions = [p for p in positions if p.get("strategy") == strategy]
-            return json.dumps({"positions": positions, "count": len(positions)}, indent=2)
+            positions = await client.get_positions(
+                strategy=strategy or None, status=_position_status_filter(status)
+            )
+            return json.dumps(
+                {
+                    "positions": [p.model_dump(mode="json") for p in positions],
+                    "count": len(positions),
+                },
+                indent=2,
+            )
         finally:
             await client.close()
 
@@ -205,8 +218,8 @@ async def handle_readonly_tool(name: str, arguments: dict[str, Any]) -> str:
         client = StateClient()
         await client.connect()
         try:
-            positions = await client.get_positions(status="open")
-            total_exposure = sum(p.get("size", 0) * p.get("entry_price", 0) for p in positions)
+            positions = await client.get_open_positions()
+            total_exposure = sum(p.size * p.entry_price for p in positions)
             return json.dumps(
                 {
                     "total_exposure_usd": total_exposure,

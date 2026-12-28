@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nano (XNO) as a crypto asset: the `xno` ticker maps to `XNO` and hedges on Binance `XNOUSDT`
+  spot. The bare word "nano" is left unmapped, since it also turns up in model names (#168).
 - `PriceUpdate` now carries the token's `outcome` (`YES` or `NO`), so strategies can tell
   the two tokens of a market apart (#26).
 
@@ -20,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `polybot --log-level` now rejects unknown logging levels with a Click usage error
   instead of an `AttributeError` (#127).
+- `MomentumStrategy` and `VolumeSpikeStrategy` now count the positions loaded in strategy
+  state against their position caps, so the caps and `get_stats()` no longer report zero
+  positions (#176).
 - `polybot ai predict --config` now rejects malformed JSON and non-object values with a Click
   usage error before opening the database (#128).
 - `polybot start --no-api` now starts every registered service except the API; the state,
@@ -54,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setting, and `tests/unit/test_env_example.py` keeps it in step with `Settings`.
 - CLOB requests no longer send a browser `User-Agent`: the patch of `py-clob-client` request
   headers is removed, so the library's own header is sent (#12).
+- The MCP tools `get_positions` and `get_risk_status` now see stored positions. They passed
+  `open`/`closed`/`all` to a store that keeps `OPEN`/`CLOSED`, so both always found none.
+  `get_positions` also filters by strategy in the query and returns positions as JSON, and
+  `get_risk_status` counts every open position, without the 100-row limit (#181).
 
 ### Added
 - Read-only `CcxtPredictionVenue` adapter for Kalshi markets and quotes through the optional
