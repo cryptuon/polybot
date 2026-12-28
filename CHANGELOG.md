@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nano (XNO) as a crypto asset: the `xno` ticker maps to `XNO` and hedges on Binance `XNOUSDT`
+  spot. The bare word "nano" is left unmapped, since it also turns up in model names (#168).
 - `PriceUpdate` now carries the token's `outcome` (`YES` or `NO`), so strategies can tell
   the two tokens of a market apart (#26).
 
