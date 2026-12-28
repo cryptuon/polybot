@@ -81,7 +81,10 @@ class VolumeSpikeStrategy(BaseStrategy):
         super().__init__(settings)
 
         self._baselines: dict[str, MarketBaseline] = {}  # token_id -> baseline
-        self._active_positions: int = 0
+
+    @property
+    def _active_positions(self) -> int:
+        return len(self._state.positions)
 
     def _get_config(self) -> StrategyConfig:
         """Get volume spike config."""
