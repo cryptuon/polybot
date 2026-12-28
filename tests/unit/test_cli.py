@@ -28,6 +28,28 @@ def test_root_help() -> None:
     assert result.exit_code == 0, result.output
 
 
+def test_invalid_log_level_is_a_click_usage_error() -> None:
+    result = CliRunner().invoke(cli, ["--log-level", "DEBIG", "mcp", "mode", "live"])
+
+    assert result.exit_code == 2
+    assert "--log-level" in result.output
+    assert "debug" in result.output
+    assert "critical" in result.output
+
+
+@pytest.mark.parametrize("args, expected", [([], "INFO"), (["--log-level", "debug"], "DEBUG")])
+def test_log_level_default_and_lowercase(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], expected: str
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr("polybot.cli.setup_logging", calls.append)
+
+    result = CliRunner().invoke(cli, [*args, "mcp", "mode", "live"])
+
+    assert result.exit_code == 0, result.output
+    assert [level.upper() for level in calls] == [expected]
+
+
 @pytest.mark.parametrize("path", COMMAND_PATHS, ids=lambda p: " ".join(p))
 def test_every_command_help(path: tuple[str, ...]) -> None:
     result = CliRunner().invoke(cli, [*path, "--help"])
