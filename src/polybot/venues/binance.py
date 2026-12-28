@@ -6,7 +6,7 @@ Supports spot, perpetual futures, and options markets.
 
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from polybot.venues.base import (
     Balance,
@@ -24,6 +24,9 @@ from polybot.venues.types import (
     VenueCapabilities,
     VenueType,
 )
+
+if TYPE_CHECKING:
+    from polybot.exchanges.base import BaseExchangeConnector
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +58,9 @@ class BinanceVenue(BaseVenue):
         super().__init__(settings)
 
         # Connector instances (lazy initialized)
-        self._spot_connector = None
-        self._futures_connector = None
-        self._options_connector = None
+        self._spot_connector: BaseExchangeConnector | None = None
+        self._futures_connector: BaseExchangeConnector | None = None
+        self._options_connector: BaseExchangeConnector | None = None
 
         # Configuration
         self._testnet = True
@@ -189,7 +192,7 @@ class BinanceVenue(BaseVenue):
         Returns:
             List of available markets
         """
-        markets = []
+        markets: list[Market] = []
 
         if (market_type is None or market_type == MarketType.SPOT) and self._spot_connector:
             # TODO: Implement when connector is ready
@@ -361,7 +364,7 @@ class BinanceVenue(BaseVenue):
         For spot, returns non-zero balances as "positions".
         For futures, returns actual positions.
         """
-        positions = []
+        positions: list[Position] = []
 
         if self._futures_connector:
             # TODO: Implement futures positions
