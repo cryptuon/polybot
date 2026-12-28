@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1: Build frontend (if exists)
 # -----------------------------------------------------------------------------
-FROM node:20-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 
 WORKDIR /app/frontend
 
@@ -20,7 +20,7 @@ RUN if [ -f package.json ]; then npm run build; else mkdir -p dist; fi
 # -----------------------------------------------------------------------------
 # Stage 2: Build Python dependencies
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS python-builder
+FROM python:3.15-slim AS python-builder
 
 WORKDIR /app
 
@@ -40,7 +40,7 @@ RUN uv sync --frozen --no-dev --no-editable
 # -----------------------------------------------------------------------------
 # Stage 3: Production image
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS production
+FROM python:3.15-slim AS production
 
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
