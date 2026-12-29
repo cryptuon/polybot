@@ -88,12 +88,17 @@ class PolymarketClient:
         In polymarket-client, wallet=None resolves to the signer's V2 Deposit
         Wallet (signature type 3). Direct EOA trading (signature type 0)
         requires passing the signer's own address as wallet. Proxy (type 1)
-        and Safe (type 2) wallets pass the configured funder/proxy address.
+        and Safe (type 2) wallets require a configured POLYMARKET_PROXY_ADDRESS.
         """
         funder = proxy_address.strip() or None
         if signature_type == 0:
             return signer_address
         if signature_type in (1, 2):
+            if funder is None:
+                raise ValueError(
+                    "POLYMARKET_PROXY_ADDRESS is required when "
+                    f"POLYMARKET_SIGNATURE_TYPE={signature_type}"
+                )
             return funder
         if signature_type == 3:
             return funder

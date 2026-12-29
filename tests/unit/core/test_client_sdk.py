@@ -77,14 +77,17 @@ def test_no_legacy_overload_headers_monkey_patch() -> None:
 
 
 @pytest.mark.parametrize(
-    ("sig_type", "proxy_address", "expected_wallet"),
+    ("sig_type", "proxy_address", "expected_wallet", "expect_error"),
     [
-        (0, "", DUMMY_SIGNER_ADDRESS),
-        (0, DUMMY_PROXY_ADDRESS, DUMMY_SIGNER_ADDRESS),
-        (1, DUMMY_PROXY_ADDRESS, DUMMY_PROXY_ADDRESS),
-        (2, DUMMY_PROXY_ADDRESS, DUMMY_PROXY_ADDRESS),
-        (3, "", None),
-        (3, DUMMY_DEPOSIT_WALLET, DUMMY_DEPOSIT_WALLET),
+        (0, "", DUMMY_SIGNER_ADDRESS, False),
+        (0, DUMMY_PROXY_ADDRESS, DUMMY_SIGNER_ADDRESS, False),
+        (1, "", None, True),
+        (1, "   ", None, True),
+        (1, DUMMY_PROXY_ADDRESS, DUMMY_PROXY_ADDRESS, False),
+        (2, "", None, True),
+        (2, DUMMY_PROXY_ADDRESS, DUMMY_PROXY_ADDRESS, False),
+        (3, "", None, False),
+        (3, DUMMY_DEPOSIT_WALLET, DUMMY_DEPOSIT_WALLET, False),
     ],
 )
 async def test_signature_type_and_funder_wallet_resolution(
@@ -92,6 +95,7 @@ async def test_signature_type_and_funder_wallet_resolution(
     sig_type: int,
     proxy_address: str,
     expected_wallet: str | None,
+    expect_error: bool,
 ) -> None:
     _configure_env(
         monkeypatch,
@@ -101,6 +105,11 @@ async def test_signature_type_and_funder_wallet_resolution(
         api_secret="c2VjcmV0",
         api_passphrase="cfg-pass",
     )
+    if expect_error:
+        with pytest.raises(ValueError, match="POLYMARKET_PROXY_ADDRESS"):
+            PolymarketClient()
+        return
+
     async with PolymarketClient() as client:
         assert client.has_private_key is True
         assert client.address == DUMMY_SIGNER_ADDRESS

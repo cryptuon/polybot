@@ -131,6 +131,8 @@ async def test_shadow_mode_never_reaches_polymarket_sdk(
     from polybot.models.messages import Signal, SignalAction
 
     monkeypatch.setenv("POLYMARKET_PRIVATE_KEY", "a" * 64)
+    monkeypatch.setenv("POLYMARKET_PROXY_ADDRESS", "0x" + "2" * 40)
+    monkeypatch.setenv("POLYMARKET_SIGNATURE_TYPE", "2")
     monkeypatch.setenv("POLYMARKET_API_KEY", "test-key")
     monkeypatch.setenv("POLYMARKET_API_SECRET", "test-secret")
     monkeypatch.setenv("POLYMARKET_API_PASSPHRASE", "test-pass")
