@@ -164,8 +164,7 @@ tries again after 1 second. Any other exception (DNS failure, refused connect, a
 send) logs `<channel> error: ...` and retries after 5 seconds. The delay is the same on every
 attempt rather than a growing backoff, so a long outage means one attempt every 5 seconds per
 channel. Nothing is buffered or replayed: frames the server sent while the socket was down are
-gone, so a gap in `book`, `price_change` or `trade` events after a reconnect is expected, and
-the first frame on a new connection should be treated as a fresh snapshot.
+gone, so a gap in `book`, `price_change` or `trade` events after a reconnect is expected.
 
 ### What a reconnect restores
 
@@ -195,8 +194,10 @@ knows against the new set and calls `subscribe_market` for the additions and
 
 ### User stream readiness
 
-`subscribe_user(..., wait_connected=True)` is what the executor uses before it submits an order,
-so a fill cannot land before the stream is listening.
+`subscribe_user(..., wait_connected=True)` is what the executor uses before it submits an order:
+the executor waits for the subscription frame to be sent before placing the order. `_connect`
+sets `_user_ready` after `send()` returns and never waits for a server acknowledgement, so a fill
+can still be missed.
 
 - While the stream is up, the call returns as soon as the subscribe frame has been sent.
 - After a drop, it waits for the next successful connect and returns once that connection's
