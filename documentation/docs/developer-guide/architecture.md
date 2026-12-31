@@ -140,6 +140,83 @@ All messages are msgpack-serialized Python dictionaries:
 }
 ```
 
+## WebSocket Streams
+
+Two services hold a long-lived WebSocket connection to Polymarket: the scanner on the market
+channel and the executor on the user channel. Both go through `WebSocketManager`
+(`src/polybot/core/websocket.py`), which owns the connection, the subscription set and the
+reconnect loop. PolyBot talks to the CLOB WebSocket endpoint directly with the `websockets`
+client; there is no SDK stream object in between, so the behaviour below is the manager's own.
+
+| Channel | URL | Opened by | Initial frame |
+|---------|-----|-----------|---------------|
+| Market | `{ws_base_url}/market` | `ScannerService` via `subscribe_market(token_ids)` | `{"type": "market", "assets_ids": [...]}` |
+| User | `{ws_base_url}/user` | `ExecutorService` via `subscribe_user(market_ids)` | `{"type": "user", "markets": [...], "auth": {...}}` |
+
+`ws_base_url` is the `WS_BASE_URL` setting (`wss://ws-subscriptions-clob.polymarket.com/ws` by
+default). The user channel's `auth` block is the L2 payload from `L2Auth.ws_auth_payload()`.
+
+### Reconnection
+
+Each channel has one `_listen` loop. When the socket closes, the loop logs
+`<channel> connection closed, reconnecting...`, drops the connection from `_connections`, and
+tries again after 1 second. Any other exception (DNS failure, refused connect, a failing
+send) logs `<channel> error: ...` and retries after 5 seconds. The delay is the same on every
+attempt rather than a growing backoff, so a long outage means one attempt every 5 seconds per
+channel. Nothing is buffered or replayed: frames the server sent while the socket was down are
+gone, so a gap in `book`, `price_change` or `trade` events after a reconnect is expected.
+
+### What a reconnect restores
+
+A new connection is not opened with an empty subscription. Once the handshake completes, the
+manager rebuilds the initial frame from the subscription set it kept in memory while
+disconnected, so neither service has to re-send anything:
+
+- **Market channel.** The frame carries every token id currently in the set, not only the ones
+  added since the last connection. Tokens subscribed while the socket was down are in it.
+  Tokens removed with `unsubscribe_market` are not: the removal updates the set even when there
+  is no connection to carry the frame, and the next initial frame leaves them out. A token
+  unsubscribed while connected is likewise absent from every later frame.
+- **User channel.** The frame carries every market condition id in the set plus a fresh auth
+  payload. There is no `unsubscribe_user`, so user market ids only accumulate: once a market is
+  subscribed it stays in the set for the life of the manager and is re-sent on every reconnect.
+
+While a connection is up, subscriptions for ids that are new to the set go out as a delta
+(`{"assets_ids": [...], "operation": "subscribe"}` on the market channel,
+`{"markets": [...], "operation": "subscribe"}` on the user channel). Ids already in the set are
+not sent again, so repeated calls are cheap. The initial frame is built after the handshake and
+under the same lock as dynamic subscriptions, which means a subscription made while the
+handshake is still in flight lands in that first frame instead of being lost.
+
+The scanner drives the market set from its market load: each refresh diffs the token ids it
+knows against the new set and calls `subscribe_market` for the additions and
+`unsubscribe_market` for the removals, then lets the manager carry the result across reconnects.
+
+### User stream readiness
+
+`subscribe_user(..., wait_connected=True)` is what the executor uses before it submits an order:
+the executor waits for the subscription frame to be sent before placing the order. `_connect`
+sets `_user_ready` after `send()` returns and never waits for a server acknowledgement, so a fill
+can still be missed.
+
+- While the stream is up, the call returns as soon as the subscribe frame has been sent.
+- After a drop, it waits for the next successful connect and returns once that connection's
+  initial frame has been sent; the ids passed to the call are already in that frame. With the
+  1-second retry that is roughly a second, not a fixed sleep.
+- The wait is bounded at 10 seconds. If the stream is still down the call raises `TimeoutError`;
+  if the manager is not running it raises `RuntimeError`; if the connection disappeared between
+  the wait and the check it raises `ConnectionError`. A caller that has to proceed anyway needs
+  to handle those.
+- The default `wait_connected=False` returns immediately even when nothing is connected: the ids
+  are recorded and go out with the next initial frame.
+
+### Heartbeat
+
+The user channel sends an application-level `PING` every 10 seconds on the live connection and
+ignores the `PONG` that comes back. The heartbeat task belongs to one connection and is
+cancelled when that connection ends, so it restarts with the next one. The market channel has
+no application-level heartbeat and relies on the `websockets` client's own protocol ping.
+
 ## Data Flow
 
 ### Market Data Flow
