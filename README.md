@@ -34,6 +34,15 @@ It is for developers and researchers who want to let agents work on event contra
   <img src=".github/assets/terminal.svg" alt="Terminal session: polybot config, mcp mode live, mcp pending and ai plugins on a fresh checkout with no keys" width="860">
 </p>
 
+## Works with
+
+- **Claude Code** — via the bundled plugin (`.claude-plugin/`) and skills (`skills/`), plus the guarded MCP server (`.mcp.json`).
+- **Codex** — via `AGENTS.md`, the repo instructions Codex reads before working in this codebase.
+- **Any MCP client** — PolyBot ships an MCP server, so MCP-compatible tools can call its market-data and paper-trading tools through the same guardrails.
+- **Python 3.11+** — install with `uv` (see Quickstart) and use the `polybot` CLI or import the package directly.
+
+- **OpenTelemetry**: optional traces for the signal-to-order path and MCP tool calls; install the `otel` extra (`uv sync --extra otel`) and set `OTEL_EXPORTER_OTLP_ENDPOINT` (see [docs/configuration.md](docs/configuration.md)).
+
 ## Status
 
 PolyBot is **alpha** software (December 2026).
