@@ -1,136 +1,470 @@
-"""Subscriptions routed through the SDK's stream objects, without networking."""
+"""Subscriptions routed through the SDK's stream managers, over a fake socket.
+
+Only ``AsyncWebSocketConnection`` is replaced, so the SDK's own registry,
+diffing, handle overlap and ``close()`` behaviour all run in these tests.
+"""
 
 import asyncio
-import json
+import logging
 from typing import Any
 
 import pytest
-from polymarket.models.clob.market_events import parse_market_event
+from polymarket._internal.streams.clob import market as market_stream
+from polymarket._internal.streams.clob import user as user_stream
+from polymarket._internal.ws.connection import ConnectResult
+from polymarket.errors import TransportError
 
 from polybot.core.auth import ApiCredentials, L2Auth
 from polybot.core.websocket import EventType, WebSocketManager
 
-_END = object()
+# Recorded wire frames, in the shape the CLOB sends them.
+BOOK_FRAME: dict[str, Any] = {
+    "event_type": "book",
+    "asset_id": "tok-a",
+    "market": "m1",
+    "bids": [{"price": "0.45", "size": "10"}],
+    "asks": [{"price": "0.47", "size": "5"}],
+    "timestamp": "1782753357257",
+    "hash": "",
+}
+
+PRICE_CHANGE_FRAME: dict[str, Any] = {
+    "event_type": "price_change",
+    "market": "m1",
+    "timestamp": "1782753357257",
+    "price_changes": [
+        {
+            "asset_id": "tok-a",
+            "price": "0.46",
+            "size": "3",
+            "side": "BUY",
+            "best_bid": "0.46",
+            "best_ask": "0.47",
+            "hash": "",
+        }
+    ],
+}
+
+ORDER_FRAME: dict[str, Any] = {
+    "event_type": "order",
+    "type": "UPDATE",
+    "id": "order-1",
+    "market": "m1",
+    "asset_id": "t1",
+    "side": "BUY",
+    "original_size": "10",
+    "size_matched": "4",
+    "price": "0.5",
+    "owner": "owner-1",
+    "order_type": "GTC",
+    "status": "LIVE",
+    "created_at": "1782753000",
+    "expiration": "1782756000",
+    "timestamp": "1782753357257",
+}
+
+TRADE_FRAME: dict[str, Any] = {
+    "event_type": "trade",
+    "type": "TRADE",
+    "id": "venue-trade",
+    "taker_order_id": "order-1",
+    "market": "m1",
+    "asset_id": "t1",
+    "side": "BUY",
+    "size": "10",
+    "fee_rate_bps": "0",
+    "price": "0.52",
+    "status": "CONFIRMED",
+    "match_time": "1782753357",
+    "last_update": "1782753357",
+    "outcome": "Yes",
+    "owner": "owner-1",
+    "trade_owner": "owner-1",
+    "maker_address": "0xmaker",
+    "transaction_hash": "0xhash",
+    "bucket_index": 0,
+    "maker_orders": [
+        {
+            "order_id": "maker-1",
+            "owner": "owner-2",
+            "maker_address": "0xmaker2",
+            "matched_amount": "10",
+            "price": "0.52",
+            "fee_rate_bps": "0",
+            "asset_id": "t1",
+            "outcome": "Yes",
+            "outcome_index": 0,
+            "side": "SELL",
+        }
+    ],
+    "trader_side": "TAKER",
+    "timestamp": "1782753357257",
+}
 
 
-class FakeHandle:
-    """One SDK subscription handle: an async queue plus a close()."""
+class FakeConnection:
+    """The SDK's socket, replaced at the lowest layer."""
 
-    def __init__(self) -> None:
+    fail_connect = False
+
+    def __init__(self, *, heartbeat: Any = None, logger: Any = None) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.open = False
         self.closed = False
-        self.queue: asyncio.Queue[Any] = asyncio.Queue()
-
-    def __aiter__(self) -> "FakeHandle":
-        return self
-
-    async def __anext__(self) -> Any:
-        item = await self.queue.get()
-        if item is _END:
-            raise StopAsyncIteration
-        return item
-
-    async def close(self) -> None:
-        self.closed = True
-        self.queue.put_nowait(_END)
-
-    def push(self, event: Any) -> None:
-        self.queue.put_nowait(event)
-
-
-class FakeStream:
-    """Stand-in for the SDK market/user stream manager."""
-
-    def __init__(self) -> None:
-        self.calls: list[list[str] | None] = []
-        self.handles: list[FakeHandle] = []
-        self.closed = False
-
-    async def subscribe(self, **kwargs: Any) -> FakeHandle:
-        ids = kwargs.get("token_ids") or kwargs.get("markets")
-        self.calls.append(sorted(ids) if ids else None)
-        handle = FakeHandle()
-        self.handles.append(handle)
-        return handle
-
-    async def close(self) -> None:
-        self.closed = True
+        self.on_message: Any = None
 
     @property
-    def latest(self) -> FakeHandle:
-        return self.handles[-1]
+    def is_open(self) -> bool:
+        return self.open
+
+    async def connect(
+        self,
+        *,
+        url: str,
+        on_message: Any,
+        on_connection_lost: Any,
+        on_error: Any,
+        headers: Any = None,
+    ) -> ConnectResult:
+        if self.fail_connect:
+            raise TransportError(f"cannot reach {url}")
+        self.on_message = on_message
+        if self.open:
+            return ConnectResult(reused=True)
+        self.open = True
+        return ConnectResult(reused=False)
+
+    async def send(self, payload: Any) -> bool:
+        self.sent.append(payload)
+        return True
+
+    async def close(self) -> None:
+        self.open = False
+        self.closed = True
+
+    def feed(self, frame: Any) -> None:
+        """Deliver one decoded frame to the manager, as the socket reader would."""
+        self.on_message(frame)
+
+
+@pytest.fixture
+def connections(monkeypatch: pytest.MonkeyPatch) -> list[FakeConnection]:
+    made: list[FakeConnection] = []
+
+    def factory(*, heartbeat: Any = None, logger: Any = None) -> FakeConnection:
+        connection = FakeConnection(heartbeat=heartbeat, logger=logger)
+        made.append(connection)
+        return connection
+
+    monkeypatch.setattr(market_stream, "AsyncWebSocketConnection", factory)
+    monkeypatch.setattr(user_stream, "AsyncWebSocketConnection", factory)
+    monkeypatch.setattr(FakeConnection, "fail_connect", False)
+    return made
 
 
 def manager() -> WebSocketManager:
     return WebSocketManager(L2Auth(ApiCredentials("key", "c2VjcmV0", "pass"), "address"))
 
 
-async def started_market(ws: WebSocketManager) -> FakeStream:
-    stream = FakeStream()
-    ws._market_stream = stream  # type: ignore[assignment]
+async def test_market_subscriptions_go_through_the_sdk(connections: list[FakeConnection]) -> None:
+    ws = manager()
     await ws.subscribe_market(["tok-a", "tok-b"])
     await ws.start()
-    return stream
+    connection = connections[0]
 
-
-async def test_market_subscriptions_go_through_the_sdk() -> None:
-    ws = manager()
-    stream = await started_market(ws)
-
-    assert stream.calls == [["tok-a", "tok-b"]]
+    assert connection.sent == [
+        {"type": "market", "assets_ids": ["tok-a", "tok-b"], "custom_feature_enabled": False}
+    ]
     await ws.subscribe_market(["tok-c"])
-    assert stream.calls[-1] == ["tok-a", "tok-b", "tok-c"]
+    assert connection.sent[-1] == {
+        "operation": "subscribe",
+        "assets_ids": ["tok-c"],
+        "custom_feature_enabled": False,
+    }
     await ws.unsubscribe_market(["tok-a"])
-    assert stream.calls[-1] == ["tok-b", "tok-c"]
-    # Replacing the handle keeps the socket: the old one is closed, not the stream.
-    assert stream.handles[0].closed
-    assert not stream.closed
+    # The delta goes out when the replaced handle has drained and closes.
+    await asyncio.sleep(0.4)
+    assert connection.sent[-1] == {"operation": "unsubscribe", "assets_ids": ["tok-a"]}
+    # Replacing the handle keeps the socket.
+    assert not connection.closed
     await ws.stop()
+    assert connection.closed
 
 
-async def test_market_events_reach_handlers_as_frames() -> None:
+async def test_market_events_reach_handlers_as_wire_frames(
+    connections: list[FakeConnection],
+) -> None:
     ws = manager()
-    stream = await started_market(ws)
     books: list[dict[str, Any]] = []
     changes: list[dict[str, Any]] = []
     ws.on_event(EventType.BOOK, books.append)
     ws.on_event(EventType.PRICE_CHANGE, changes.append)
+    await ws.subscribe_market(["tok-a"])
+    await ws.start()
 
-    stream.latest.push(
-        parse_market_event(
-            {
-                "event_type": "book",
-                "asset_id": "tok-a",
-                "market": "market-1",
-                "bids": [{"price": "0.45", "size": "10"}],
-                "asks": [{"price": "0.47", "size": "5"}],
-            }
-        )
-    )
-    stream.latest.push(
-        parse_market_event(
-            {
-                "event_type": "price_change",
-                "market": "market-1",
-                "price_changes": [
-                    {
-                        "asset_id": "tok-a",
-                        "price": "0.46",
-                        "size": "3",
-                        "side": "BUY",
-                        "best_bid": "0.46",
-                        "best_ask": "0.47",
-                    },
-                ],
-            }
-        )
-    )
+    connections[0].feed(BOOK_FRAME)
+    connections[0].feed(PRICE_CHANGE_FRAME)
     await asyncio.sleep(0.05)
 
     assert books[0]["event_type"] == "book"
     assert books[0]["asset_id"] == "tok-a"
-    assert [float(level["price"]) for level in books[0]["bids"]] == [0.45]
-    assert changes[0]["price_changes"][0]["asset_id"] == "tok-a"
-    assert float(changes[0]["price_changes"][0]["best_bid"]) == 0.46
+    assert books[0]["market"] == "m1"
+    # Prices and sizes stay decimal strings, timestamps epoch-millisecond strings.
+    assert books[0]["bids"][0]["price"] == "0.45"
+    assert books[0]["timestamp"] == "1782753357257"
+    assert changes[0]["price_changes"][0]["best_bid"] == "0.46"
+    # SDK-only aliases are not handed to the services.
+    assert "condition_id" not in books[0]
+    assert "token_id" not in books[0]
+    await ws.stop()
+
+
+async def test_market_events_queued_before_a_resubscribe_are_drained(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    books: list[dict[str, Any]] = []
+    ws.on_event(EventType.BOOK, books.append)
+    await ws.subscribe_market(["tok-a"])
+    await ws.start()
+
+    # Queued on the handle the unsubscribe is about to replace: the reader has not
+    # run yet, so only the drain can deliver it.
+    connections[0].feed(BOOK_FRAME)
+    await ws.unsubscribe_market(["tok-a"])
+    await asyncio.sleep(0.4)
+
+    assert [book["asset_id"] for book in books] == ["tok-a"]
+    await ws.stop()
+
+
+async def test_repeated_user_subscription_does_not_duplicate_events(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    trades: list[dict[str, Any]] = []
+    ws.on_event(EventType.TRADE, trades.append)
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+
+    # One call per order: the set is unchanged, so no handle is added.
+    await ws.subscribe_user(["m1"], wait_connected=True)
+    await ws.subscribe_user(["m1"], wait_connected=True)
+    assert len(ws._user_handles) == 1
+
+    connections[0].feed(TRADE_FRAME)
+    await asyncio.sleep(0.05)
+
+    assert len(trades) == 1
+    await ws.stop()
+
+
+async def test_growing_user_subscription_keeps_handles_disjoint(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    trades: list[dict[str, Any]] = []
+    ws.on_event(EventType.TRADE, trades.append)
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+
+    await ws.subscribe_user(["m2"], wait_connected=True)
+    assert len(ws._user_handles) == 2
+    # Only the added market went out, and nothing was unsubscribed.
+    assert connections[0].sent[-1] == {"operation": "subscribe", "markets": ["m2"]}
+
+    connections[0].feed(TRADE_FRAME)
+    connections[0].feed(dict(TRADE_FRAME, id="venue-trade-2", market="m2"))
+    await asyncio.sleep(0.05)
+
+    assert [trade["market"] for trade in trades] == ["m1", "m2"]
+    await ws.stop()
+
+
+async def test_recorded_user_frames_keep_the_executor_fields(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    orders: list[dict[str, Any]] = []
+    trades: list[dict[str, Any]] = []
+    ws.on_event(EventType.ORDER, orders.append)
+    ws.on_event(EventType.TRADE, trades.append)
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+
+    connections[0].feed(ORDER_FRAME)
+    connections[0].feed(TRADE_FRAME)
+    await asyncio.sleep(0.05)
+
+    # The wire's names, not the SDK's.
+    assert orders[0]["type"] == "UPDATE"
+    assert orders[0]["market"] == "m1"
+    assert orders[0]["expiration"] == "1782756000"
+    assert orders[0]["created_at"] == "1782753000"
+    assert orders[0]["timestamp"] == "1782753357257"
+    assert orders[0]["size_matched"] == "4"
+    assert "order_event_type" not in orders[0]
+    assert "expires_at" not in orders[0]
+
+    assert trades[0]["type"] == "TRADE"
+    assert trades[0]["match_time"] == "1782753357"
+    assert trades[0]["last_update"] == "1782753357"
+    assert trades[0]["price"] == "0.52"
+    assert trades[0]["timestamp"] == "1782753357257"
+    assert "matched_at" not in trades[0]
+    assert trades[0]["maker_orders"][0]["matched_amount"] == "10"
+    assert trades[0]["maker_orders"][0]["price"] == "0.52"
+    assert trades[0]["maker_orders"][0]["order_id"] == "maker-1"
+    await ws.stop()
+
+
+async def test_unparseable_frames_are_logged_as_warnings(
+    connections: list[FakeConnection], caplog: pytest.LogCaptureFixture
+) -> None:
+    ws = manager()
+    books: list[dict[str, Any]] = []
+    ws.on_event(EventType.BOOK, books.append)
+    await ws.subscribe_market(["tok-a"])
+    await ws.start()
+
+    with caplog.at_level(logging.WARNING, logger="polybot.core.websocket"):
+        connections[0].feed({"event_type": "book", "asset_id": "tok-a"})
+        connections[0].feed(BOOK_FRAME)
+        await asyncio.sleep(0.05)
+
+    assert books[0]["asset_id"] == "tok-a"
+    assert any("dropped 1 frame" in record.getMessage() for record in caplog.records)
+    await ws.stop()
+
+
+async def test_reader_tasks_are_pruned(connections: list[FakeConnection]) -> None:
+    ws = manager()
+    await ws.subscribe_market(["tok-a"])
+    await ws.start()
+    assert len(ws._tasks) == 1
+
+    await ws.unsubscribe_market(["tok-a"])
+    await asyncio.sleep(0.4)
+
+    assert ws._tasks == set()
+    await ws.stop()
+
+
+async def test_start_reports_a_failed_connect_and_can_be_retried(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    await ws.subscribe_market(["tok-a"])
+
+    FakeConnection.fail_connect = True
+    with pytest.raises(TransportError):
+        await ws.start()
+    assert not ws._running
+    assert ws._market_stream is None
+
+    FakeConnection.fail_connect = False
+    await ws.start()
+    assert ws._running
+    # The retry built a fresh stream, so it is the newest connection that carries it.
+    assert connections[-1].sent == [
+        {"type": "market", "assets_ids": ["tok-a"], "custom_feature_enabled": False}
+    ]
+    await ws.stop()
+
+
+async def test_failed_market_subscription_is_retried(connections: list[FakeConnection]) -> None:
+    ws = manager()
+    await ws.subscribe_market(["tok-a"])
+    await ws.start()
+    connections[0].open = False
+
+    FakeConnection.fail_connect = True
+    with pytest.raises(TransportError):
+        await ws.subscribe_market(["tok-b"])
+    # The set the SDK rejected was not recorded, so the next call retries it.
+    assert ws._market_ids == {"tok-a"}
+
+    FakeConnection.fail_connect = False
+    await ws.subscribe_market(["tok-b"])
+    assert ws._market_ids == {"tok-a", "tok-b"}
+    # The retried subscription reaches the server with both tokens.
+    assert connections[0].sent[-1] == {
+        "type": "market",
+        "assets_ids": ["tok-a", "tok-b"],
+        "custom_feature_enabled": False,
+    }
+    await ws.stop()
+
+
+async def test_stop_waits_for_an_in_flight_subscribe(connections: list[FakeConnection]) -> None:
+    ws = manager()
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+    connection = connections[0]
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    original_connect = connection.connect
+
+    async def slow_connect(**kwargs: Any) -> ConnectResult:
+        started.set()
+        await release.wait()
+        return await original_connect(**kwargs)
+
+    connection.open = False
+    connection.connect = slow_connect  # type: ignore[method-assign]
+
+    subscribe = asyncio.create_task(ws.subscribe_user(["m2"], wait_connected=True))
+    await started.wait()
+    stopping = asyncio.create_task(ws.stop())
+    await asyncio.sleep(0.05)
+    assert not stopping.done()
+
+    release.set()
+    await subscribe
+    await stopping
+
+    # No stream, handle or socket outlived the stop.
+    assert ws._user_stream is None
+    assert ws._market_stream is None
+    assert ws._user_handles == []
+    assert connection.closed
+
+
+async def test_user_wait_is_bounded(
+    connections: list[FakeConnection], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = manager()
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+    connection = connections[0]
+
+    async def never(**_kwargs: Any) -> ConnectResult:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    connection.open = False
+    connection.connect = never  # type: ignore[method-assign]
+    monkeypatch.setattr("polybot.core.websocket.CONNECT_TIMEOUT_S", 0.05)
+    with pytest.raises(TimeoutError):
+        await ws.subscribe_user(["m2"], wait_connected=True)
+    await ws.stop()
+
+
+async def test_user_wait_reopens_a_dropped_stream(connections: list[FakeConnection]) -> None:
+    ws = manager()
+    await ws.subscribe_user(["m1"])
+    await ws.start()
+    connection = connections[0]
+    connection.open = False
+
+    await ws.subscribe_user(["m1"], wait_connected=True)
+
+    # The connection came back and re-sent the frame it already had.
+    assert connection.open
+    assert connection.sent[-1]["type"] == "user"
+    assert connection.sent[-1]["markets"] == ["m1"]
+    assert len(ws._user_handles) == 1
     await ws.stop()
 
 
@@ -139,148 +473,16 @@ async def test_readonly_cannot_subscribe_user() -> None:
         await WebSocketManager().subscribe_user(["m"])
 
 
-async def test_user_subscription_waits_for_the_frame() -> None:
+async def test_stop_closes_the_sdk_streams(connections: list[FakeConnection]) -> None:
     ws = manager()
-    stream = FakeStream()
-    ws._user_stream = stream  # type: ignore[assignment]
-    await ws.subscribe_user(["m1"])
-    with pytest.raises(RuntimeError, match="not running"):
-        await ws.subscribe_user(["m2"], wait_connected=True)
-
-    await ws.start()
-    assert stream.calls == [["m1"]]
-    await ws.subscribe_user(["m2"], wait_connected=True)
-    assert stream.calls[-1] == ["m1", "m2"]
-    # Nothing new to add, but a waiting caller still gets a connected stream.
-    await ws.subscribe_user(["m2"], wait_connected=True)
-    assert stream.calls[-1] == ["m1", "m2"]
-    await ws.stop()
-
-
-async def test_user_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    ws = manager()
-    stream = FakeStream()
-    ws._user_stream = stream  # type: ignore[assignment]
-    await ws.subscribe_user(["m1"])
-    await ws.start()
-
-    async def never(**_kwargs: Any) -> FakeHandle:
-        await asyncio.Event().wait()
-        raise AssertionError("unreachable")
-
-    monkeypatch.setattr(stream, "subscribe", never)
-    monkeypatch.setattr("polybot.core.websocket.CONNECT_TIMEOUT_S", 0.05)
-    with pytest.raises(TimeoutError):
-        await ws.subscribe_user(["m2"], wait_connected=True)
-    await ws.stop()
-
-
-async def test_failed_dynamic_subscription_can_be_retried() -> None:
-    ws = manager()
-    stream = FakeStream()
-    ws._user_stream = stream  # type: ignore[assignment]
-    await ws.subscribe_user(["old"])
-    await ws.start()
-
-    calls = {"n": 0}
-    original = stream.subscribe
-
-    async def flaky(**kwargs: Any) -> FakeHandle:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise ConnectionError("offline")
-        return await original(**kwargs)
-
-    stream.subscribe = flaky  # type: ignore[method-assign]
-    with pytest.raises(ConnectionError):
-        await ws.subscribe_user(["new"])
-    await ws.subscribe_user(["new"])
-    assert stream.calls[-1] == ["new", "old"]
-    await ws.stop()
-
-
-async def test_recorded_user_frames_keep_the_executor_fields() -> None:
-    ws = manager()
-    stream = FakeStream()
-    ws._user_stream = stream  # type: ignore[assignment]
-    orders: list[dict[str, Any]] = []
-    trades: list[dict[str, Any]] = []
-    ws.on_event(EventType.ORDER, orders.append)
-    ws.on_event(EventType.TRADE, trades.append)
-    await ws.subscribe_user(["m1"])
-    await ws.start()
-
-    from polymarket.models.clob.user_events import parse_user_event
-
-    stream.latest.push(
-        parse_user_event(
-            {
-                "event_type": "order",
-                "type": "UPDATE",
-                "id": "order-1",
-                "market": "m1",
-                "asset_id": "t1",
-                "side": "BUY",
-                "original_size": "10",
-                "size_matched": "4",
-                "price": "0.5",
-                "owner": "owner-1",
-            }
-        )
-    )
-    stream.latest.push(
-        parse_user_event(
-            {
-                "event_type": "trade",
-                "id": "venue-trade",
-                "taker_order_id": "order-1",
-                "market": "m1",
-                "asset_id": "t1",
-                "side": "BUY",
-                "size": "2",
-                "price": "0.5",
-                "status": "CONFIRMED",
-                "trader_side": "TAKER",
-                "owner": "owner-1",
-                "maker_orders": [
-                    {
-                        "order_id": "maker-1",
-                        "asset_id": "t1",
-                        "side": "BUY",
-                        "price": "0.4",
-                        "matched_amount": "2",
-                        "owner": "owner-2",
-                    }
-                ],
-            }
-        )
-    )
-    await asyncio.sleep(0.05)
-
-    assert orders[0]["id"] == "order-1"
-    assert orders[0]["type"] == "UPDATE"
-    assert orders[0]["market"] == "m1"
-    assert orders[0]["asset_id"] == "t1"
-    assert float(orders[0]["size_matched"]) == 4
-    assert trades[0]["status"] == "CONFIRMED"
-    assert trades[0]["trader_side"] == "TAKER"
-    assert trades[0]["maker_orders"][0]["order_id"] == "maker-1"
-    assert float(trades[0]["maker_orders"][0]["matched_amount"]) == 2
-    await ws.stop()
-
-
-async def test_stop_closes_the_sdk_streams() -> None:
-    ws = manager()
-    market = FakeStream()
-    user = FakeStream()
-    ws._market_stream = market  # type: ignore[assignment]
-    ws._user_stream = user  # type: ignore[assignment]
     await ws.subscribe_market(["tok-a"])
     await ws.subscribe_user(["m1"])
     await ws.start()
     await ws.stop()
-    assert market.closed and user.closed
+
+    assert all(connection.closed for connection in connections)
     assert ws._market_stream is None and ws._user_stream is None
+    assert ws._market_handle is None and ws._user_handles == []
 
 
 def test_client_auth_uses_active_credentials() -> None:
@@ -309,5 +511,5 @@ async def test_recorded_market_frames_replay_through_the_manager() -> None:
     ws = manager()
     books: list[dict[str, Any]] = []
     ws.on_event(EventType.BOOK, books.append)
-    await ws._handle_message(json.dumps({"event_type": "book", "asset_id": "a"}))
+    await ws._handle_message('{"event_type": "book", "asset_id": "a"}')
     assert books == [{"event_type": "book", "asset_id": "a"}]

@@ -186,9 +186,13 @@ While a connection is up, subscriptions for ids that are new to the set go out a
 (`{"operation": "subscribe", "assets_ids": [...], "custom_feature_enabled": false}` on the market
 channel, `{"operation": "subscribe", "markets": [...]}` on the user channel) and removed market
 tokens as `{"operation": "unsubscribe", "assets_ids": [...]}`. Ids already in the set are not sent
-again, so repeated calls are cheap. A change of token set replaces the SDK handle: the new set is
-subscribed first and the old handle closed afterwards, which sends exactly the difference and
-keeps the socket up.
+again, so repeated calls are cheap. A change of the market token set replaces the SDK handle: the
+new set is subscribed first and the old handle closed afterwards, which sends exactly the
+difference and keeps the socket up. The old handle's reader drains what the SDK had already
+queued for it before it closes, so a quote sent just before the change is not lost, and the
+unsubscribe delta goes out when that handle closes. On the user channel a set that grows gets one
+extra handle for the added markets and keeps the handles it has: no two of them match the same
+event, so a fill is dispatched once, and a repeated call with an unchanged set touches nothing.
 
 The scanner drives the market set from its market load: each refresh diffs the token ids it
 knows against the new set and calls `subscribe_market` for the additions and
@@ -205,12 +209,17 @@ server acknowledgement, so a fill can still be missed.
 - After a drop, the subscription opens the connection itself instead of waiting out the backoff,
   so the ids passed to the call are in that connection's initial frame and the call returns as
   soon as it has been sent, usually well under a second.
-- The wait is bounded at 10 seconds (`CONNECT_TIMEOUT_S`). If the connection cannot be
-  established the call raises `TimeoutError`; if the manager is not running it raises
-  `RuntimeError`. A caller that has to proceed anyway needs to handle those.
-- The default `wait_connected=False` returns immediately even when nothing is connected: the ids
-  are recorded and go out with the next initial frame. A subscription the SDK rejects is not
-  recorded, so the next call retries it.
+- The wait is bounded at 10 seconds (`CONNECT_TIMEOUT_S`). A connection that cannot be
+  established raises `TransportError`; running out of that bound raises `TimeoutError`; if the
+  manager is not running the call raises `RuntimeError`. A caller that has to proceed anyway
+  needs to handle those.
+- The default `wait_connected=False` does not wait for the frame, but it is not offline either:
+  the subscription opens the connection itself, so it can raise `TransportError` before it
+  returns. The ids are recorded and go out in that connection's initial frame. A subscription
+  the SDK rejects is not recorded, so the next call retries it.
+- Only a reconnect reschedules itself. A subscription that cannot connect is not retried in the
+  background: the error reaches the caller, and `start()` leaves the manager stopped, so calling
+  it again retries.
 
 ### Heartbeat
 
