@@ -42,7 +42,7 @@ def paper_pnl(action: str, entry: float, exit: float, size: float) -> float:
 @pytest.fixture
 def executor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ExecutorService:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(approval, "_pending_approvals", {})
+    monkeypatch.setattr(get_settings().database, "sqlite_path", tmp_path / "state.db")
     settings = get_settings().mcp
     monkeypatch.setattr(settings, "ai_trading_mode", "live")
     monkeypatch.setattr(settings, "require_approval", False)
@@ -147,7 +147,6 @@ def test_only_cli_approval_sends_order(
     queued = json.loads(asyncio.run(handle_tool_call("submit_order", ORDER)))
     assert queued["status"] == "pending_approval"
     assert executor._request_replier is None
-    approval._pending_approvals.clear()
     result = CliRunner().invoke(cli, ["mcp", "approve", queued["approval_id"]])
     assert result.exit_code == 0, result.output
     executor._place_order.assert_awaited_once()
@@ -162,7 +161,6 @@ async def test_execution_failure_persisted(
     executor._place_order.side_effect = RuntimeError("venue unavailable")
     with pytest.raises(RuntimeError, match="venue unavailable"):
         await approval.approve_trade(queued["approval_id"])
-    approval._pending_approvals.clear()
     record = approval.get_approval(queued["approval_id"])
     assert record["status"] == "failed"
     assert "venue unavailable" in record["execution_error"]

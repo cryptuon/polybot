@@ -156,7 +156,7 @@ Update `list_tools` in `server.py` to include your tools.
 
 ## Approval Workflow
 
-The approval system stores pending trades in memory and persists to `data/mcp_approvals.json`:
+The approval queue uses the `mcp_approvals` table in the SQLite state database. Set `SQLITE_PATH` to the same absolute path for the MCP server and CLI when running them from different directories.
 
 ```python
 from polybot.mcp.approval import submit_for_approval, approve_trade
