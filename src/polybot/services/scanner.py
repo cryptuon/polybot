@@ -17,7 +17,7 @@ from polybot.config import Settings
 from polybot.core.client import PolymarketClient
 from polybot.core.nng import NNGPublisher
 from polybot.core.websocket import EventType as WSEventType
-from polybot.core.websocket import WebSocketManager
+from polybot.core.websocket import WebSocketManager, start_with_retry
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.models.market import Market
 from polybot.models.messages import PriceUpdate
@@ -89,11 +89,13 @@ class ScannerService(BaseService):
 
     async def _run(self) -> None:
         """Main scanner loop."""
-        # Start WebSocket for real-time updates
+        # Start WebSocket for real-time updates. The connection is opened by start(), so
+        # an unreachable venue would raise here; the task retries with backoff and the
+        # polling loops below run while it does.
         if self._ws_manager and self._token_to_market:
             token_ids = list(self._token_to_market.keys())
             await self._ws_manager.subscribe_market(token_ids)
-            await self._ws_manager.start()
+            self.create_task(start_with_retry(self._ws_manager, log=self._logger))
 
         # Start polling loop for markets without WebSocket coverage
         poll_task = self.create_task(self._poll_loop())
@@ -205,12 +207,6 @@ class ScannerService(BaseService):
         added = [t for t in token_to_market if t not in self._token_to_market]
         removed = [t for t in self._token_to_market if t not in token_to_market]
 
-        self._markets = dict(loaded)
-        self._token_to_market = token_to_market
-        self._token_outcome = token_outcome
-        for token_id in removed:
-            self._prices.pop(token_id, None)
-
         if self._ws_manager:
             if removed:
                 await self._ws_manager.unsubscribe_market(removed)
@@ -220,6 +216,15 @@ class ScannerService(BaseService):
                     # No-op when already started; starts the market channel when
                     # the first load had nothing to subscribe.
                     await self._ws_manager.start()
+
+        # The new set is recorded only once its subscriptions were accepted, so a
+        # subscribe that failed is retried by the next refresh instead of being
+        # recorded as done.
+        self._markets = dict(loaded)
+        self._token_to_market = token_to_market
+        self._token_outcome = token_outcome
+        for token_id in removed:
+            self._prices.pop(token_id, None)
 
         if added or removed:
             self._logger.info(

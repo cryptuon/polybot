@@ -159,6 +159,19 @@ typed events back into the CLOB frame dictionaries the services read, and calls 
 default). The user channel's `auth` block is the L2 payload from `L2Auth.api_key_creds()`, read
 again for every connection, so rotated credentials reach the next one.
 
+### What the handlers receive
+
+The manager maps each SDK event back to the CLOB frame the services were written against: the
+`condition_id` and `token_id` aliases are dropped, `matched_at`, `updated_at`, `expires_at` and
+`order_event_type` come back as `match_time`, `last_update`, `expiration` and `type`, decimals are
+strings again and timestamps are the digit strings the wire sends, with `event_type` added and,
+on a trade, the wire's own `type`. One wire field cannot be restored: a trade frame carries no
+`fee` amount, only `fee_rate_bps`, which is a rate and which the venue marks deprecated. The
+executor therefore records a fill with a zero fee and leaves fee reconciliation to the venue's
+records; it does not invent an amount from the rate. Fields the SDK's model does not declare are
+dropped before the event reaches the manager, so nothing else can be recovered from the typed
+event either.
+
 ### Reconnection
 
 The SDK's stream object for each channel reconnects on its own. A close, a failed connect or a
@@ -191,8 +204,13 @@ new set is subscribed first and the old handle closed afterwards, which sends ex
 difference and keeps the socket up. The old handle's reader drains what the SDK had already
 queued for it before it closes, so a quote sent just before the change is not lost, and the
 unsubscribe delta goes out when that handle closes. On the user channel a set that grows gets one
-extra handle for the added markets and keeps the handles it has: no two of them match the same
-event, so a fill is dispatched once, and a repeated call with an unchanged set touches nothing.
+extra handle for the added markets and keeps the handles it has, so a fill is dispatched once and
+a repeated call with an unchanged set touches nothing. A handle opened without a market filter
+subscribes to every market: the executor opens one when it starts with no open orders or
+positions, and its frame has no `markets` key. That handle already matches every event, so while
+it is open the added ids are only recorded and no second handle is opened for them; a second one
+would dispatch each of their fills twice. Apart from the throwaway handle that opens a dropped
+connection for a waiting caller, no two handles the manager holds match the same event.
 
 The scanner drives the market set from its market load: each refresh diffs the token ids it
 knows against the new set and calls `subscribe_market` for the additions and
@@ -219,7 +237,10 @@ server acknowledgement, so a fill can still be missed.
   the SDK rejects is not recorded, so the next call retries it.
 - Only a reconnect reschedules itself. A subscription that cannot connect is not retried in the
   background: the error reaches the caller, and `start()` leaves the manager stopped, so calling
-  it again retries.
+  it again retries. The executor and the scanner start the manager from a task of their own
+  (`start_with_retry`) and retry a failed connection there with a backoff that doubles from 1
+  second to a 30 second cap, so a venue outage delays the channels instead of stopping the
+  service. Any other error from `start()` is logged once and not retried.
 
 ### Heartbeat
 

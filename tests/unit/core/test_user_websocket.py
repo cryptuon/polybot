@@ -15,7 +15,7 @@ from polymarket._internal.ws.connection import ConnectResult
 from polymarket.errors import TransportError
 
 from polybot.core.auth import ApiCredentials, L2Auth
-from polybot.core.websocket import EventType, WebSocketManager
+from polybot.core.websocket import EventType, WebSocketManager, start_with_retry
 
 # Recorded wire frames, in the shape the CLOB sends them.
 BOOK_FRAME: dict[str, Any] = {
@@ -281,6 +281,37 @@ async def test_growing_user_subscription_keeps_handles_disjoint(
     await ws.stop()
 
 
+async def test_all_markets_handle_does_not_duplicate_a_later_market(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    trades: list[dict[str, Any]] = []
+    ws.on_event(EventType.TRADE, trades.append)
+
+    # The executor starts with no open orders or positions, so the user stream is
+    # subscribed with no market filter: one handle that matches every market.
+    await ws.subscribe_user([])
+    await ws.start()
+    assert len(ws._user_handles) == 1
+    assert "markets" not in connections[0].sent[0]
+
+    # One call per order, each adding its own market. The open handle already matches
+    # them, so no second handle is opened and no frame goes out.
+    await ws.subscribe_user(["m1"], wait_connected=True)
+    await ws.subscribe_user(["m2"], wait_connected=True)
+    assert len(ws._user_handles) == 1
+    assert ws._user_market_ids == {"m1", "m2"}
+    assert len(connections[0].sent) == 1
+
+    connections[0].feed(TRADE_FRAME)
+    await asyncio.sleep(0.05)
+
+    # Dispatched once, not once per handle.
+    assert len(trades) == 1
+    assert trades[0]["market"] == "m1"
+    await ws.stop()
+
+
 async def test_recorded_user_frames_keep_the_executor_fields(
     connections: list[FakeConnection],
 ) -> None:
@@ -370,6 +401,57 @@ async def test_start_reports_a_failed_connect_and_can_be_retried(
         {"type": "market", "assets_ids": ["tok-a"], "custom_feature_enabled": False}
     ]
     await ws.stop()
+
+
+async def test_start_with_retry_waits_out_an_outage(
+    connections: list[FakeConnection],
+) -> None:
+    ws = manager()
+    await ws.subscribe_market(["tok-a"])
+
+    FakeConnection.fail_connect = True
+    retry = asyncio.create_task(start_with_retry(ws, initial_delay_s=0.01, max_delay_s=0.02))
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5
+    while len(connections) < 3 and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+    # Two attempts failed before this one; the task is still trying.
+    assert len(connections) >= 3
+    assert not retry.done()
+
+    FakeConnection.fail_connect = False
+    await asyncio.wait_for(retry, timeout=5)
+
+    assert ws._running
+    # The connection that finally opened carries the whole subscription.
+    assert connections[-1].sent == [
+        {"type": "market", "assets_ids": ["tok-a"], "custom_feature_enabled": False}
+    ]
+    await ws.stop()
+
+
+class _BrokenManager:
+    """A manager whose ``start()`` fails for a reason a retry cannot fix."""
+
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+        self.calls = 0
+
+    async def start(self) -> None:
+        self.calls += 1
+        raise self._exc
+
+
+async def test_start_with_retry_does_not_retry_other_errors(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    broken = _BrokenManager(ValueError("L2 auth required for user channel"))
+
+    with caplog.at_level(logging.ERROR, logger="polybot.core.websocket"):
+        await start_with_retry(broken, initial_delay_s=0.01)  # type: ignore[arg-type]
+
+    assert broken.calls == 1
+    assert any("not retrying" in record.getMessage() for record in caplog.records)
 
 
 async def test_failed_market_subscription_is_retried(connections: list[FakeConnection]) -> None:

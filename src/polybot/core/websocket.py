@@ -41,6 +41,11 @@ logger = logging.getLogger(__name__)
 # How long subscribe_user(..., wait_connected=True) may take to see a frame sent.
 CONNECT_TIMEOUT_S = 10.0
 
+# How long a service waits before retrying a WebSocket start that could not connect,
+# and the cap on that wait.
+START_RETRY_INITIAL_S = 1.0
+START_RETRY_MAX_S = 30.0
+
 # How long a superseded market handle may take to finish draining, and how long
 # it has to stay quiet before it is considered drained.
 DRAIN_QUIET_S = 0.25
@@ -185,6 +190,7 @@ class WebSocketManager:
         self._user_handles: list[AsyncSubscriptionHandle[UserEvent]] = []
         self._market_ids: set[str] = set()
         self._user_market_ids: set[str] = set()
+        self._user_all_markets = False
         self._user_requested = False
         self._running = False
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -258,7 +264,7 @@ class WebSocketManager:
             if not self._running:
                 self._user_market_ids |= added
                 return
-            if added:
+            if added and not self._user_all_markets:
                 # Only the added markets go on a new handle: the handles already
                 # open keep theirs, so no two of them match the same event.
                 subscribe = self._apply_user_subscription(added)
@@ -268,6 +274,9 @@ class WebSocketManager:
                     await subscribe
                 self._user_market_ids |= added
                 return
+            # An all-markets handle matches every event already, so new ids are only
+            # recorded: a second handle for them would dispatch each fill twice.
+            self._user_market_ids |= added
             if wait_connected and not self._user_stream_is_open():
                 # Nothing new to subscribe, but the caller needs a live connection.
                 # A throwaway handle makes the SDK open one; closing it changes
@@ -291,7 +300,10 @@ class WebSocketManager:
                     await self._apply_market_subscription(self._market_ids)
                 if self._user_requested:
                     await self._apply_user_subscription()
-            except TransportError:
+            except Exception:
+                # Any failure here, not only a refused connection, leaves the manager
+                # stopped: with ``_running`` set, a retry would return without doing
+                # anything and the channels would stay down for good.
                 logger.warning("WebSocket subscription failed to connect; not started")
                 self._running = False
                 await self._teardown()
@@ -318,8 +330,9 @@ class WebSocketManager:
         self._warn_on_drops("market")
         self._warn_on_drops("user")
 
-        # The streams outlive their handles: closing a handle sends an unsubscribe
-        # delta through the stream it belongs to.
+        # The streams go first: each one owns its socket, and closing a stream ends
+        # the handles registered on it, so a handle close below has no delta left to
+        # send and cannot resurrect the connection.
         for stream in (self._market_stream, self._user_stream):
             if stream is not None:
                 await stream.close()
@@ -333,6 +346,7 @@ class WebSocketManager:
         self._market_handle = None
         self._market_reader = None
         self._user_handles = []
+        self._user_all_markets = False
         for handle in handles:
             if handle is not None:
                 await handle.close()
@@ -368,14 +382,17 @@ class WebSocketManager:
         ids = self._user_market_ids if market_ids is None else set(market_ids)
         spec = UserSpec(markets=tuple(sorted(ids)) or None)
         handle = await self._user_manager().subscribe(markets=spec.markets)
+        if spec.markets is None:
+            # A handle with no market filter matches every user event, so no other
+            # handle may be opened while it is registered.
+            self._user_all_markets = True
         self._user_handles.append(handle)
         self._start_reader(self._read_user(handle))
 
     async def _reopen_user_stream(self) -> None:
         """Make the SDK open the user connection without changing the subscription."""
-        handle = await self._user_manager().subscribe(
-            markets=tuple(sorted(self._user_market_ids)) or None
-        )
+        markets = None if self._user_all_markets else tuple(sorted(self._user_market_ids)) or None
+        handle = await self._user_manager().subscribe(markets=markets)
         await handle.close()
 
     async def _wait_for_frame(self, subscribe: Coroutine[Any, Any, None]) -> None:
@@ -537,3 +554,34 @@ class WebSocketManager:
 
     async def __aexit__(self, *args: Any) -> None:
         await self.stop()
+
+
+async def start_with_retry(
+    manager: WebSocketManager,
+    *,
+    log: logging.Logger | None = None,
+    initial_delay_s: float = START_RETRY_INITIAL_S,
+    max_delay_s: float = START_RETRY_MAX_S,
+) -> None:
+    """Start the manager, retrying a connection failure with exponential backoff.
+
+    ``start()`` opens the connection before it returns, so an unreachable venue raises
+    out of it instead of leaving a retry to the SDK. A service starts it from a task of
+    its own and gets the retries here, so an outage delays the channels instead of
+    stopping the service. Any other failure is logged once and ends the retries: bad
+    credentials or input do not fix themselves.
+    """
+    log = log or logger
+    delay = initial_delay_s
+    while True:
+        try:
+            await manager.start()
+        except TransportError as exc:
+            log.warning("WebSocket connection failed (%s); retrying in %.1fs", exc, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, max_delay_s)
+        except Exception:
+            log.exception("WebSocket could not be started; not retrying")
+            return
+        else:
+            return

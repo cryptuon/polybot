@@ -2694,7 +2694,7 @@ requires-dist = [
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.25,<2" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.25,<2" },
     { name = "polybot-trader", extras = ["otel"], marker = "extra == 'dev'" },
-    { name = "polymarket-client", specifier = ">=0.24.0" },
+    { name = "polymarket-client", specifier = ">=0.24.0,<0.25" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pynng", specifier = ">=0.8" },

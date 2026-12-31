@@ -21,9 +21,10 @@ can advance before a confirmed fill appears in the position. Maker executions us
 matched quantity and price, not the counterparty's aggregate trade size.
 
 A partial sell reduces the position and risk exposure by the sold quantity. Realized PnL accumulates
-on that quantity; the position closes only when no shares remain. Explicit fee amounts are deducted
-when supplied. The executor does not interpret `fee_rate_bps` as a cash fee or infer a missing fee
-amount from it; actual fee reconciliation remains necessary when that amount is absent.
+on that quantity; the position closes only when no shares remain. The user-channel trade frame
+carries no fee amount, only `fee_rate_bps`, which is a rate the venue marks deprecated, so a fill
+is recorded with a zero fee and the executor does not infer one from that rate. Actual fee
+reconciliation against the venue's records remains necessary.
 
 Trade identities include the venue trade ID and owned order ID. The trade and resulting position
 are saved in one transaction, so duplicate notifications do not apply the fill again. Completed or
