@@ -2,8 +2,28 @@
 
 from datetime import datetime
 from enum import Enum
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+
+class PositionSide(str, Enum):
+    """Exposure to the held token. Only shadow positions can be short."""
+
+    LONG = "long"
+    SHORT = "short"
+
+    @property
+    def sign(self) -> int:
+        return 1 if self is PositionSide.LONG else -1
+
+    @property
+    def entry_action(self) -> str:
+        return "BUY" if self is PositionSide.LONG else "SELL"
+
+    @property
+    def close_action(self) -> str:
+        return "SELL" if self is PositionSide.LONG else "BUY"
 
 
 class PositionStatus(str, Enum):
@@ -22,7 +42,8 @@ class Position(BaseModel):
     token_id: str = Field(description="Outcome token ID")
 
     # Position details
-    side: str = Field(description="YES or NO")
+    direction: PositionSide = PositionSide.LONG
+    outcome: Literal["YES", "NO"] | None = None
     size: float = Field(description="Position size in shares")
     entry_price: float = Field(description="Average entry price")
 
@@ -44,6 +65,22 @@ class Position(BaseModel):
 
     class Config:
         from_attributes = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_legacy_side(cls, data: Any) -> Any:
+        """Accept positions from older clients without conflating NO with short."""
+        if isinstance(data, dict) and "side" in data:
+            data = data.copy()
+            side = data.pop("side")
+            if side in ("YES", "NO"):
+                data.setdefault("outcome", side)
+            else:
+                data.setdefault(
+                    "direction",
+                    {"BUY": PositionSide.LONG, "SELL": PositionSide.SHORT}.get(side, side),
+                )
+        return data
 
     @property
     def cost_basis(self) -> float:
@@ -68,7 +105,7 @@ class Position(BaseModel):
     def return_pct(self) -> float | None:
         """Calculate return percentage."""
         if self.current_price is not None and self.entry_price > 0:
-            return (self.current_price - self.entry_price) / self.entry_price
+            return self.direction.sign * (self.current_price - self.entry_price) / self.entry_price
         return None
 
     def update_unrealized_pnl(self, current_price: float) -> None:
@@ -78,7 +115,7 @@ class Position(BaseModel):
             current_price: Current market price
         """
         self.current_price = current_price
-        self.unrealized_pnl = (current_price - self.entry_price) * self.size
+        self.unrealized_pnl = self.direction.sign * (current_price - self.entry_price) * self.size
 
     def close(self, exit_price: float) -> float:
         """Close the position.
@@ -89,7 +126,7 @@ class Position(BaseModel):
         Returns:
             Realized P&L from closing
         """
-        pnl = (exit_price - self.entry_price) * self.size
+        pnl = self.direction.sign * (exit_price - self.entry_price) * self.size
         self.realized_pnl += pnl
         self.unrealized_pnl = 0
         self.exit_price = exit_price

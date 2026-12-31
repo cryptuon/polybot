@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from polybot.models.position import PositionSide
+
 
 class AssetClass(str, Enum):
     """Asset class for risk categorization."""
@@ -39,7 +41,7 @@ class VenuePosition(BaseModel):
     asset_class: AssetClass
     symbol: str  # Market ID or instrument symbol
     token_id: str | None = None  # For Polymarket tokens
-    side: str  # "long" or "short"
+    side: PositionSide
     size: float  # Position size
     entry_price: float
     current_price: float | None = None
@@ -61,7 +63,7 @@ class VenuePosition(BaseModel):
     @property
     def is_long(self) -> bool:
         """Check if position is long."""
-        return self.side == "long"
+        return self.side is PositionSide.LONG
 
     @property
     def signed_size(self) -> float:

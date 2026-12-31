@@ -27,6 +27,7 @@ def test_average_into_long_position() -> None:
 
     positions = subject.get_positions("alpha")
     assert len(positions) == 1
+    assert positions[0]["direction"] == "long"
     assert positions[0]["side"] == "BUY"
     assert positions[0]["size"] == 20
     assert positions[0]["entry_price"] == pytest.approx(0.50)
@@ -52,6 +53,7 @@ def test_losing_close_opens_reverse_short() -> None:
 
     positions = subject.get_positions("alpha")
     assert len(positions) == 1
+    assert positions[0]["direction"] == "short"
     assert positions[0]["side"] == "SELL"
     assert positions[0]["size"] == 5
     assert positions[0]["entry_price"] == pytest.approx(0.30)
@@ -146,3 +148,11 @@ def test_global_tracker_reads_shadow_settings(monkeypatch: pytest.MonkeyPatch) -
     trade = subject.get_trades()[0]
     assert trade["simulated_fill_price"] == pytest.approx(0.404)
     assert trade["fee"] == pytest.approx(0.404 * 0.596)
+
+
+def test_close_short_buys_at_ask() -> None:
+    subject = tracker(ShadowFillAssumption.AGGRESSIVE)
+    signal(subject, "SELL", 10, 0.50)
+    signal(subject, "CLOSE", 10, 0.40, bid=0.39, ask=0.42)
+
+    assert subject.get_stats("alpha")["total_realized_pnl"] == pytest.approx(0.80)

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from polybot.config import Settings
 from polybot.models.messages import PriceUpdate, Signal, SignalAction
-from polybot.models.position import Position
+from polybot.models.position import Position, PositionSide
 from polybot.strategies.base import BaseStrategy, StrategyConfig
 
 
@@ -90,11 +90,16 @@ class MomentumStrategy(BaseStrategy):
 
     @property
     def _long_positions(self) -> int:
-        return sum(1 for p in self._state.positions.values() if p.side in ("BUY", "YES"))
+        return sum(1 for p in self._state.positions.values() if not self._counts_as_short(p))
 
     @property
     def _short_positions(self) -> int:
-        return sum(1 for p in self._state.positions.values() if p.side in ("SELL", "NO"))
+        return sum(1 for p in self._state.positions.values() if self._counts_as_short(p))
+
+    @staticmethod
+    def _counts_as_short(position: Position) -> bool:
+        # Caps treat shadow shorts and live NO holdings as the bearish bucket (#176).
+        return position.direction is PositionSide.SHORT or position.outcome == "NO"
 
     def _get_config(self) -> StrategyConfig:
         """Get momentum config."""
@@ -277,7 +282,7 @@ class MomentumStrategy(BaseStrategy):
             return False
 
         # Calculate P&L
-        if position.side == "BUY":
+        if position.direction is PositionSide.LONG:
             current_value = update.bid if update.bid else update.mid
             pnl_pct = (current_value - position.entry_price) / position.entry_price
 
