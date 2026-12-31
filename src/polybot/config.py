@@ -17,11 +17,19 @@ class PolymarketCredentials(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="POLYMARKET_", env_file=".env", extra="ignore")
 
     private_key: str = Field(default="", description="Wallet private key")
-    proxy_address: str = Field(default="", description="Proxy wallet address")
+    proxy_address: str = Field(
+        default="",
+        description="Wallet / funder address (proxy, Safe, or deposit wallet)",
+    )
     api_key: str = Field(default="", description="L2 API key")
     api_secret: str = Field(default="", description="L2 API secret")
     api_passphrase: str = Field(default="", description="L2 API passphrase")
-    signature_type: int = Field(default=2, description="0=EOA, 1=POLY_PROXY, 2=GNOSIS_SAFE")
+    signature_type: int = Field(
+        default=2,
+        ge=0,
+        le=3,
+        description="0=EOA, 1=POLY_PROXY, 2=GNOSIS_SAFE, 3=DEPOSIT_WALLET",
+    )
 
 
 class ArbitrageConfig(BaseSettings):
