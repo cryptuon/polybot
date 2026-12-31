@@ -21,7 +21,7 @@ from polybot.core.client import PolymarketClient
 from polybot.core.nng import NNGPuller, NNGReplier
 from polybot.core.shadow_tracker import ShadowPositionTracker, get_shadow_tracker
 from polybot.core.websocket import EventType as WSEventType
-from polybot.core.websocket import WebSocketManager
+from polybot.core.websocket import WebSocketManager, start_with_retry
 from polybot.db.state_client import StateClient, get_state_client
 from polybot.db.strategy_logs_client import StrategyLogsClient, get_strategy_logs_client
 from polybot.models.messages import (
@@ -162,9 +162,11 @@ class ExecutorService(BaseService):
 
     async def _run(self) -> None:
         """Main executor loop."""
-        # Start WebSocket for order updates
+        # Start WebSocket for order updates. The connection is opened by start(), so an
+        # unreachable venue would raise here; the task retries with backoff and the
+        # executor keeps handling signals and requests while it does.
         if self._ws_manager:
-            await self._ws_manager.start()
+            self.create_task(start_with_retry(self._ws_manager, log=self._logger))
 
         # Start signal processing
         signal_task = self.create_task(self._process_signals())
@@ -894,8 +896,10 @@ class ExecutorService(BaseService):
                 price=price,
                 size=size,
                 notional=price * size,
-                # fee_rate_bps is a rate, not a fee amount. Only consume an explicit fee.
-                fee=float(leg.get("fee", 0)),
+                # The user-channel trade frame carries no fee amount: it has
+                # fee_rate_bps, which is a rate the venue has deprecated, and nothing
+                # to convert it into cash. A fill is recorded with no fee.
+                fee=0.0,
                 strategy=order.strategy,
                 is_maker=is_maker,
                 timestamp=utcnow(),

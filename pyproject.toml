@@ -54,7 +54,9 @@ dependencies = [
     "click>=8.1",
     "rich>=13.0",
     "numpy>=1.26",
-    "polymarket-client>=0.24.0",
+    # The stream managers and the handle it uses are polymarket._internal: pin the
+    # minor version those names are read from.
+    "polymarket-client>=0.24.0,<0.25",
     "mcp>=2.4,<3",
     "jsonschema>=4",
     "pyyaml>=6.0",

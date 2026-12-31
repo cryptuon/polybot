@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from eth_account import Account
 from eth_account.messages import encode_typed_data
+from polymarket import ApiKeyCreds
 
 
 @dataclass
@@ -170,6 +171,14 @@ class L2Auth:
             hashlib.sha256,
         )
         return base64.urlsafe_b64encode(signature.digest()).decode("utf-8")
+
+    def api_key_creds(self) -> ApiKeyCreds:
+        """SDK credentials object for the user WebSocket stream."""
+        return ApiKeyCreds(
+            key=self._credentials.api_key,
+            secret=self._credentials.secret,
+            passphrase=self._credentials.passphrase,
+        )
 
     def ws_auth_payload(self) -> dict[str, str]:
         """Auth object for the CLOB user WebSocket channel.
