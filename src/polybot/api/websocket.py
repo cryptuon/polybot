@@ -7,8 +7,9 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect, status
 
+from polybot.api.auth import authenticate_websocket
 from polybot.config import get_settings
 from polybot.core.nng import NNGSubscriber
 
@@ -128,6 +129,12 @@ manager = ConnectionManager()
 
 async def websocket_endpoint(websocket: WebSocket) -> None:
     """WebSocket endpoint handler."""
+    auth_result = await authenticate_websocket(websocket)
+    if not auth_result.authenticated:
+        # Closing before accept rejects the handshake (HTTP 403)
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await manager.connect(websocket)
 
     try:

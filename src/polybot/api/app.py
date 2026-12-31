@@ -4,11 +4,12 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from polybot import __version__
+from polybot.api.auth import install_log_redaction, require_auth
 from polybot.api.health import router as health_router
 from polybot.api.metrics import MetricsMiddleware
 from polybot.api.metrics import router as metrics_router
@@ -54,6 +55,9 @@ def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
 
+    # Keep the /ws ?api_key= value out of uvicorn's logs
+    install_log_redaction()
+
     app = FastAPI(
         title="PolyBot API",
         description="Trading bot API for Polymarket",
@@ -95,22 +99,25 @@ def create_app() -> FastAPI:
         allow_headers=allowed_headers,
     )
 
-    # Include health and metrics routers (no auth required)
+    # Public by design (no auth): health checks, Prometheus metrics, the root
+    # endpoint, FastAPI's docs and the static dashboard assets under /ui.
     app.include_router(health_router)
     app.include_router(metrics_router)
 
-    # Include API routers
-    app.include_router(markets_router, prefix="/api")
-    app.include_router(strategies_router, prefix="/api")
-    app.include_router(orders_router, prefix="/api")
-    app.include_router(positions_router, prefix="/api")
-    app.include_router(analytics_router, prefix="/api")
-    app.include_router(settings_router, prefix="/api")
-    app.include_router(strategy_logs_router, prefix="/api")
-    app.include_router(shadow_router, prefix="/api")
-    app.include_router(mcp_router, prefix="/api")
+    # Every /api route requires authentication (a no-op when AUTH_ENABLED=false)
+    api_router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+    api_router.include_router(markets_router)
+    api_router.include_router(strategies_router)
+    api_router.include_router(orders_router)
+    api_router.include_router(positions_router)
+    api_router.include_router(analytics_router)
+    api_router.include_router(settings_router)
+    api_router.include_router(strategy_logs_router)
+    api_router.include_router(shadow_router)
+    api_router.include_router(mcp_router)
+    app.include_router(api_router)
 
-    # WebSocket endpoint
+    # WebSocket endpoint (authenticates the handshake itself)
     app.websocket("/ws")(websocket_endpoint)
 
     # Serve bundled Vue.js dashboard

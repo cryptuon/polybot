@@ -312,6 +312,15 @@ class AuthConfig(BaseSettings):
     api_keys_hash: str = Field(
         default="", description="Comma-separated SHA256 hashes of valid API keys"
     )
+    allow_insecure_api: bool = Field(
+        default=False,
+        validation_alias="POLYBOT_ALLOW_INSECURE_API",
+        description="Allow the API to start with auth disabled on a non-loopback host",
+    )
+
+    def api_key_hashes(self) -> list[str]:
+        """Return the API key hashes listed in AUTH_API_KEYS_HASH."""
+        return [h.strip() for h in self.api_keys_hash.split(",") if h.strip()]
 
 
 class MCPConfig(BaseSettings):

@@ -1,5 +1,35 @@
 import axios from 'axios'
 
+// API key for servers with AUTH_ENABLED=true. Kept in sessionStorage, so it
+// is forgotten when the tab is closed.
+const API_KEY_STORAGE = 'polybot_api_key'
+let keyPromptDeclined = false
+
+export function getApiKey() {
+  return sessionStorage.getItem(API_KEY_STORAGE)
+}
+
+// Ask for a key after a 401. Returns the key to retry with, or null.
+function requestApiKey(rejectedKey) {
+  const current = getApiKey()
+  if (current && current !== rejectedKey) {
+    // Another request already obtained a new key
+    return current
+  }
+  if (keyPromptDeclined) {
+    return null
+  }
+  const entered = window.prompt('This PolyBot API requires an API key. Enter it to continue:')
+  if (!entered || !entered.trim()) {
+    keyPromptDeclined = true
+    return null
+  }
+  const key = entered.trim()
+  sessionStorage.setItem(API_KEY_STORAGE, key)
+  window.dispatchEvent(new Event('polybot:api-key'))
+  return key
+}
+
 const api = axios.create({
   baseURL: '/api',
   timeout: 30000,
@@ -7,6 +37,29 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 })
+
+api.interceptors.request.use((config) => {
+  const key = getApiKey()
+  if (key) {
+    config.headers['X-API-Key'] = key
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const config = error.config
+    if (error.response?.status === 401 && config && !config._polybotAuthRetried) {
+      const key = requestApiKey(config.headers?.['X-API-Key'])
+      if (key) {
+        config._polybotAuthRetried = true
+        return api(config)
+      }
+    }
+    return Promise.reject(error)
+  }
+)
 
 // Markets
 export const markets = {

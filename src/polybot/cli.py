@@ -67,6 +67,17 @@ def start(services: tuple, no_api: bool) -> None:
     else:
         service_list = None  # All services including API
 
+    if service_list is None or "api" in service_list:
+        # Check here too so the service manager does not keep restarting a
+        # refused API process.
+        from polybot.api_startup import InsecureAPIConfigError, check_api_startup
+
+        settings = get_settings()
+        try:
+            check_api_startup(settings.api.host, settings)
+        except InsecureAPIConfigError as e:
+            raise click.ClickException(str(e)) from e
+
     try:
         asyncio.run(manager.run(service_list))
     except KeyboardInterrupt:
@@ -319,11 +330,19 @@ def api(host: str | None, port: int | None, reload: bool) -> None:
     """Run the API server."""
     import uvicorn
 
+    from polybot.api_startup import InsecureAPIConfigError, check_api_startup
+
     settings = get_settings()
+    bind_host = host or settings.api.host
+
+    try:
+        check_api_startup(bind_host, settings)
+    except InsecureAPIConfigError as e:
+        raise click.ClickException(str(e)) from e
 
     uvicorn.run(
         "polybot.api.app:app",
-        host=host or settings.api.host,
+        host=bind_host,
         port=port or settings.api.port,
         reload=reload or settings.api.reload,
     )

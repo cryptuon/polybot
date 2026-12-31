@@ -64,6 +64,9 @@ RUN mkdir -p /app/data /app/logs /app/backups && \
     chown -R polybot:polybot /app
 
 # Set environment variables
+# API_HOST=0.0.0.0 is needed inside the container, so `polybot api` refuses to
+# start unless API authentication is on: pass AUTH_API_KEYS_HASH (or
+# AUTH_JWT_SECRET) at run time. See .env.example.
 ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     SQLITE_PATH=/app/data/polybot.db \

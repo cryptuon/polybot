@@ -131,11 +131,12 @@ The dashboard is responsive and works on mobile devices. For remote access:
 
 2. Use a reverse proxy (nginx) with HTTPS
 
-3. Enable authentication:
+3. Enable authentication with an API key (PolyBot refuses to start on a non-loopback host with auth off):
    ```bash
    AUTH_ENABLED=true
-   AUTH_JWT_SECRET=your-secure-secret
+   AUTH_API_KEYS_HASH=<hash>   # see Security > API keys
    ```
+   The dashboard asks for the key the first time the API returns `401` and keeps it in the tab's `sessionStorage` until the tab is closed.
 
 ## Customization
 

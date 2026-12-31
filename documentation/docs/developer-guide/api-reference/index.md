@@ -10,7 +10,7 @@ http://localhost:8000
 
 ## Authentication
 
-When `AUTH_ENABLED=true`, requests require authentication:
+When `AUTH_ENABLED=true`, every `/api` route and `/ws` require authentication; requests without a valid credential get `401`. `/`, `/health*`, `/metrics`, the docs and `/ui` stay public. See [Security](../../deployment/security.md#authentication).
 
 ### JWT Token
 
@@ -25,6 +25,10 @@ curl -H "Authorization: Bearer <token>" \
 curl -H "X-API-Key: <api_key>" \
   http://localhost:8000/api/positions
 ```
+
+### WebSocket
+
+Send `X-API-Key` (or `Authorization: Bearer`) on the handshake, or, from a browser, `ws://localhost:8000/ws?api_key=<api_key>`. The query parameter is accepted on `/ws` only.
 
 ## Endpoints
 

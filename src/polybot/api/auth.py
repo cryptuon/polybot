@@ -5,10 +5,11 @@ Provides JWT token and API key authentication for securing API endpoints.
 
 import hashlib
 import logging
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, WebSocket, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
@@ -71,13 +72,9 @@ def verify_api_key(api_key: str) -> bool:
     Returns:
         True if valid, False otherwise
     """
-    settings = get_settings()
-
-    if not settings.auth.api_keys_hash:
+    valid_hashes = get_settings().auth.api_key_hashes()
+    if not valid_hashes:
         return False
-
-    # Get list of valid key hashes
-    valid_hashes = [h.strip() for h in settings.auth.api_keys_hash.split(",") if h.strip()]
 
     # Hash the provided key and check against valid hashes
     provided_hash = hash_api_key(api_key)
@@ -264,3 +261,83 @@ async def optional_auth(
     if auth_result.authenticated:
         return auth_result.user_id
     return None
+
+
+# WebSocket query parameter that may carry an API key. Browsers cannot set
+# headers on a WebSocket handshake, so /ws (and only /ws) accepts it here.
+WS_API_KEY_QUERY_PARAM = "api_key"
+
+
+async def authenticate_websocket(websocket: WebSocket) -> AuthResult:
+    """Authenticate a WebSocket handshake.
+
+    Accepts the same credentials as HTTP routes (``X-API-Key`` header or
+    ``Authorization: Bearer <jwt>``), plus an API key in the ``api_key``
+    query parameter for browser clients.
+    """
+    settings = get_settings()
+
+    if not settings.auth.enabled:
+        return AuthResult(authenticated=True, user_id="anonymous", method="disabled")
+
+    api_key = websocket.headers.get("x-api-key") or websocket.query_params.get(
+        WS_API_KEY_QUERY_PARAM
+    )
+    if api_key:
+        if verify_api_key(api_key):
+            return AuthResult(
+                authenticated=True,
+                user_id=f"apikey:{hash_api_key(api_key)[:8]}",
+                method="api_key",
+            )
+        return AuthResult(authenticated=False, error="Invalid API key")
+
+    scheme, _, token = websocket.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        try:
+            token_data = verify_jwt_token(token.strip())
+        except HTTPException as e:
+            return AuthResult(authenticated=False, error=e.detail)
+        return AuthResult(authenticated=True, user_id=token_data.sub, method="jwt")
+
+    return AuthResult(authenticated=False, error="No authentication provided")
+
+
+# ---------------------------------------------------------------------------
+# Log redaction
+# ---------------------------------------------------------------------------
+
+_API_KEY_QUERY_RE = re.compile(rf"({WS_API_KEY_QUERY_PARAM}=)[^&\s\"']*", re.IGNORECASE)
+
+
+def redact_api_key(text: str) -> str:
+    """Replace the value of any ``api_key=`` query parameter in ``text``."""
+    return _API_KEY_QUERY_RE.sub(r"\1[REDACTED]", text)
+
+
+class APIKeyRedactionFilter(logging.Filter):
+    """Logging filter that strips ``api_key=`` values from log records.
+
+    uvicorn logs the WebSocket path with its query string, which would
+    otherwise write the dashboard's API key to the logs.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_api_key(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_api_key(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        return True
+
+
+REDACTED_LOGGERS = ("uvicorn.access", "uvicorn.error")
+
+
+def install_log_redaction() -> None:
+    """Attach APIKeyRedactionFilter to the uvicorn loggers (idempotent)."""
+    for name in REDACTED_LOGGERS:
+        target = logging.getLogger(name)
+        if not any(isinstance(f, APIKeyRedactionFilter) for f in target.filters):
+            target.addFilter(APIKeyRedactionFilter())

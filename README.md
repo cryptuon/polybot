@@ -45,7 +45,7 @@ PolyBot is **alpha** software (December 2026).
 | 📋 **Planned** | **Kalshi and Opinion venues are stubs** ([#13](https://github.com/cryptuon/polybot/issues/13), [#103](https://github.com/cryptuon/polybot/issues/103)), and the multi-venue `BaseVenue` layer is not yet wired into the scanner/executor. Enforced daily loss limit for agents ([#11](https://github.com/cryptuon/polybot/issues/11)), a replay/backtest harness ([#14](https://github.com/cryptuon/polybot/issues/14)). |
 
 > [!IMPORTANT]
-> - **The HTTP API is not hardened yet; run it on localhost only.** The defaults (`API_HOST=127.0.0.1`, `docker-compose.yml` port bindings) already do this; do not expose it to a network.
+> - **The HTTP API is not hardened yet; run it on localhost only.** The defaults (`API_HOST=127.0.0.1`, `docker-compose.yml` port bindings) already do this; do not expose it to a network. With `AUTH_ENABLED=true`, `/api` routes and `/ws` need an API key; the API refuses to start with auth off on a non-loopback host (see [Security](documentation/docs/deployment/security.md#authentication)).
 > - **Install from source.** A `polybot-trader` 0.1.0 package exists on PyPI, but it has known issues; please don't install it. Use a source checkout (below) until a fixed release ships.
 > - **Token:** none. This project has no token, and none is planned.
 
