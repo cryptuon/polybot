@@ -37,9 +37,9 @@ FALLBACK_RESPONSE_TOKENS = 1024
 
 def _usage_int(value: Any) -> int | None:
     """Return a reported token count, or None if it is missing or not a non-negative integer."""
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        return None
-    return value
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
 
 
 def _trace_usage(attrs: dict[str, Any], data: Any, input_key: str, output_key: str) -> None:
@@ -102,7 +102,7 @@ def _optional_positive_int(config: dict[str, Any], key: str) -> int | None:
     value = config.get(key)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
         raise ValueError(f"{key} must be a positive integer")
     return value
 
@@ -210,9 +210,7 @@ class LLMPlugin(AIModelPlugin):
 
         # Perplexity grounding configuration
         self._use_perplexity_grounding = config.get("use_perplexity_grounding", False)
-        self._perplexity_api_key = config.get("perplexity_api_key") or getattr(
-            settings, "perplexity_api_key", ""
-        )
+        self._perplexity_api_key = config.get("perplexity_api_key") or settings.perplexity_api_key
 
         if self._provider in ("openai_compatible", "azure_openai") and not self._base_url:
             raise ValueError(f"base_url is required for {self._provider} provider")
@@ -365,7 +363,7 @@ class LLMPlugin(AIModelPlugin):
                 model=PERPLEXITY_MODEL,
             )
 
-            content = data["choices"][0]["message"]["content"]
+            content: str = data["choices"][0]["message"]["content"]
             citations = data.get("citations", [])
 
             if citations:
