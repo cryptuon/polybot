@@ -41,6 +41,8 @@ It is for developers and researchers who want to let agents work on event contra
 - **Any MCP client** — PolyBot ships an MCP server, so MCP-compatible tools can call its market-data and paper-trading tools through the same guardrails.
 - **Python 3.11+** — install with `uv` (see Quickstart) and use the `polybot` CLI or import the package directly.
 
+- **OpenTelemetry** — optional `otel` extra for tracing.
+
 ## Status
 
 PolyBot is **alpha** software (December 2026).
