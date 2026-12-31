@@ -34,3 +34,7 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+    ignore:
+      # Python 3.14+ (and any 4.x major) is untested: CI runs 3.11-3.13, so hold the image at 3.13.
+      - dependency-name: "python"
+        versions: [">=3.14"]
