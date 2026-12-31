@@ -25,8 +25,7 @@ polybot start
 
 ## Production Checklist
 
-- [ ] Enable authentication (`AUTH_ENABLED=true`)
-- [ ] Set secure JWT secret
+- [ ] Enable authentication (`AUTH_ENABLED=true`) and set `AUTH_API_KEYS_HASH` (or `AUTH_JWT_SECRET`)
 - [ ] Configure risk limits
 - [ ] Set up monitoring
 - [ ] Configure backups

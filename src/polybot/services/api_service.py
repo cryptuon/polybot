@@ -7,6 +7,7 @@ import logging
 
 import uvicorn
 
+from polybot.api_startup import check_api_startup
 from polybot.config import Settings
 from polybot.services.base import BaseService
 
@@ -27,7 +28,8 @@ class APIService(BaseService):
 
     async def _on_start(self) -> None:
         """Initialize API server."""
-        pass  # Server is created in _run
+        # Refuse unsafe auth/bind combinations before serving (server is created in _run)
+        check_api_startup(self._settings.api.host, self._settings)
 
     async def _on_stop(self) -> None:
         """Shutdown API server."""

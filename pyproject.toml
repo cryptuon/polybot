@@ -58,6 +58,8 @@ dependencies = [
     "mcp>=2.4,<3",
     "jsonschema>=4",
     "pyyaml>=6.0",
+    # JWT verification for API authentication (polybot.api.auth)
+    "python-jose[cryptography]>=3.4.0",
 ]
 
 [project.optional-dependencies]

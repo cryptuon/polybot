@@ -4,37 +4,37 @@ Security best practices for deploying PolyBot.
 
 ## Authentication
 
-### Enable API Authentication
+With `AUTH_ENABLED=true`, every `/api` route and the `/ws` WebSocket need a credential. `/`, `/health`, `/health/live`, `/health/ready`, `/metrics`, the FastAPI docs (`/docs`, `/redoc`, `/openapi.json`) and the `/ui` dashboard files stay public. Requests without a valid credential get `401`; an unauthenticated WebSocket handshake is rejected.
 
-For production, always enable authentication:
+### API keys (recommended)
+
+Generate a key and its hash:
+
+```bash
+uv run python -c "from polybot.api.auth import generate_api_key; k, h = generate_api_key(); print(f'Key:  {k}\nHash: {h}')"
+```
+
+Put only the hash in the config (several hashes can be comma-separated), and give the key to clients:
 
 ```bash
 AUTH_ENABLED=true
-AUTH_JWT_SECRET=your-secure-random-secret-at-least-32-chars
-AUTH_JWT_EXPIRE_MINUTES=60
+AUTH_API_KEYS_HASH=hash1,hash2
 ```
 
-Generate a secure secret:
-```bash
-openssl rand -hex 32
-```
+Clients send the key in the `X-API-Key` header. Browsers cannot set headers on a WebSocket, so `/ws` (and only `/ws`) also accepts it as `?api_key=<key>`; PolyBot redacts that value from uvicorn's logs. The dashboard asks for the key the first time the API returns `401` and keeps it in the browser tab's `sessionStorage`, so closing the tab forgets it.
 
-### API Keys
+### JWT
 
-Generate API keys for programmatic access:
+`Authorization: Bearer <token>` is accepted when `AUTH_JWT_SECRET` is set (`openssl rand -hex 32`). PolyBot has no login endpoint; mint tokens with `polybot.api.auth.create_jwt_token`.
 
-```python
-from polybot.api.auth import generate_api_key
+### Startup checks
 
-key, hash = generate_api_key()
-print(f"Key (share with client): {key}")
-print(f"Hash (add to AUTH_API_KEYS_HASH): {hash}")
-```
+`polybot api`, `polybot start` and the API service refuse to start when:
 
-Add hashes to config:
-```bash
-AUTH_API_KEYS_HASH=hash1,hash2,hash3
-```
+- `AUTH_ENABLED=false` and `API_HOST` is not a loopback address (for example `0.0.0.0`). Set `POLYBOT_ALLOW_INSECURE_API=true` only if a firewall or an authenticating reverse proxy protects the port.
+- `AUTH_ENABLED=true` but neither `AUTH_API_KEYS_HASH` nor `AUTH_JWT_SECRET` is set.
+
+Running `uvicorn polybot.api.app:app` directly skips these checks.
 
 ## Credential Management
 

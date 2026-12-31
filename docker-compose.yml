@@ -25,6 +25,12 @@ services:
     environment:
       - API_HOST=0.0.0.0
       - LOG_FORMAT=json
+      # The API binds to 0.0.0.0 inside the container, so it only starts with
+      # auth on. Set AUTH_API_KEYS_HASH (or AUTH_JWT_SECRET) in .env; see
+      # .env.example for how to generate a key.
+      - AUTH_ENABLED=true
+      - AUTH_API_KEYS_HASH=${AUTH_API_KEYS_HASH:-}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
     networks:
       - polybot-network
     healthcheck:

@@ -1,3 +1,5 @@
+import { getApiKey } from './client'
+
 export class WebSocketClient {
   constructor(url = '/ws') {
     this.url = url
@@ -7,12 +9,29 @@ export class WebSocketClient {
     this.reconnectDelay = 1000
     this.handlers = new Map()
     this.pingInterval = null
+    this.wantConnection = false
+
+    // Retry once the dashboard has an API key (see api/client.js)
+    window.addEventListener('polybot:api-key', () => {
+      if (this.wantConnection && !this.isOpenOrOpening) {
+        this.reconnectAttempts = 0
+        this.connect().catch(() => {})
+      }
+    })
   }
 
   connect() {
+    if (this.isOpenOrOpening) {
+      return Promise.resolve()
+    }
     return new Promise((resolve, reject) => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const wsUrl = `${protocol}//${window.location.host}${this.url}`
+      // Browsers cannot set headers on a WebSocket, so the API key goes in
+      // the query string (accepted on /ws only, and redacted from server logs)
+      const key = getApiKey()
+      const query = key ? `?api_key=${encodeURIComponent(key)}` : ''
+      const wsUrl = `${protocol}//${window.location.host}${this.url}${query}`
+      this.wantConnection = true
 
       this.ws = new WebSocket(wsUrl)
 
@@ -43,6 +62,7 @@ export class WebSocketClient {
   }
 
   disconnect() {
+    this.wantConnection = false
     this.stopPing()
     if (this.ws) {
       this.ws.close()
@@ -121,6 +141,13 @@ export class WebSocketClient {
         })
       }, delay)
     }
+  }
+
+  get isOpenOrOpening() {
+    return (
+      this.ws !== null &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    )
   }
 
   get isConnected() {

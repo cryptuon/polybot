@@ -10,7 +10,7 @@ http://localhost:8000
 
 ## Authentication
 
-The internal API does not require authentication by default. For production deployments, configure API key authentication in settings.
+With `AUTH_ENABLED=true`, every `/api` route and `/ws` need an `X-API-Key` header (or `Authorization: Bearer <JWT>`); `/ws` also accepts `?api_key=`. `/`, `/health*`, `/metrics`, the docs and `/ui` stay public. `AUTH_ENABLED=false` is only allowed on a loopback `API_HOST` unless `POLYBOT_ALLOW_INSECURE_API=true`. See `.env.example`.
 
 ---
 

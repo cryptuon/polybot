@@ -43,10 +43,21 @@ Create `.env` in the project root:
 POLYMARKET_PRIVATE_KEY=your_key
 POLYMARKET_PROXY_ADDRESS=0x...
 
+# Required: the API binds to 0.0.0.0 inside the container, so it only
+# starts with authentication on (docker-compose.yml sets AUTH_ENABLED=true)
+AUTH_API_KEYS_HASH=<hash from the command below>
+
 # Optional
 LOG_LEVEL=INFO
-API_HOST=0.0.0.0
 ```
+
+Generate an API key and its hash, put the hash in `.env`, and give the key to the dashboard (it asks for it) or to API clients (`X-API-Key` header):
+
+```bash
+uv run python -c "from polybot.api.auth import generate_api_key; k, h = generate_api_key(); print(f'Key:  {k}\nHash: {h}')"
+```
+
+If neither `AUTH_API_KEYS_HASH` nor `AUTH_JWT_SECRET` is set, the container exits at startup with an error naming both. See [Security](security.md#authentication).
 
 ### Volumes
 

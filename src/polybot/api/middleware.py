@@ -138,7 +138,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         allowed, retry_after = self.limiter.is_allowed(client_id)
 
         if not allowed:
-            logger.warning(f"Rate limit exceeded for {client_id} on {request.url.path}")
+            logger.warning(f"Rate limit exceeded for {client_ip} on {request.url.path}")
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded. Please slow down.",

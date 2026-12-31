@@ -101,17 +101,22 @@ API_RELOAD=false      # Auto-reload (development)
 ## Authentication
 
 ```bash
-# Enable for production
+# Fine off for local use on 127.0.0.1; required on any other API_HOST
 AUTH_ENABLED=false
 
+# API keys (comma-separated SHA256 hashes); AUTH_ENABLED=true needs this or AUTH_JWT_SECRET
+AUTH_API_KEYS_HASH=
+
 # JWT configuration
-AUTH_JWT_SECRET=           # Required when AUTH_ENABLED=true
+AUTH_JWT_SECRET=
 AUTH_JWT_ALGORITHM=HS256
 AUTH_JWT_EXPIRE_MINUTES=60
 
-# API keys (comma-separated SHA256 hashes)
-AUTH_API_KEYS_HASH=
+# Let the API start with auth off on a non-loopback host (not recommended)
+POLYBOT_ALLOW_INSECURE_API=false
 ```
+
+With auth on, `/api` routes and `/ws` need an `X-API-Key` header (or `Authorization: Bearer <JWT>`). `polybot api` and `polybot start` refuse unsafe combinations at startup; running uvicorn directly skips that check. See [Security](../deployment/security.md#authentication).
 
 ## CORS
 
@@ -184,7 +189,7 @@ LOG_LEVEL=INFO
 LOG_FORMAT=json
 API_RELOAD=false
 AUTH_ENABLED=true
-AUTH_JWT_SECRET=your-secure-secret-here
+AUTH_API_KEYS_HASH=<hash>
 ```
 
 ## Docker Overrides
@@ -192,7 +197,7 @@ AUTH_JWT_SECRET=your-secure-secret-here
 When using Docker, some settings are overridden:
 
 ```bash
-API_HOST=0.0.0.0        # Bind to all interfaces
+API_HOST=0.0.0.0        # Bind to all interfaces (requires AUTH_ENABLED=true and a key)
 SQLITE_PATH=/app/data/polybot.db
 DUCKDB_PATH=/app/data/analytics.duckdb
 ```
