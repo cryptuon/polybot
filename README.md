@@ -41,7 +41,7 @@ It is for developers and researchers who want to let agents work on event contra
 - **Any MCP client** — PolyBot ships an MCP server, so MCP-compatible tools can call its market-data and paper-trading tools through the same guardrails.
 - **Python 3.11+** — install with `uv` (see Quickstart) and use the `polybot` CLI or import the package directly.
 
-- **OpenTelemetry** — optional `otel` extra for tracing: `uv sync --extra otel`, then set `OTEL_EXPORTER_OTLP_ENDPOINT` (see `docs/observability.md` in #174).
+- **OpenTelemetry**: optional traces for the signal-to-order path and MCP tool calls; install the `otel` extra (`uv sync --extra otel`) and set `OTEL_EXPORTER_OTLP_ENDPOINT` (see [docs/configuration.md](docs/configuration.md)).
 
 ## Status
 
