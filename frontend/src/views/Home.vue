@@ -79,7 +79,7 @@
             :class="getEventBorderColor(event.event_type)"
           >
             <span
-              class="mt-1 h-2 w-2 rounded-full flex-shrink-0"
+              class="mt-1 h-2 w-2 rounded-full shrink-0"
               :class="getEventColor(event.event_type)"
             ></span>
             <div class="flex-1 min-w-0">
