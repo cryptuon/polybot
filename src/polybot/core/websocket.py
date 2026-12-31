@@ -4,19 +4,23 @@ Handles connections to market and user channels for real-time
 price updates, order status, and trade confirmations.
 """
 
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import websockets
-from websockets.client import WebSocketClientProtocol
 
 from polybot.config import get_settings
 from polybot.core.auth import L2Auth
+
+if TYPE_CHECKING:
+    from websockets import ClientConnection
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +78,7 @@ class WebSocketManager:
         self._ws_url = settings.ws_base_url
         self._l2_auth = l2_auth
 
-        self._connections: dict[ChannelType, WebSocketClientProtocol] = {}
+        self._connections: dict[ChannelType, ClientConnection] = {}
         self._subscriptions: dict[ChannelType, Subscription] = {}
         self._handlers: dict[EventType, list[MessageHandler]] = {
             event_type: [] for event_type in EventType
@@ -182,7 +186,7 @@ class WebSocketManager:
             if ChannelType.USER not in self._connections:
                 raise ConnectionError("User stream disconnected during subscription")
 
-    async def _connect(self, channel: ChannelType) -> WebSocketClientProtocol:
+    async def _connect(self, channel: ChannelType) -> ClientConnection:
         """Establish WebSocket connection.
 
         Args:
@@ -294,7 +298,7 @@ class WebSocketManager:
             if self._running:
                 await asyncio.sleep(retry_delay)
 
-    async def _heartbeat(self, conn: WebSocketClientProtocol) -> None:
+    async def _heartbeat(self, conn: ClientConnection) -> None:
         """Send the user stream's application-level heartbeat."""
         try:
             while self._running:
@@ -335,7 +339,7 @@ class WebSocketManager:
 
         logger.info("WebSocket manager stopped")
 
-    async def __aenter__(self) -> "WebSocketManager":
+    async def __aenter__(self) -> WebSocketManager:
         await self.start()
         return self
 

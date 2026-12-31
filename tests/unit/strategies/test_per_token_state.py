@@ -6,7 +6,6 @@ track a price series.
 """
 
 import time
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +18,7 @@ from polybot.strategies.momentum import MomentumStrategy
 from polybot.strategies.spread_farm import SpreadFarmStrategy
 from polybot.strategies.stat_arb import ArbPair, StatArbStrategy
 from polybot.strategies.volume_spike import VolumeSpikeStrategy
+from polybot.utils.time import utcnow
 
 
 def _update(market: str, token: str, mid: float, spread: float = 0.02) -> PriceUpdate:
@@ -144,7 +144,7 @@ def _stat_arb_with_pair() -> StatArbStrategy:
             correlation=0.9,
         )
     }
-    strategy._last_pair_refresh = datetime.utcnow()  # skip the analytics refresh
+    strategy._last_pair_refresh = utcnow()  # skip the analytics refresh
     return strategy
 
 

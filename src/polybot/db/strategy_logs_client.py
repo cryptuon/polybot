@@ -11,6 +11,7 @@ from typing import Any
 
 from polybot.config import get_settings
 from polybot.core.nng import NNGRequester
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,7 @@ class StrategyLogsClient:
             "insert_log",
             {
                 "strategy": strategy,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "log_type": log_type,
                 "level": level,
                 "message": message,

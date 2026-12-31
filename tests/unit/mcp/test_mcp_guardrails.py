@@ -6,7 +6,7 @@ import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -18,6 +18,7 @@ from polybot.cli import mcp_pending
 from polybot.config import get_settings
 from polybot.mcp import approval
 from polybot.mcp.handlers import handle_cli_tool
+from polybot.utils.time import utcnow
 
 
 async def _run_cli(**arguments: Any) -> dict[str, Any]:
@@ -77,7 +78,7 @@ async def _submit() -> str:
     created = await approval.submit_for_approval(
         order_type="submit_order",
         arguments={"market_id": "m", "side": "YES", "action": "BUY", "size": 1, "reason": "t"},
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=utcnow() + timedelta(minutes=5),
     )
     return created["id"]
 
@@ -136,7 +137,7 @@ async def test_concurrent_approvals_execute_once(executions: list) -> None:
 
 async def test_expired_and_rejected_trades_cannot_execute(executions: list) -> None:
     expired = await approval.submit_for_approval(
-        "submit_order", {}, datetime.utcnow() - timedelta(seconds=1)
+        "submit_order", {}, utcnow() - timedelta(seconds=1)
     )
     with pytest.raises(ValueError, match="expired"):
         await approval.approve_trade(expired["id"])
@@ -148,3 +149,17 @@ async def test_expired_and_rejected_trades_cannot_execute(executions: list) -> N
     assert approval.get_approval(rejected)["rejection_reason"] == "cancelled"
     assert approval.get_pending_approvals() == []
     assert executions == []
+
+
+async def test_legacy_naive_approval_rows_read_as_utc(executions: list) -> None:
+    trade_id = await _submit()
+    approval.get_pending_approvals()  # creates the table
+    later = (utcnow() + timedelta(minutes=5)).replace(tzinfo=None).isoformat()
+    with closing(sqlite3.connect(get_settings().database.sqlite_path)) as db, db:
+        db.execute(
+            "UPDATE mcp_approvals SET created_at = ?, expires_at = ? WHERE id = ?",
+            (later, later, trade_id),
+        )
+    record = approval.get_approval(trade_id)
+    assert record["expires_at"].utcoffset() == timedelta(0)
+    assert (await approval.approve_trade(trade_id))["status"] == "approved"

@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from polybot.utils.time import utcnow
+
 
 class AssetClass(str, Enum):
     """Asset class for risk categorization."""
@@ -53,7 +55,7 @@ class VenuePosition(BaseModel):
     vega: float = 0.0  # Vega (options only)
     theta: float = 0.0  # Theta (options only)
 
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
     class Config:
         from_attributes = True
@@ -78,7 +80,7 @@ class VenuePosition(BaseModel):
 class PortfolioSnapshot:
     """Point-in-time portfolio state."""
 
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utcnow)
     total_exposure_usd: float = 0
     net_delta: float = 0
     positions_by_venue: dict[str, float] = field(default_factory=dict)
@@ -112,7 +114,7 @@ class RiskAlert(BaseModel):
     current_value: float
     threshold: float
     venue: str | None = None
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=utcnow)
 
 
 class RiskMetrics(BaseModel):
@@ -152,4 +154,4 @@ class RiskMetrics(BaseModel):
     position_count: int = 0
     open_orders_count: int = 0
 
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=utcnow)

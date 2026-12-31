@@ -13,7 +13,6 @@ import logging
 import time
 import uuid
 from collections.abc import Coroutine
-from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -39,6 +38,7 @@ from polybot.models.trade import Trade
 from polybot.risk import AssetClass, RiskManager, VenuePosition, get_risk_manager
 from polybot.services.base import BaseService
 from polybot.tracing import span
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -653,7 +653,7 @@ class ExecutorService(BaseService):
                 order.id = venue_id
                 order.order_hash = result.get("orderHash")
                 order.status = OrderStatus.OPEN
-                order.updated_at = datetime.utcnow()
+                order.updated_at = utcnow()
                 self._pending_orders[venue_id] = order
                 await self._state_client.save_order(order)
 
@@ -815,7 +815,7 @@ class ExecutorService(BaseService):
             order.filled_size = max(order.filled_size, matched)
             if original.status == OrderStatus.CANCELLED:
                 if order.filled_size > original.filled_size:
-                    order.updated_at = datetime.utcnow()
+                    order.updated_at = utcnow()
                     await self._state_client.save_order(order)
                 return
             if update_type == "CANCELLATION":
@@ -823,12 +823,12 @@ class ExecutorService(BaseService):
                 return
             if order.filled_size >= order.size:
                 order.status = OrderStatus.FILLED
-                order.filled_at = datetime.utcnow()
+                order.filled_at = utcnow()
             elif order.filled_size:
                 order.status = OrderStatus.MATCHED
             else:
                 return
-            order.updated_at = datetime.utcnow()
+            order.updated_at = utcnow()
             await self._state_client.save_order(order)
             if order.status == OrderStatus.FILLED:
                 self._pending_orders.pop(order_id, None)
@@ -898,7 +898,7 @@ class ExecutorService(BaseService):
                 fee=float(leg.get("fee", 0)),
                 strategy=order.strategy,
                 is_maker=is_maker,
-                timestamp=datetime.utcnow(),
+                timestamp=utcnow(),
             )
             await self._update_position(trade)
 
@@ -949,7 +949,7 @@ class ExecutorService(BaseService):
                 if position.size == 0:
                     position.status = PositionStatus.CLOSED
                     position.exit_price = trade.price
-                    position.closed_at = datetime.utcnow()
+                    position.closed_at = utcnow()
             position.realized_pnl = float(Decimal(str(position.realized_pnl)) + pnl)
             position.update_unrealized_pnl(trade.price)
             position_id = await self._state_client.save_trade_and_position(trade, position)
@@ -992,7 +992,7 @@ class ExecutorService(BaseService):
                 await asyncio.sleep(30)  # Check every 30 seconds
 
                 # Check for stale orders
-                now = datetime.utcnow()
+                now = utcnow()
                 stale_orders = [
                     order_id
                     for order_id, order in self._pending_orders.items()
@@ -1043,7 +1043,7 @@ class ExecutorService(BaseService):
             if filled_size is not None:
                 order.filled_size = filled_size
             order.status = OrderStatus.CANCELLED
-            order.cancelled_at = order.updated_at = datetime.utcnow()
+            order.cancelled_at = order.updated_at = utcnow()
             await self._state_client.save_order(order)
             self._pending_orders.pop(order_id, None)
             await self._notify_committed(EventType.ORDER_CANCELLED, {"order_id": order_id})

@@ -5,6 +5,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from polybot.utils.time import utcnow
+
 
 class EventCategory(str, Enum):
     """Category of prediction market event."""
@@ -106,8 +108,8 @@ class EventMapping(BaseModel):
     )
 
     # Metadata
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
     classifier_version: str | None = Field(
         default=None, description="Version of classifier that created mapping"
     )
@@ -153,7 +155,7 @@ class PriceComparison(BaseModel):
     instruments: list[UnderlyingInstrument] = Field(default_factory=list)
     hedge_ratio: float = Field(default=1.0, description="Hedge ratio")
 
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=utcnow)
 
 
 class ClassificationResult(BaseModel):

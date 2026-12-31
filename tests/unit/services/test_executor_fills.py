@@ -1,7 +1,7 @@
 """Offline execution tests using venue-shaped user events."""
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,6 +13,7 @@ from polybot.models.position import Position, PositionStatus
 from polybot.models.trade import Trade
 from polybot.risk.manager import RiskManager
 from polybot.services.executor import ExecutorService
+from polybot.utils.time import utcnow
 
 
 class MemoryState:
@@ -220,7 +221,7 @@ async def test_stale_order_cancelled_once(
     executor: ExecutorService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     original = order()
-    original.created_at = datetime.utcnow() - timedelta(hours=2)
+    original.created_at = utcnow() - timedelta(hours=2)
     executor._pending_orders[original.id] = original
     executor._client = MagicMock()
     executor._client.cancel_order = AsyncMock(return_value={"canceled": [original.id]})

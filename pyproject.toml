@@ -124,12 +124,16 @@ line-length = 100
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM"]
+select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM", "DTZ003", "TID251"]
 # Rules ignored on purpose; see the comment on each entry.
 ignore = [
     "E501",
     "B027",   # empty hook methods on ABCs are intentional
 ]
+
+# DTZ003 checks calls, but default factories also reference the method directly.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"datetime.datetime.utcnow".msg = "Use polybot.utils.time.utcnow for aware UTC timestamps."
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.params.Depends", "fastapi.params.Query"]

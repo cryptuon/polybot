@@ -1,7 +1,6 @@
 """Cross-venue portfolio risk aggregation."""
 
 import logging
-from datetime import datetime
 
 from polybot.risk.exposure import VenueExposure
 from polybot.risk.models import (
@@ -10,6 +9,7 @@ from polybot.risk.models import (
     RiskMetrics,
     VenuePosition,
 )
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -302,7 +302,7 @@ class PortfolioRisk:
             PortfolioSnapshot with current metrics
         """
         snapshot = PortfolioSnapshot(
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             total_exposure_usd=self.total_exposure_usd,
             net_delta=self.net_delta,
             positions_by_venue=self.get_exposure_by_venue(),
@@ -366,7 +366,7 @@ class PortfolioRisk:
             max_position_concentration=concentration["max_position_concentration"],
             herfindahl_index=concentration["herfindahl_index"],
             position_count=self.total_position_count,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
         )
 
     # =========================================================================

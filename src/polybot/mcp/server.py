@@ -5,7 +5,6 @@ Provides Model Context Protocol server that exposes trading tools to AI agents.
 
 import asyncio
 import logging
-from datetime import datetime
 from typing import Any
 
 import jsonschema
@@ -32,6 +31,7 @@ from polybot.mcp.tools import (
     handle_tool_call,
 )
 from polybot.tracing import span
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ async def _run_tool_call(
             action="rate_limited",
             tool=name,
             arguments=arguments,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             error=error_msg,
         )
         return _error_result(error_msg)
@@ -78,7 +78,7 @@ async def _run_tool_call(
             action="tool_call",
             tool=name,
             arguments=arguments,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
         )
 
     try:

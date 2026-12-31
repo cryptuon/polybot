@@ -14,6 +14,7 @@ from polybot.db.duckdb_store import DuckDBStore
 from polybot.mcp import handlers
 from polybot.mcp.handlers import handle_assessment_tool, handle_readonly_tool
 from polybot.mcp.tools import get_assessment_tools
+from polybot.utils.time import utcnow
 
 
 class _FakeLogsClient:
@@ -145,7 +146,7 @@ async def test_services_that_never_reply_time_out_with_an_error(
 
 
 async def test_strategy_performance_is_per_strategy(store: DuckDBStore) -> None:
-    today = datetime.utcnow()
+    today = utcnow()
     store.update_daily_stats(
         "arbitrage", today, trades=4, wins=3, losses=1, pnl=12.5, volume=100, fees=1
     )

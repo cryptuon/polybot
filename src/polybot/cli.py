@@ -12,6 +12,7 @@ from rich.table import Table
 
 from polybot import __version__
 from polybot.config import get_settings
+from polybot.utils.time import utcnow
 
 console = Console()
 error_console = Console(stderr=True)
@@ -551,7 +552,7 @@ def show_correlations(min_corr: float, limit: int) -> None:
 @click.option("--hours", default=48, help="Lookback hours for correlation")
 def compute_correlations(hours: int) -> None:
     """Manually compute market correlations."""
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     import numpy as np
 
@@ -570,7 +571,7 @@ def compute_correlations(hours: int) -> None:
         console.print(f"Found {len(markets)} active markets")
 
         # Get price history
-        lookback = datetime.utcnow() - timedelta(hours=hours)
+        lookback = utcnow() - timedelta(hours=hours)
         price_data = {}
 
         for market in markets:
@@ -874,7 +875,6 @@ def _parse_plugin_config(ctx: click.Context, param: click.Parameter, value: str)
 )
 def test_prediction(market_id: str, plugin: str, config: dict) -> None:
     """Test AI prediction for a market."""
-    from datetime import datetime
 
     from polybot.db.sqlite_store import SQLiteStore
     from polybot.plugins.base import MarketContext
@@ -922,9 +922,7 @@ def test_prediction(market_id: str, plugin: str, config: dict) -> None:
             liquidity=market.liquidity,
             end_date=market.end_date.isoformat() if market.end_date else None,
             hours_remaining=(
-                (market.end_date - datetime.utcnow()).total_seconds() / 3600
-                if market.end_date
-                else None
+                (market.end_date - utcnow()).total_seconds() / 3600 if market.end_date else None
             ),
             tags=market.tags,
         )
@@ -969,7 +967,6 @@ def test_prediction(market_id: str, plugin: str, config: dict) -> None:
 @click.option("--limit", default=20, help="Number of markets to scan")
 def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
     """Scan markets for AI-predicted opportunities."""
-    from datetime import datetime
 
     from polybot.db.sqlite_store import SQLiteStore
     from polybot.plugins.base import MarketContext
@@ -1012,7 +1009,7 @@ def scan_opportunities(plugin: str, min_edge: float, limit: int) -> None:
                     liquidity=market.liquidity,
                     end_date=market.end_date.isoformat() if market.end_date else None,
                     hours_remaining=(
-                        (market.end_date - datetime.utcnow()).total_seconds() / 3600
+                        (market.end_date - utcnow()).total_seconds() / 3600
                         if market.end_date
                         else None
                     ),
@@ -1196,8 +1193,6 @@ def mcp_reject(approval_id: str, reason: str) -> None:
 @mcp.command("pending")
 def mcp_pending() -> None:
     """List pending AI trade approvals."""
-    from datetime import datetime
-
     from polybot.mcp.approval import get_pending_approvals
 
     pending = get_pending_approvals()
@@ -1216,7 +1211,7 @@ def mcp_pending() -> None:
 
     for p in pending:
         args = p["arguments"]
-        expires_in = max(0, int((p["expires_at"] - datetime.utcnow()).total_seconds()))
+        expires_in = max(0, int((p["expires_at"] - utcnow()).total_seconds()))
 
         table.add_row(
             p["id"],

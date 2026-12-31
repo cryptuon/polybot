@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import json
 import logging
-from datetime import datetime
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect, status
@@ -12,6 +11,7 @@ from fastapi import WebSocket, WebSocketDisconnect, status
 from polybot.api.auth import authenticate_websocket
 from polybot.config import get_settings
 from polybot.core.nng import NNGSubscriber
+from polybot.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class ConnectionManager:
             {
                 "channel": channel,
                 "data": message,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
             }
         )
 
